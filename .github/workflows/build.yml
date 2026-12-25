@@ -63,6 +63,10 @@ jobs:
           shell=$(grep -oP '^const SHELL := \K\d+' boot/boot.gd)
           echo "{\"version\":$V,\"shell\":$shell,\"sha256\":\"$(sha256sum build/game.pck | cut -d' ' -f1)\",\"url\":\"https://github.com/$GITHUB_REPOSITORY/releases/download/v$V/game.pck\"}" > build/manifest.json
           cat build/manifest.json; ls -la build
+          # An old copy, so the emulator can prove that a phone really updates itself.
+          echo 0 > game/version.txt
+          godot --headless --path . --export-release Emulator build/emulator-old.apk
+          git checkout game/version.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: build, path: build }
@@ -74,16 +78,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: build, path: build }
+      - run: pip install --break-system-packages -q pillow
       - name: Allow fast emulation
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 34
+          target: google_apis
           arch: x86_64
           profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: bash tests/emulator.sh
       - uses: actions/upload-artifact@v4

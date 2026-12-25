@@ -80,7 +80,8 @@ func _layout() -> void:
 	if OS.has_feature("mobile"):
 		var safe := DisplayServer.get_display_safe_area()
 		var full := DisplayServer.window_get_size()
-		if full.y > 0:
+		# If the safe area reaches past the window, the system bars are already outside it.
+		if full.y > 0 and safe.end.y <= full.y:
 			var k := size.y / full.y
 			top += maxf(0, safe.position.y) * k
 			bottom -= maxf(0, full.y - safe.end.y) * k

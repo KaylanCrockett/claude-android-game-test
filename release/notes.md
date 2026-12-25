@@ -1,1 +1,1 @@
-The first garden. Nine plants, fourteen charms, seven nights.
+More room for the garden on phones with a visible status bar.

@@ -25,5 +25,17 @@ alive() { adb shell pidof $app >/dev/null; }
 alive || { echo "--- why it closed"; grep -nE "godot|gloamgarden|AndroidRuntime|DEBUG  *:|libc  *:|lowmemorykiller|SCRIPT" $out/log.txt | cut -c1-260 | tail -120; }
 grep -q "GLOAM healthy" $out/log.txt || { echo "FAIL the app never became healthy"; exit 1; }
 alive || { echo "FAIL the app is no longer running"; exit 1; }
-if grep -E "SCRIPT ERROR|FATAL EXCEPTION" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
+if grep -E "SCRIPT ERROR|FATAL EXCEPTION|shader failed to compile|Program linking failed" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
+python3 tests/see.py $out || exit 1
 echo "ok   runs on Android"
+
+# Updating for real: an old copy downloads the published stable version, then starts it.
+adb uninstall $app >/dev/null; adb install build/emulator-old.apk || exit 1
+start() { adb logcat -c; adb shell monkey -p $app -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
+waitfor() { for i in $(seq 40); do adb logcat -d | grep -q "$1" && return 0; sleep 3; done; echo "FAIL never saw: $1"; adb logcat -d | grep -E " godot |GLOAM" | tail -20; exit 1; }
+start; waitfor "GLOAM installed version"
+adb shell am force-stop $app; start
+waitfor "GLOAM started version [1-9][0-9]* from pack"; waitfor "GLOAM healthy"
+sleep 3; adb exec-out screencap -p > $out/4_updated.png
+adb logcat -d | grep GLOAM
+echo "ok   an old copy updates itself from GitHub"
