@@ -5,6 +5,17 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 7. See what a seed does to its neighbors (version 6)
+- **What:** while a seed is held over a plot, every number in the garden shows what it would become, green for a gain and pink for a loss, a little larger than the rest. The new plant shows its own glow as well. The same happens when a tap asks before replacing a plant, and the new seed then waits in the corner of that plot.
+- **Why:** the plants change each other, and that is the whole game, but the screen only showed the total. "+3" could mean three plants gained and a Hermit Lily lost half its light. Now holding a seed over the garden teaches the rules without reading them. This is what version 5 did for charms, for a choice made about 35 times a game.
+- **Also:** a dragged seed was drawn twice, above the thumb and in the plot. Now only the one above the thumb is, and numbers are drawn on top of it.
+- **Balance:** no rule changed and the bots win exactly as often as before. People may play a little better.
+- **Tested:** 780 random plantings give exactly the numbers shown before them, with charms. The new screen checks fail when the feature is switched off. `14_seed_shown` is the picture to look at.
+- **Cost:** one more count of the garden per frame while a seed is held, 0.15 ms here. Not measured on an old phone.
+- **Not solved:** green and pink are hard to tell apart for some people. The total below has a plus or minus, the plants don't. A small arrow could fix it if it stays calm. When the thumb is on the garden itself it still covers plants below it. Dragging from a card doesn't.
+- **Promoted nothing:** version 5 is under an hour old. The newest versions reach 18 hours tonight, version 3 at 01:16 UTC on the 26th.
+- **Next idea:** the end screen hides the finished garden behind a dark sheet, and it deserves to be seen. After that the game needs something new to want, not more numbers: look at "moths with tastes" or a moon that bends one rule in VISION.md.
+
 ## 6. See a charm before you keep it (version 5)
 - **What:** choosing a charm no longer covers the garden. The three charms come up where the seeds were. Tapping one shows its result: the plants it changes get green numbers, and the total is shown beside the pot. A second tap keeps it. The bar at the top shows what tomorrow needs, and the moths rest beside the plants.
 - **Why:** the charm is the biggest choice of the night, and it was made blind, with the garden hidden and no result shown. That broke the first rule in VISION.md. It works like the seeds now: tap, look, decide.

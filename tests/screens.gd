@@ -96,8 +96,11 @@ func _go() -> void:
 	await touch(game._card(0).get_center())
 	await touch(plot(12))
 	ensure(game.r.seeds_left == left, "one tap on a living plant does not replace it")
+	var said: Array = game._glows_ahead()
+	ensure(said != game.r.glows(), "it shows what replacing would do")
 	await shot("3_replace_check")
 	await touch(plot(12))
+	ensure(said == game.r.glows(), "and those numbers come true")
 	ensure(game.r.seeds_left == left - 1, "a second tap replaces it")
 	# Android takes a touch away when it becomes a swipe home. Sent through the engine, as on a phone.
 	var scale: Vector2 = Vector2(root.size) / game.size
@@ -183,6 +186,17 @@ func _go() -> void:
 	game.r.phase = "plant"; game.r.seeds_left = 3; game.r.charms = ["deep_pockets", "heartwood", "compost"]
 	game.r._deal(); game.r.saved = "mirror"; game.preview_cache = {}
 	await shot("6_late_garden")
+	# A seed held over a full garden shows what every plant would become.
+	game._down(game._card(0).get_center())
+	for i in 4: game._drag(game._card(0).get_center().lerp(plot(12) + Vector2(12, 10 + game.DRAG_LIFT), (i + 1) / 4.0))
+	said = game._glows_ahead()
+	ensure(game.hover == 12 and said != game.r.glows(), "holding a seed over the garden changes the numbers")
+	await shot("14_seed_shown")
+	game._drag(game._card(0).get_center())
+	ensure(game._glows_ahead() == game.r.glows(), "moving it away puts them back")
+	game._drag(plot(12) + Vector2(0, game.DRAG_LIFT))
+	game._up(plot(12) + Vector2(0, game.DRAG_LIFT))
+	ensure(said == game.r.glows(), "letting go makes them true")
 	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
 	await shot("7_charm")
 	await touch(game._card(1).get_center())

@@ -165,6 +165,13 @@ func _preview(slot: int, plot: int) -> int:
 	if not preview_cache.has(key): preview_cache[key] = r.preview(r.seed_in(slot), plot)
 	return preview_cache[key]
 
+## Glow of every plot if the player goes on with what they are looking at, be it a seed or a charm.
+func _glows_ahead() -> Array:
+	var plot := hover if hover >= 0 else armed
+	if r.phase == "plant" and picked >= 0 and plot >= 0: return r.glows_after(r.seed_in(picked), plot)
+	if _aimed_charm() != "": return r.glows_with(_aimed_charm())
+	return r.glows()
+
 func _plant(plot: int) -> void:
 	var before := r.total()
 	if not r.plant(picked, plot): return
@@ -454,15 +461,16 @@ func _draw_play() -> void:
 		if t >= note_until: _draw_info()
 		_draw_pot()
 		for i in r.offer.size(): _draw_card(i)
-		if touching and from_card and moved and picked >= 0:
-			Art.plant(self, r.seed_in(picked), finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
+		if _carrying(): Art.plant(self, r.seed_in(picked), finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
 	elif r.phase == "dusk":
 		var at := _info_room().get_center()
 		_text("Dusk falls. The moths are looking.", at - Vector2(0, 22), 32)
 		_text("Tap to hurry", at + Vector2(0, 22), 26, DIM)
 		_draw_pot()
 	elif r.phase == "charm": _draw_charm_choice()
-	elif r.phase in ["won", "lost"]: _draw_end()
+	# Last, so that a seed held over the garden never covers what it would change.
+	_draw_numbers()
+	if r.phase in ["won", "lost"]: _draw_end()
 	if overlay == "charms": _draw_charm_list()
 	elif t < ready_at and r.phase != "charm": draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, (ready_at - t) / SETTLE))
 
@@ -486,8 +494,6 @@ func _draw_meter() -> void:
 
 func _draw_board() -> void:
 	var dark := r.phase == "dusk"
-	var g := r.glows()
-	var then := g if _aimed_charm() == "" else r.glows_with(_aimed_charm())
 	var aim := hover if hover >= 0 else armed
 	for i in 25:
 		var cell := Rect2(board.position + Vector2(i % 5, i / 5) * plot_size, Vector2(plot_size, plot_size)).grow(-5)
@@ -500,7 +506,8 @@ func _draw_board() -> void:
 		var kind := ""
 		var a := 1.0
 		if i == hover and picked >= 0:
-			kind = r.seed_in(picked)
+			# A dragged seed is already drawn above the thumb.
+			kind = "" if _carrying() else r.seed_in(picked)
 			a = 0.6
 		elif r.cells[i] != null: kind = r.cells[i].k
 		if kind == "": continue
@@ -511,10 +518,6 @@ func _draw_board() -> void:
 		var lit := 1.0
 		if dark: lit = 1.7 if dusk_order.find(i) < dusk_lit else 0.15
 		Art.plant(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
-		if i != hover:
-			var tag := at + Vector2(plot_size * 0.3, plot_size * 0.32)
-			draw_circle(tag, 20, Color(SKY, 0.85), true, -1.0, true)
-			_text(str(then[i]), tag, 25, LEAF if then[i] > g[i] else INK)
 	if dark:
 		for k in dusk_order.size():
 			var f := t - dusk_at - k * 0.13 + 0.35
@@ -530,6 +533,26 @@ func _draw_board() -> void:
 		for i in 25:
 			if r.cells[i] != null:
 				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + spot) * plot_size + Vector2(0, sin(t * 1.4 + i) * 3), 12, t * 0.12 + i, 1.0)
+
+## Is a seed following the thumb?
+func _carrying() -> bool:
+	return touching and from_card and moved and picked >= 0
+
+## The glow of each plant, or what it would become: green if it gains, pink if it loses.
+func _draw_numbers() -> void:
+	var g := r.glows()
+	var then := _glows_ahead()
+	for i in 25:
+		if r.cells[i] == null and (i != hover or picked < 0): continue
+		var plot := board.position + Vector2(i % 5, i / 5) * plot_size
+		var tag := plot + Vector2(0.8, 0.82) * plot_size
+		var same: bool = then[i] == g[i]
+		draw_circle(tag, 20 if same else 24, Color(SKY, 0.85), true, -1.0, true)
+		_text(str(then[i]), tag, 25 if same else 30, INK if same else LEAF if then[i] > g[i] else ROSE)
+		if i == armed and i != hover and picked >= 0:
+			# The seed that waits for a second tap, so the number isn't taken for the old plant's.
+			draw_circle(plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.2, SKY, true, -1.0, true)
+			Art.plant(self, r.seed_in(picked), plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.16, 0)
 
 func _info_room() -> Rect2:
 	return Rect2(22, pot.position.y, pot.position.x - 36, pot.size.y)

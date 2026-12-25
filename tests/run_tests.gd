@@ -52,6 +52,7 @@ func _init() -> void:
 	r.offer = ["candle"]
 	check(r.preview("candle", 0), 8, "preview shows compost")
 	check(r.total(), 4, "preview changes nothing")
+	check([r.glows_after("candle", 0)[0], r.glows()[0]], [8, 4], "so does each plant's number, and it changes nothing")
 	r.plant(0, 0)
 	check(r.total(), 8, "compost")
 	check(r.plant(0, 99), false, "bad plots are refused")
@@ -60,6 +61,22 @@ func _init() -> void:
 	r.charm_offer = ["harmony"]
 	r.pick_charm(0)
 	check(r.glows()[7], 5, "eldermoss grows overnight")
+
+	# What a seed would do to every plant must be exactly what it then does.
+	var wrong := 0
+	for seed_value in 20:
+		var s := Rules.new()
+		s.start(seed_value)
+		s.night = 3
+		s.seeds_left = 40
+		s.charms = ["compost", "heartwood", "harmony", "long_wick"]
+		s._deal()
+		for i in 39:
+			var at := s.rng.randi_range(0, 24)
+			var said := s.glows_after(s.offer[0], at)
+			s.plant(0, at)
+			wrong += int(said != s.glows())
+	check(wrong, 0, "the numbers shown before planting come true")
 
 	# The pot.
 	var q := Rules.new()

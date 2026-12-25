@@ -168,6 +168,14 @@ func preview(kind: String, plot: int) -> int:
 	cells[plot] = old
 	return t
 
+## Glow of every plot if this seed were planted here. Changes nothing.
+func glows_after(kind: String, plot: int) -> Array:
+	var old = cells[plot]
+	cells[plot] = _make(kind, plot)
+	var g := glows()
+	cells[plot] = old
+	return g
+
 ## The kind in this slot, or "" if there is none.
 func seed_in(slot: int) -> String:
 	if slot == POT: return saved
