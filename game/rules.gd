@@ -1,0 +1,229 @@
+extends RefCounted
+## The whole game with no graphics. Bots, tests and the screen all use this.
+
+const C := preload("res://game/content.gd")
+const SIZE := 5
+const CELLS := SIZE * SIZE
+const MIDDLE := 12
+
+var cells: Array = _bare()          # null, or {"k": kind, "age": nights lived, "bonus": int}
+var night := 1
+var seeds_left := 0
+var offer: Array = []
+var charms: Array = []
+var charm_offer: Array = []
+var phase := "plant"           # plant, dusk, charm, won, lost
+var difficulty := "steady"
+var last_glow := 0
+var rng := RandomNumberGenerator.new()
+
+func start(seed_value: int, level := "steady") -> void:
+	rng.seed = seed_value
+	difficulty = level if C.DIFFICULTY.has(level) else "steady"
+	cells = _bare()
+	night = 1
+	charms = []
+	charm_offer = []
+	last_glow = 0
+	_begin_night()
+
+func _begin_night() -> void:
+	phase = "plant"
+	seeds_left = C.SEEDS_PER_NIGHT + (1 if has("long_dusk") else 0)
+	_deal()
+
+func has(charm: String) -> bool:
+	return charms.has(charm)
+
+func available_plants() -> Array:
+	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= night)
+
+func new_plants() -> Array:
+	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == night)
+
+func _shuffled(list: Array) -> Array:
+	var a := list.duplicate()
+	for i in range(a.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = a[i]
+		a[i] = a[j]
+		a[j] = t
+	return a
+
+func _deal() -> void:
+	offer = _shuffled(available_plants()).slice(0, 4 if has("deep_pockets") else 3)
+
+func target(n := -1) -> int:
+	var at: int = (night if n < 0 else n) - 1
+	return int(round(C.TARGETS[clampi(at, 0, C.TARGETS.size() - 1)] * C.DIFFICULTY[difficulty].scale))
+
+static func neighbors(i: int) -> Array:
+	var out := []
+	var x := i % SIZE
+	var y := i / SIZE
+	if y > 0: out.append(i - SIZE)
+	if x < SIZE - 1: out.append(i + 1)
+	if y < SIZE - 1: out.append(i + SIZE)
+	if x > 0: out.append(i - 1)
+	return out
+
+static func edge_count(i: int) -> int:
+	var x := i % SIZE
+	var y := i / SIZE
+	return int(x == 0 or x == SIZE - 1) + int(y == 0 or y == SIZE - 1)
+
+func _linked(i: int) -> int:
+	var seen := {i: true}
+	var todo := [i]
+	while not todo.is_empty():
+		for n in neighbors(todo.pop_back()):
+			if cells[n] != null and cells[n].k == cells[i].k and not seen.has(n):
+				seen[n] = true
+				todo.append(n)
+	return seen.size() - 1
+
+func _own_glow(i: int) -> int:
+	var near := neighbors(i).filter(func(n): return cells[n] != null)
+	match cells[i].k:
+		"candle": return 4 + (3 if has("warm_soil") else 0)
+		"huddle": return 1 + near.size() * (3 if has("close_knit") else 2)
+		"hermit": return maxi(0, 9 - near.size() * (2 if has("solitude") else 3))
+		"wall":
+			var e := edge_count(i)
+			if e == 0: return 1
+			return (7 if e == 2 else 5) + (3 if has("ivy_brick") else 0)
+		"choir": return 2 + _linked(i) * (3 if has("harmony") else 2)
+		"lantern": return 1
+		"gossip":
+			var kinds := {}
+			for n in near: kinds[cells[n].k] = true
+			return 3 * kinds.size()
+		"elder": return 3 + int(cells[i].age) * (3 if has("deep_time") else 2)
+	return 0
+
+## Glow of every plot. Order: own rule, bonuses, lanterns, mirrors, middle plot.
+func glows() -> Array:
+	var g := []
+	g.resize(CELLS)
+	g.fill(0)
+	var extra := []
+	extra.resize(CELLS)
+	extra.fill(0)
+	for i in CELLS:
+		if cells[i] == null: continue
+		extra[i] = int(cells[i].bonus)
+		if has("cornerstone") and edge_count(i) == 2: extra[i] += 4
+		for n in neighbors(i):
+			if cells[n] != null and cells[n].k == "lantern":
+				extra[i] += 3 if has("long_wick") else 2
+		if cells[i].k != "mirror": g[i] = _own_glow(i) + extra[i]
+	for i in CELLS:
+		if cells[i] != null and cells[i].k == "mirror":
+			var best := 0
+			for n in neighbors(i):
+				if cells[n] != null and cells[n].k != "mirror": best = maxi(best, g[n])
+			g[i] = best + extra[i]
+	if has("heartwood"): g[MIDDLE] *= 2
+	return g
+
+## Glow that belongs to the whole garden and not to one plot.
+func garden_bonus() -> int:
+	var b := 0
+	if has("tidy_rows"):
+		for y in SIZE:
+			if range(SIZE).all(func(x): return cells[y * SIZE + x] != null): b += 5
+	if has("wild_mix"):
+		var kinds := {}
+		for c in cells:
+			if c != null: kinds[c.k] = true
+		b += 2 * kinds.size()
+	return b
+
+func total() -> int:
+	var t := garden_bonus()
+	for v in glows(): t += v
+	return t
+
+func _make(kind: String, plot: int) -> Dictionary:
+	return {"k": kind, "age": 0, "bonus": 4 if cells[plot] != null and has("compost") else 0}
+
+## Total if this seed were planted here. Changes nothing.
+func preview(kind: String, plot: int) -> int:
+	var old = cells[plot]
+	cells[plot] = _make(kind, plot)
+	var t := total()
+	cells[plot] = old
+	return t
+
+func plant(slot: int, plot: int) -> bool:
+	if phase != "plant" or slot < 0 or slot >= offer.size() or plot < 0 or plot >= CELLS:
+		return false
+	cells[plot] = _make(offer[slot], plot)
+	seeds_left -= 1
+	if seeds_left <= 0:
+		offer = []
+		phase = "dusk"
+	else:
+		_deal()
+	return true
+
+func resolve_dusk() -> void:
+	if phase != "dusk": return
+	last_glow = total()
+	if last_glow < target():
+		phase = "lost"
+	elif night >= C.NIGHTS:
+		phase = "won"
+	else:
+		phase = "charm"
+		var pool := C.CHARMS.keys().filter(func(c):
+			return not has(c) and (not C.CHARM_NEEDS.has(c) or C.PLANTS[C.CHARM_NEEDS[c]].night <= night + 1))
+		charm_offer = _shuffled(pool).slice(0, 3)
+
+func pick_charm(slot: int) -> bool:
+	if phase != "charm" or slot < 0 or slot >= charm_offer.size(): return false
+	charms.append(charm_offer[slot])
+	charm_offer = []
+	night += 1
+	for c in cells:
+		if c != null: c.age += 1
+	_begin_night()
+	return true
+
+func to_dict() -> Dictionary:
+	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(),
+		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
+		"difficulty": difficulty, "last_glow": last_glow,
+		# As text: JSON numbers cannot hold 64 bits.
+		"seed": str(rng.seed), "rng": str(rng.state)}
+
+## False when the data cannot be a real game. Unknown plants and charms are dropped.
+func from_dict(d: Dictionary) -> bool:
+	var saved = d.get("cells")
+	if not (saved is Array) or saved.size() != CELLS: return false
+	cells = saved.map(func(c):
+		if c is Dictionary and C.PLANTS.has(c.get("k")):
+			return {"k": c.k, "age": int(c.get("age", 0)), "bonus": int(c.get("bonus", 0))}
+		return null)
+	night = clampi(int(d.get("night", 1)), 1, C.NIGHTS)
+	seeds_left = int(d.get("seeds_left", 0))
+	charms = d.get("charms", []).filter(func(c): return C.CHARMS.has(c))
+	charm_offer = d.get("charm_offer", []).filter(func(c): return C.CHARMS.has(c))
+	offer = d.get("offer", []).filter(func(k): return C.PLANTS.has(k))
+	phase = str(d.get("phase", "plant"))
+	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
+	last_glow = int(d.get("last_glow", 0))
+	rng.seed = str(d.get("seed", "1")).to_int()
+	rng.state = str(d.get("rng", "1")).to_int()
+	if not phase in ["plant", "dusk", "charm", "won", "lost"]: return false
+	if phase == "plant" and offer.is_empty(): _deal()
+	if phase == "plant" and seeds_left <= 0: phase = "dusk"
+	if phase == "charm" and charm_offer.is_empty():
+		phase = "dusk"
+		resolve_dusk()
+	return true
+
+static func _bare() -> Array:
+	var a := []
+	a.resize(CELLS)
+	return a

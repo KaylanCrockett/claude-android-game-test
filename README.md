@@ -1,1 +1,11 @@
-# claude-android-game-test
+# Gloam Garden
+
+A small Android puzzle game about growing enough light to guide moths home. Seven nights, about five minutes, one thumb, no connection needed.
+
+**Install:** get `GloamGarden.apk` from the [latest release](https://github.com/KaylanCrockett/claude-android-game-test/releases/latest). You install it once. After that it downloads new versions when you play online and starts them the next time you open it.
+
+**Early updates:** tap the version number on the menu seven times, then restart.
+
+This is an experiment: the game is designed, written and updated by Claude on a schedule. Feedback is welcome in Issues.
+
+The Fredoka font is under the SIL Open Font License (`game/FREDOKA-LICENSE.txt`).

@@ -1,0 +1,107 @@
+extends SceneTree
+## Usage: godot --headless -s tests/run_tests.gd
+const Rules := preload("res://game/rules.gd")
+const C := preload("res://game/content.gd")
+const Save := preload("res://game/save.gd")
+const Packs := preload("res://boot/packs.gd")
+var bad := 0
+
+func check(got, want, what: String) -> void:
+	var ok: bool = typeof(got) == typeof(want) and got == want
+	print(("ok   " if ok else "FAIL ") + what + ("" if ok else ": got %s, wanted %s" % [got, want]))
+	if not ok: bad += 1
+
+func garden(rows: Array, charms := []) -> Object:
+	var key := {"c": "candle", "h": "huddle", "e": "hermit", "w": "wall", "b": "choir", "l": "lantern", "g": "gossip", "m": "mirror", "o": "elder"}
+	var r := Rules.new()
+	r.start(1)
+	r.charms = charms
+	for y in rows.size():
+		for x in rows[y].length():
+			if key.has(rows[y][x]): r.cells[y * 5 + x] = {"k": key[rows[y][x]], "age": 0, "bonus": 0}
+	return r
+
+func _init() -> void:
+	check(garden(["c"]).total(), 4, "candlecap")
+	check(garden(["", " c", "chc", " c"]).glows()[11], 9, "huddlebud with 4 neighbors")
+	check(garden(["ec"]).glows()[0], 6, "hermit lily beside one")
+	check(garden(["", " c", "cec", " c"]).glows()[11], 0, "hermit lily never goes below 0")
+	check(garden(["ww", " w"]).total(), 7 + 5 + 1, "wallflower corner, edge, inside")
+	check(garden(["bbb", "  b", "b"]).total(), 4 * 8 + 2, "choirbells count only linked bells")
+	check(garden(["lc"]).total(), 1 + 6, "lanternroot lifts a neighbor")
+	check(garden(["cgw"]).glows()[1], 6, "gossipvine counts kinds")
+	check(garden(["cgc"]).glows()[1], 3, "gossipvine ignores repeats")
+	check(garden(["cm", " w"]).glows()[1], 4, "mirrorleaf copies the brightest")
+	check(garden(["mm"]).total(), 0, "mirrorleaf ignores mirrors")
+	check(garden(["mlc"]).glows()[0], 3, "a mirror gets the lantern's lift too")
+	check(garden(["", "", "  c"], ["heartwood"]).total(), 8, "heartwood")
+	check(garden(["ccccc"], ["tidy_rows"]).total(), 25, "tidy rows")
+	check(garden(["cw"], ["wild_mix"]).total(), 4 + 5 + 4, "wild mix")
+	check(garden(["c"], ["cornerstone", "warm_soil"]).total(), 11, "charms add up")
+
+	var r := Rules.new()
+	r.start(42)
+	r.offer = ["candle"]
+	r.plant(0, 0)
+	r.charms = ["compost"]
+	r.offer = ["candle"]
+	check(r.preview("candle", 0), 8, "preview shows compost")
+	check(r.total(), 4, "preview changes nothing")
+	r.plant(0, 0)
+	check(r.total(), 8, "compost")
+	check(r.plant(0, 99), false, "bad plots are refused")
+	r.cells[7] = {"k": "elder", "age": 0, "bonus": 0}
+	r.phase = "charm"
+	r.charm_offer = ["harmony"]
+	r.pick_charm(0)
+	check(r.glows()[7], 5, "eldermoss grows overnight")
+
+	# A saved game must carry on exactly as if it had never been closed.
+	var a := Rules.new()
+	a.start(99)
+	a.plant(0, 3)
+	var b := Rules.new()
+	check(b.from_dict(JSON.parse_string(JSON.stringify(a.to_dict()))), true, "a save loads")
+	for i in 3:
+		a.plant(0, 10 + i)
+		b.plant(0, 10 + i)
+	check(JSON.stringify(b.to_dict()), JSON.stringify(a.to_dict()), "a loaded game deals the same seeds")
+	check(Rules.new().from_dict({}), false, "an empty save is refused")
+
+	# Real saves from every released version. Add one per release that changes saving. Never edit old ones.
+	for name in DirAccess.get_files_at("res://tests/saves"):
+		var d := Save.parse(FileAccess.get_file_as_string("res://tests/saves/" + name))
+		check(d.is_empty(), false, "old save opens: " + name)
+		if not d.get("run", {}).is_empty():
+			var g := Rules.new()
+			check(g.from_dict(d.run), true, "old garden continues: " + name)
+	check(Save.parse("{broken"), {}, "a broken save is spotted")
+	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
+	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")
+	var p := "user://t_save.json"
+	Save.write({"played": 1}, p)
+	Save.write({"played": 2}, p)
+	FileAccess.open(p, FileAccess.WRITE).store_string("junk")
+	check(Save.read(p).played, 1, "a damaged save falls back to the backup")
+
+	# Update decisions.
+	for f in DirAccess.get_files_at(Packs.DIR): DirAccess.remove_absolute(Packs.DIR + f)
+	var body := "pack".to_utf8_buffer()
+	var sum := "pack".sha256_text()
+	check(Packs.choose(1), 0, "starts with the built-in game")
+	check(Packs.install(2, body, "00"), false, "a wrong checksum is refused")
+	check(Packs.install(2, body, sum), true, "a good pack installs")
+	check(Packs.choose(1), 2, "the new pack starts")
+	Packs.healthy()
+	check(Packs.wants(2, 1), false, "the same version is not fetched again")
+	Packs.install(3, body, sum)
+	check([Packs.choose(1), Packs.choose(1), Packs.choose(1)], [3, 3, 2], "two failed starts go back to the last good pack")
+	check(Packs.wants(3, 1), false, "a bad version is not fetched again")
+	check(Packs.wants(4, 1), true, "the next version is")
+	Packs.healthy()
+	check(Packs.choose(5), 0, "a newer APK beats an older pack")
+	for f in DirAccess.get_files_at(Packs.DIR): DirAccess.remove_absolute(Packs.DIR + f)
+
+	for k in C.CHARM_NEEDS: check(C.CHARMS.has(k) and C.PLANTS.has(C.CHARM_NEEDS[k]), true, "charm data: " + k)
+	print("%d failed" % bad)
+	quit(1 if bad else 0)

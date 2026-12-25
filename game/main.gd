@@ -1,0 +1,538 @@
+extends Control
+## The whole screen: drawn by hand, with one list of touch areas rebuilt each frame.
+
+const Rules := preload("res://game/rules.gd")
+const C := preload("res://game/content.gd")
+const Art := preload("res://game/art.gd")
+const Save := preload("res://game/save.gd")
+const Sound := preload("res://game/sound.gd")
+const FONT := preload("res://game/fredoka.woff2")
+
+const SKY := Color("121629")
+const LOW := Color("26264a")
+const SOIL := Color("1f2744")
+const SOIL_EDGE := Color("33406b")
+const PANEL := Color("2a3259")
+const INK := Color("f4efe1")
+const DIM := Color("a9b0d0")
+const GOLD := Color("ffd27a")
+const ROSE := Color("ff8f9a")
+const LEAF := Color("8fe3a4")
+const DRAG_LIFT := 90.0        # The seed floats above the thumb so you can see it.
+
+var data := {}
+var r := Rules.new()
+var screen := "menu"           # menu, play
+var overlay := ""              # "", charms, leave
+var sound: Node
+var t := 0.0
+var top := 0.0
+var bottom := 0.0
+var board := Rect2()
+var plot_size := 0.0
+var areas: Array = []          # [Rect2, Callable]
+var picked := -1
+var hover := -1
+var finger := Vector2.ZERO
+var touching := false
+var from_card := false
+var moved := false
+var armed := -1                # Occupied plot waiting for a second tap.
+var pops := {}                 # plot -> time planted
+var dusk_at := -1.0
+var dusk_order: Array = []
+var dusk_lit := 0
+var shown_glow := 0.0
+var preview_cache := {}
+var stars: Array = []
+var version_taps := 0
+var note_text := ""
+var note_until := 0.0
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+	data = Save.read()
+	sound = Sound.new()
+	sound.on = data.sound
+	add_child(sound)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 11
+	for i in 46: stars.append([dice.randf(), dice.randf() * 0.62, dice.randf_range(1.0, 2.6), dice.randf() * TAU])
+	resized.connect(_layout)
+	_layout()
+
+## Called by the app shell to decide whether this version is safe to keep.
+func is_alive() -> bool:
+	return t > 0.0 and size.x > 0
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST: _back()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and sound: _store()
+
+func _back() -> void:
+	if overlay != "": overlay = ""
+	elif screen == "play": _to_menu()
+	else: get_tree().quit()
+
+func _layout() -> void:
+	top = 28.0
+	bottom = size.y - 28.0
+	if OS.has_feature("mobile"):
+		var safe := DisplayServer.get_display_safe_area()
+		var full := DisplayServer.window_get_size()
+		if full.y > 0:
+			var k := size.y / full.y
+			top += maxf(0, safe.position.y) * k
+			bottom -= maxf(0, full.y - safe.end.y) * k
+	var side := minf(size.x - 44.0, (bottom - top) - 560.0)
+	plot_size = side / 5.0
+	var room_top := top + 210.0
+	var room_bottom := bottom - 350.0
+	board = Rect2((size.x - side) / 2.0, room_top + maxf(0, (room_bottom - room_top - side) / 2.0), side, side)
+
+func _process(dt: float) -> void:
+	t += dt
+	var goal := float(r.total()) if dusk_at < 0 else shown_glow
+	shown_glow = lerpf(shown_glow, goal, 1.0 - exp(-dt * 10.0))
+	if dusk_at >= 0: _run_dusk()
+	# Smooth while something moves, gentle on the battery otherwise.
+	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() else 30
+	for p in pops.keys():
+		if t - pops[p] > 0.6: pops.erase(p)
+	queue_redraw()
+
+# --- Playing ---------------------------------------------------------------
+
+func _new_run() -> void:
+	r = Rules.new()
+	r.start(randi(), data.level)
+	data.played += 1
+	_enter()
+
+func _continue() -> void:
+	r = Rules.new()
+	if not r.from_dict(data.run):
+		data.run = {}
+		note("That garden couldn't be opened.")
+		return
+	_enter()
+
+func _enter() -> void:
+	screen = "play"
+	overlay = ""
+	picked = -1
+	armed = -1
+	hover = -1
+	pops = {}
+	dusk_at = -1.0
+	shown_glow = r.total()
+	preview_cache = {}
+	_store()
+	if r.phase == "dusk": _start_dusk()
+
+func _to_menu() -> void:
+	_store()
+	dusk_at = -1.0
+	screen = "menu"
+	overlay = ""
+
+func _store() -> void:
+	if screen == "play": data.run = {} if r.phase in ["won", "lost"] else r.to_dict()
+	Save.write(data)
+
+func note(s: String) -> void:
+	note_text = s
+	note_until = t + 2.5
+
+func _buzz(ms: int) -> void:
+	if data.buzz: Input.vibrate_handheld(ms)
+
+func _preview(slot: int, plot: int) -> int:
+	var key := slot * 100 + plot
+	if not preview_cache.has(key): preview_cache[key] = r.preview(r.offer[slot], plot)
+	return preview_cache[key]
+
+func _plant(plot: int) -> void:
+	var before := r.total()
+	if not r.plant(picked, plot): return
+	preview_cache = {}
+	picked = -1
+	armed = -1
+	pops[plot] = t
+	_buzz(18)
+	sound.note(clampi((r.total() - before) / 2, 0, 10))
+	_store()
+	if r.phase == "dusk": _start_dusk()
+
+func _start_dusk() -> void:
+	dusk_at = t + 0.5
+	dusk_lit = 0
+	shown_glow = 0.0
+	dusk_order = range(25).filter(func(i): return r.cells[i] != null)
+
+func _run_dusk() -> void:
+	if t < dusk_at: 
+		shown_glow = 0.0
+		return
+	var step := 0.13
+	var g := r.glows()
+	while dusk_lit < dusk_order.size() and t - dusk_at > dusk_lit * step:
+		shown_glow += g[dusk_order[dusk_lit]]
+		pops[dusk_order[dusk_lit]] = t
+		sound.note(dusk_lit % 11, 0.5, true)
+		dusk_lit += 1
+	if dusk_lit >= dusk_order.size():
+		shown_glow = r.total()
+		if t - dusk_at > dusk_order.size() * step + 1.1: _end_dusk()
+
+func _end_dusk() -> void:
+	dusk_at = -1.0
+	r.resolve_dusk()
+	shown_glow = r.total()
+	if r.phase == "lost":
+		sound.note(0, 1.4)
+		_buzz(60)
+	else:
+		for i in [2, 5, 8]: sound.note(i, 1.2)
+		_buzz(30)
+	if r.phase == "won": data.won += 1
+	if r.phase in ["won", "lost"]:
+		var b = data.best.get(r.difficulty, {})
+		var reached := r.night + int(r.phase == "won")
+		if reached > int(b.get("night", 0)) or (reached == int(b.get("night", 0)) and r.last_glow > int(b.get("glow", 0))):
+			data.best[r.difficulty] = {"night": reached, "glow": r.last_glow}
+	_store()
+
+func _pick_charm(slot: int) -> void:
+	if r.pick_charm(slot):
+		preview_cache = {}
+		sound.note(7)
+		_buzz(18)
+		_store()
+
+# --- Touch -----------------------------------------------------------------
+
+func _plot_at(p: Vector2) -> int:
+	if not board.has_point(p): return -1
+	var q := (p - board.position) / plot_size
+	return clampi(int(q.x), 0, 4) + clampi(int(q.y), 0, 4) * 5
+
+func _can_plant() -> bool:
+	return screen == "play" and overlay == "" and r.phase == "plant" and dusk_at < 0
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed: _down(e.position)
+		else: _up(e.position)
+	elif e is InputEventMouseMotion and touching: _drag(e.position)
+
+func _down(p: Vector2) -> void:
+	touching = true
+	moved = false
+	from_card = false
+	finger = p
+	hover = -1
+	if _can_plant():
+		for i in r.offer.size():
+			if _card(i).has_point(p):
+				picked = i
+				armed = -1
+				from_card = true
+				sound.note(3 + i, 0.25, true)
+				return
+		if picked >= 0: hover = _plot_at(p)
+		elif _plot_at(p) >= 0 and r.cells[_plot_at(p)] == null: note("Pick a seed below first.")
+
+func _drag(p: Vector2) -> void:
+	if p.distance_to(finger) > 14.0: moved = true
+	if moved: finger = p
+	if _can_plant() and picked >= 0:
+		hover = _plot_at(p - Vector2(0, DRAG_LIFT) if from_card else p)
+
+func _up(p: Vector2) -> void:
+	if not touching: return
+	touching = false
+	if _can_plant() and picked >= 0 and hover >= 0:
+		var plot := hover
+		hover = -1
+		# A plain tap on a living plant asks once before digging it up.
+		if r.cells[plot] != null and not from_card and armed != plot:
+			armed = plot
+			return
+		_plant(plot)
+		return
+	hover = -1
+	if _can_plant() and not from_card and _plot_at(p) >= 0 and picked < 0 and r.cells[_plot_at(p)] != null:
+		armed = _plot_at(p)
+		return
+	if from_card: return
+	armed = -1
+	if dusk_at >= 0:
+		dusk_at = minf(dusk_at, t - dusk_order.size() * 0.13 - 0.8)
+	for i in range(areas.size() - 1, -1, -1):
+		if areas[i][0].has_point(p):
+			areas[i][1].call()
+			return
+
+# --- Drawing ---------------------------------------------------------------
+
+func _text(s: String, at: Vector2, px: int, col := INK, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var w := FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if align == HORIZONTAL_ALIGNMENT_CENTER: at.x -= w / 2.0
+	elif align == HORIZONTAL_ALIGNMENT_RIGHT: at.x -= w
+	draw_string(FONT, at + Vector2(0, px * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+
+func _para(s: String, box: Rect2, px: int, col := DIM) -> void:
+	draw_multiline_string(FONT, box.position + Vector2(0, px), s, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, px, -1, col)
+
+func _box(rect: Rect2, col: Color, radius := 22, edge := Color.TRANSPARENT, width := 3) -> void:
+	var b := StyleBoxFlat.new()
+	b.bg_color = col
+	b.set_corner_radius_all(radius)
+	b.corner_detail = 10
+	if edge.a > 0:
+		b.border_color = edge
+		b.set_border_width_all(width)
+	draw_style_box(b, rect)
+
+func _button(rect: Rect2, label: String, act: Callable, main := false, px := 34) -> void:
+	_box(rect, GOLD if main else PANEL, 26)
+	_text(label, rect.get_center(), px, SKY if main else INK)
+	areas.append([rect, act])
+
+func _card(i: int) -> Rect2:
+	var n := maxi(1, r.offer.size())
+	var gap := 14.0
+	var w := (size.x - 44.0 - gap * (n - 1)) / n
+	return Rect2(22 + i * (w + gap), bottom - 262, w, 262)
+
+func _draw() -> void:
+	areas = []
+	_draw_sky()
+	if screen == "menu": _draw_menu()
+	else: _draw_play()
+	if t < note_until:
+		var w := FONT.get_string_size(note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 56
+		var y := board.end.y + 14 if screen == "play" else bottom - 160
+		_box(Rect2((size.x - w) / 2, y, w, 60), Color("3a4478"), 30)
+		_text(note_text, Vector2(size.x / 2, y + 30), 28)
+
+func _draw_sky() -> void:
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([SKY, SKY, LOW, LOW]))
+	for s in stars:
+		draw_circle(Vector2(s[0] * size.x, s[1] * size.y), s[2], Color(1, 1, 1, 0.22 + 0.16 * sin(t * 0.8 + s[3])), true, -1.0, true)
+
+func _draw_menu() -> void:
+	var mid := size.x / 2
+	var h := bottom - top
+	_text("Gloam Garden", Vector2(mid, top + h * 0.09), 82)
+	_text("Grow enough light to guide the moths home.", Vector2(mid, top + h * 0.09 + 68), 29, DIM)
+	var kinds := ["hermit", "choir", "candle", "huddle", "elder"]
+	var ground := top + h * 0.37
+	draw_circle(Vector2(mid, ground + 560), 520, SOIL, true, -1.0, true)
+	for i in 5:
+		var x := mid + (i - 2) * 122.0
+		Art.plant(self, kinds[i], Vector2(x, ground - 26 + absf(i - 2) * 13), 72 + (2 - absi(i - 2)) * 8, sin(t * 0.9 + i))
+	for i in 3:
+		var a := t * (0.35 + i * 0.07) + i * 2.1
+		Art.moth(self, Vector2(mid + cos(a) * (170 + i * 40), ground - 150 + sin(a * 1.7) * 46), 17, t + i, 0.9)
+	var y := bottom - 560.0
+	var wide := Rect2(60, y, size.x - 120, 104)
+	if not data.run.is_empty():
+		_button(wide, "Continue night %d" % int(data.run.get("night", 1)), _continue, true, 40)
+		wide.position.y += 122
+		_button(wide, "Start a new garden", _new_run, false, 36)
+	else:
+		wide.position.y += 60
+		_button(wide, "Start a garden", _new_run, true, 40)
+	y += 262
+	var w := (size.x - 120 - 28) / 3
+	var i := 0
+	for level in C.DIFFICULTY:
+		var b := Rect2(60 + i * (w + 14), y, w, 84)
+		_box(b, PANEL if data.level == level else Color(PANEL, 0.35), 24, GOLD if data.level == level else Color.TRANSPARENT)
+		_text(C.DIFFICULTY[level].name, b.get_center(), 32, INK if data.level == level else DIM)
+		areas.append([b, func(): data.level = level; sound.note(4, 0.25, true); _store()])
+		i += 1
+	var best = data.best.get(data.level, {})
+	var line := "Seven nights. No garden finished here yet."
+	if not best.is_empty():
+		line = "Best: all seven nights, %d glow" % int(best.glow) if int(best.night) > C.NIGHTS else "Best: reached night %d with %d glow" % [int(best.night), int(best.glow)]
+	_text(line, Vector2(mid, y + 116), 27, DIM)
+	y += 150
+	var half := (size.x - 134) / 2
+	_button(Rect2(60, y, half, 78), "Sound on" if data.sound else "Sound off", func(): data.sound = not data.sound; sound.on = data.sound; sound.note(5); _store(), false, 29)
+	_button(Rect2(74 + half, y, half, 78), "Buzz on" if data.buzz else "Buzz off", func(): data.buzz = not data.buzz; _buzz(30); _store(), false, 29)
+	var v := FileAccess.get_file_as_string("res://game/version.txt").strip_edges()
+	var early := FileAccess.file_exists("user://test_channel")
+	_text("Version %s%s" % [v, ", early updates on" if early else ""], Vector2(mid, bottom - 24), 24, Color(DIM, 0.8))
+	areas.append([Rect2(mid - 160, bottom - 56, 320, 64), _tap_version])
+
+## Seven taps on the version number switches this phone to early updates.
+func _tap_version() -> void:
+	version_taps += 1
+	if version_taps < 7: return
+	version_taps = 0
+	if FileAccess.file_exists("user://test_channel"): DirAccess.remove_absolute("user://test_channel")
+	else: FileAccess.open("user://test_channel", FileAccess.WRITE).store_string("1")
+	note("Early updates changed. Restart to check.")
+
+func _draw_play() -> void:
+	var mid := size.x / 2
+	_button(Rect2(22, top, 116, 66), "Menu", _to_menu, false, 28)
+	_button(Rect2(size.x - 172, top, 150, 66), "Charms %d" % r.charms.size(), func(): overlay = "charms", false, 28)
+	for n in C.NIGHTS:
+		var at := Vector2(mid + (n - 3) * 42, top + 33)
+		var here := n + 1 == r.night
+		draw_circle(at, 13 if here else 9, GOLD if n + 1 <= r.night else SOIL_EDGE, true, -1.0, true)
+		if here: draw_circle(at + Vector2(6, -4), 10, SKY, true, -1.0, true)
+	_draw_meter()
+	_draw_board()
+	if r.phase == "plant" and dusk_at < 0:
+		_draw_info()
+		for i in r.offer.size(): _draw_card(i)
+		if touching and from_card and moved and picked >= 0:
+			Art.plant(self, r.offer[picked], finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
+	elif r.phase == "dusk":
+		_text("Dusk falls. The moths are looking.", Vector2(mid, board.end.y + 62), 34)
+		_text("Tap to hurry", Vector2(mid, board.end.y + 108), 26, DIM)
+	elif r.phase == "charm": _draw_charm_choice()
+	elif r.phase in ["won", "lost"]: _draw_end()
+	if overlay == "charms": _draw_charm_list()
+
+func _draw_meter() -> void:
+	var need := r.target()
+	var bar := Rect2(22, top + 146, size.x - 44, 26)
+	var now := int(round(shown_glow))
+	_text(str(now), Vector2(22, top + 110), 58, LEAF if now >= need else INK, HORIZONTAL_ALIGNMENT_LEFT)
+	var w := FONT.get_string_size(str(now), HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
+	_text("glow", Vector2(34 + w, top + 118), 28, DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	_text("Night %d needs %d" % [r.night, need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_box(bar, SOIL, 13)
+	var plan := -1
+	if picked >= 0 and hover >= 0: plan = _preview(picked, hover)
+	elif picked >= 0 and armed >= 0: plan = _preview(picked, armed)
+	if plan > now: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, float(plan) / need)), 26)), Color(GOLD, 0.35), 13)
+	if now > 0: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, shown_glow / need)), 26)), LEAF if now >= need else GOLD, 13)
+
+func _draw_board() -> void:
+	var dark := r.phase == "dusk"
+	var g := r.glows()
+	var aim := hover if hover >= 0 else armed
+	for i in 25:
+		var cell := Rect2(board.position + Vector2(i % 5, i / 5) * plot_size, Vector2(plot_size, plot_size)).grow(-5)
+		var edge := Color.TRANSPARENT
+		if i == aim: edge = GOLD
+		elif picked >= 0 and r.cells[i] == null and r.phase == "plant": edge = SOIL_EDGE
+		_box(cell, SOIL, 20, edge)
+	for i in 25:
+		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
+		var kind := ""
+		var a := 1.0
+		if i == hover and picked >= 0:
+			kind = r.offer[picked]
+			a = 0.6
+		elif r.cells[i] != null: kind = r.cells[i].k
+		if kind == "": continue
+		var grow := 1.0
+		if pops.has(i):
+			var q := clampf((t - pops[i]) / 0.45, 0, 1)
+			grow = 1.0 + 0.28 * sin(q * PI) if r.phase == "dusk" else 1.0 + pow(1 - q, 3) * -1.0 + 0.2 * sin(q * PI)
+		var lit := 1.0
+		if dark: lit = 1.7 if dusk_order.find(i) < dusk_lit else 0.15
+		Art.plant(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
+		if i != hover:
+			var tag := at + Vector2(plot_size * 0.3, plot_size * 0.32)
+			draw_circle(tag, 20, Color(SKY, 0.85), true, -1.0, true)
+			_text(str(g[i]), tag, 25, INK)
+	if dark:
+		draw_rect(board, Color(SKY, 0.0))
+		for k in dusk_order.size():
+			var f := t - dusk_at - k * 0.13 + 0.35
+			if f <= 0: continue
+			var i: int = dusk_order[k]
+			var end := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.28)) * plot_size
+			var start := Vector2(size.x * (0.1 + 0.8 * fmod(k * 0.618, 1.0)), -40)
+			var q := 1.0 - pow(1.0 - clampf(f / 0.75, 0, 1), 2.0)
+			Art.moth(self, start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0)
+
+func _draw_info() -> void:
+	var at := Vector2(size.x / 2, board.end.y + 44)
+	var plot := hover if hover >= 0 else armed
+	if picked >= 0 and plot >= 0:
+		var change := _preview(picked, plot) - r.total()
+		var s := "%+d glow" % change
+		if r.cells[plot] != null:
+			s += ", replaces %s" % C.PLANTS[r.cells[plot].k].name
+			if armed >= 0: s += ". Tap again."
+		_text(s, at, 32, LEAF if change > 0 else ROSE)
+	elif armed >= 0 and r.cells[armed] != null:
+		var p = C.PLANTS[r.cells[armed].k]
+		_text("%s: %s" % [p.name, p.text], at, 27)
+	elif data.played <= 1 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
+		_text("Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there.", at, 32)
+	else:
+		_text("%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"], at, 30, DIM)
+
+func _draw_card(i: int) -> void:
+	var c := _card(i)
+	var kind: String = r.offer[i]
+	var p = C.PLANTS[kind]
+	var on := picked == i
+	if on: c.position.y -= 12
+	_box(c, PANEL if on else SOIL, 26, GOLD if on else SOIL_EDGE)
+	var four := r.offer.size() > 3
+	Art.plant(self, kind, c.position + Vector2(c.size.x / 2, 66), 46, sin(t + i))
+	_text(p.name, c.position + Vector2(c.size.x / 2, 132), 24 if four else 30, Art.HUE[kind].lightened(0.3))
+	_para(p.text, Rect2(c.position + Vector2(10, 152), Vector2(c.size.x - 20, 104)), 22 if four else 24, Color("c9cfe8"))
+
+func _veil() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, 0.9))
+	areas = [[Rect2(Vector2.ZERO, size), func(): pass]]
+
+func _draw_charm_choice() -> void:
+	_veil()
+	var mid := size.x / 2
+	var y := bottom - 780.0
+	for i in 3: Art.moth(self, Vector2(mid + (i - 1) * 90, y - 130 + sin(t * 2 + i) * 14), 20, t + i, 1.0)
+	_text("The moths found you", Vector2(mid, y - 50), 54)
+	_text("%d glow, %d needed. Keep one charm." % [r.last_glow, r.target()], Vector2(mid, y + 6), 29, DIM)
+	y += 52
+	for i in r.charm_offer.size():
+		var c = C.CHARMS[r.charm_offer[i]]
+		var b := Rect2(40, y + i * 182, size.x - 80, 164)
+		_box(b, PANEL, 28, SOIL_EDGE)
+		_text(c.name, Vector2(mid, b.position.y + 46), 38, GOLD)
+		_para(c.text, Rect2(b.position + Vector2(28, 74), Vector2(b.size.x - 56, 84)), 28, INK)
+		areas.append([b, _pick_charm.bind(i)])
+	var fresh := C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == r.night + 1)
+	if not fresh.is_empty():
+		var names := fresh.map(func(k): return C.PLANTS[k].name)
+		_text("New seeds tomorrow: " + ", ".join(names), Vector2(mid, y + 578), 25, DIM)
+	else:
+		_text("Tomorrow needs %d glow." % r.target(r.night + 1), Vector2(mid, y + 578), 27, DIM)
+
+func _draw_end() -> void:
+	_veil()
+	var mid := size.x / 2
+	var won := r.phase == "won"
+	var y := bottom - 690.0
+	if won:
+		for i in 7: Art.moth(self, Vector2(mid + cos(t * 0.5 + i * 0.9) * 230, y - 130 + sin(t * 0.8 + i * 0.9) * 74), 20, t + i, 1.0)
+	else: Art.moth(self, Vector2(mid, y - 130), 26, t * 0.3, 0.6)
+	_text("Every moth is home" if won else "The moths lost their way", Vector2(mid, y + 20), 54)
+	_text("Seven nights, %d glow at the last." % r.last_glow if won else "Night %d needed %d glow. You had %d." % [r.night, r.target(), r.last_glow], Vector2(mid, y + 84), 31, DIM)
+	if not won: _text("%d short." % (r.target() - r.last_glow), Vector2(mid, y + 128), 31, ROSE)
+	_button(Rect2(60, bottom - 300, size.x - 120, 110), "Plant a new garden", _new_run, true, 40)
+	_button(Rect2(60, bottom - 170, size.x - 120, 96), "Menu", _to_menu, false, 34)
+
+func _draw_charm_list() -> void:
+	_veil()
+	var mid := size.x / 2
+	_text("Your charms", Vector2(mid, top + 60), 50)
+	if r.charms.is_empty(): _text("You earn one after each night.", Vector2(mid, top + 150), 30, DIM)
+	for i in r.charms.size():
+		var c = C.CHARMS[r.charms[i]]
+		_text(c.name, Vector2(mid, top + 150 + i * 130), 34, GOLD)
+		_para(c.text, Rect2(40, top + 172 + i * 130, size.x - 80, 80), 27, INK)
+	_button(Rect2(60, bottom - 130, size.x - 120, 100), "Back to the garden", func(): overlay = "", true, 36)

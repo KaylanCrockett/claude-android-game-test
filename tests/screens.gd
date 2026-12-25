@@ -1,0 +1,101 @@
+extends SceneTree
+## Plays through the real screen with real touches and saves pictures.
+## Usage: xvfb-run godot -s tests/screens.gd --resolution 540x1170 -- outdir
+var out := "build/shots"
+var game: Control
+var bad := 0
+
+func _init() -> void:
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 0: out = a[0]
+	DirAccess.make_dir_recursive_absolute(out)
+	for f in ["user://garden.json", "user://garden.json.bak"]:
+		if FileAccess.file_exists(f): DirAccess.remove_absolute(f)
+	_go.call_deferred()
+
+func shot(name: String) -> void:
+	for i in 3: await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+
+func ensure(ok: bool, what: String) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok: bad += 1
+
+func touch(from: Vector2, to: Vector2 = Vector2.INF) -> void:
+	if to == Vector2.INF: to = from
+	game._down(from)
+	await process_frame
+	if from != to:
+		for i in 4:
+			game._drag(from.lerp(to, (i + 1) / 4.0))
+			await process_frame
+	game._up(to)
+	await process_frame
+
+func plot(i: int) -> Vector2:
+	return game.board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * game.plot_size
+
+func press(label_index: int) -> void:
+	game.queue_redraw()
+	await process_frame
+	await process_frame
+	await touch(game.areas[label_index][0].get_center())
+
+func _go() -> void:
+	game = load("res://game/main.tscn").instantiate()
+	root.add_child(game)
+	await create_timer(0.3).timeout
+	game.sound.on = false
+	await shot("1_menu")
+	await press(0)
+	ensure(game.screen == "play", "start button opens a garden")
+	await shot("2_first_turn")
+	game.r.start(5, "gentle")
+	game.preview_cache = {}
+	await touch(game._card(1).get_center())
+	ensure(game.picked == 1, "tapping a seed picks it")
+	await touch(plot(12))
+	ensure(game.r.cells[12] != null, "tapping a plot plants")
+	await touch(game._card(0).get_center(), plot(6) + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.cells[6] != null, "dragging a seed plants above the thumb")
+	var left: int = game.r.seeds_left
+	await touch(game._card(0).get_center())
+	await touch(plot(12))
+	ensure(game.r.seeds_left == left, "one tap on a living plant does not replace it")
+	await shot("3_replace_check")
+	await touch(plot(12))
+	ensure(game.r.seeds_left == left - 1, "a second tap replaces it")
+	await touch(game._card(0).get_center())
+	game._down(plot(7))
+	await shot("4_preview")
+	game._up(Vector2(5, 5) if false else plot(7))
+	while game.r.phase == "plant":
+		var best := -1
+		var bs := 0
+		var bp := 0
+		for s in game.r.offer.size():
+			for p in 25:
+				if game.r.cells[p] == null and game.r.preview(game.r.offer[s], p) > best:
+					best = game.r.preview(game.r.offer[s], p); bs = s; bp = p
+		await touch(game._card(bs).get_center())
+		await touch(plot(bp))
+	ensure(game.r.phase == "dusk", "dusk follows the last seed")
+	await create_timer(1.0).timeout
+	await shot("5_dusk")
+	await create_timer(3.0).timeout
+	ensure(game.r.phase in ["charm", "lost"], "dusk resolves by itself")
+	var bots = load("res://tests/bots.gd")
+	# Jump to a full late garden for the busiest screens.
+	for seed_value in range(1, 60):
+		game.r = bots.play(seed_value, "gentle", "greedy")
+		if game.r.phase == "won": break
+	await shot("8_won")
+	game.r.phase = "plant"; game.r.seeds_left = 3; game.r.charms = ["deep_pockets", "heartwood", "compost"]
+	game.r._deal(); game.preview_cache = {}
+	await shot("6_late_garden")
+	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
+	await shot("7_charm")
+	game.r.phase = "lost"; game.r.last_glow = 41
+	await shot("9_lost")
+	quit(1 if bad else 0)
