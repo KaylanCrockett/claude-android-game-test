@@ -125,6 +125,11 @@ func end_garden(win: bool) -> void:
 	while game.r.phase == "dusk": await touch(Vector2(360, game.top + 90))
 	await create_timer(game.SETTLE + 0.2).timeout
 
+## The middle of a plot in the garden to choose a plant from. Its touch areas come first, one for each plant.
+func packed(i: int) -> Vector2:
+	var first: Rect2 = game.areas[0][0]
+	return first.get_center() + Vector2(i % 5, i / 5) * first.size
+
 ## The road: from the menu to the first place, its light, the next place and its water.
 func road() -> void:
 	game._to_menu()
@@ -150,6 +155,23 @@ func road() -> void:
 	ensure(game.place == "pond", "at a fork, a tap chooses the other way")
 	await shot("23_road_fork")
 	await press_go()
+	ensure(game.screen == "pack" and game.r.place == "meadow", "before setting out, something can come along")
+	await press_go()
+	ensure(game.screen == "pack", "there is no setting out without it")
+	await shot("27_pack")
+	await touch(packed(12))
+	ensure(game.along_at < 0, "a bare plot can't be chosen")
+	await touch(packed(3))
+	await touch(packed(9))
+	ensure(game.along_at == 9, "a tap chooses a plant, and another tap another one")
+	await shot("28_pack_chosen")
+	game._back()
+	ensure(game.screen == "road" and game.place == "pond", "back leads to the map")
+	await press_go()
+	await touch(packed(9))
+	var came: String = game.data.road.meadow.cells[9]
+	await press_go()
+	ensure(game.screen == "play" and game.r.saved == came and game.r.comes_along(9), "it waits in the pot of the next garden")
 	ensure(game.r.place == "pond" and not game.r.can_grow(12), "the pond is in its garden")
 	await touch(plot(12))
 	ensure(game.note_text == game.C.GROUND["o"].text, "tapping the water says what it does")
@@ -165,6 +187,8 @@ func road() -> void:
 	game._up(plot(12) + Vector2(0, game.DRAG_LIFT))
 	for i in [6, 8, 11]: game.r.cells[i] = {"k": "huddle", "age": 0, "bonus": 0}
 	game.r.offer[0] = "huddle"
+	game.r.saved = ""
+	game.r.home = -1
 	await touch(game._card(0).get_center())
 	game._down(plot(17))
 	ensure(game._glows_ahead()[17] == 7 and game._glows_ahead()[8] == 7, "a seed at the shore touches everything around the pond")
@@ -182,11 +206,35 @@ func road() -> void:
 	await press_go()
 	ensure(game.screen == "road" and game.data.run.place == "pond", "one tap at another place keeps it")
 	await press_go()
-	ensure(game.r.place == "wall" and game.r.night == 1, "a second tap leaves it for the new one")
+	ensure(game.screen == "pack" and game.data.run.place == "pond", "a second tap goes on to choose a plant, and still keeps it")
+	await touch(packed(0))
+	came = game.data.road.meadow.cells[0]
+	await press_go()
+	ensure(game.r.place == "wall" and game.r.night == 1, "setting out leaves it for the new one")
+	# Plant what came along by dragging it from the pot, then one more of its kind.
+	await touch(game.pot.get_center(), plot(8) + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.home == 8 and game.r.cells[8].k == came, "what came along can be planted from the pot")
+	game.r.offer[0] = came
+	await touch(game._card(0).get_center())
+	game._down(plot(13))
+	var plain: int = game.r.glows_after(came, 13)[13]
+	game.r.home = -1
+	ensure(plain == game.r.glows_after(came, 13)[13] + game.C.TRAVELER.glow, "and another of its kind glows more")
+	game.r.home = 8
+	await create_timer(0.6).timeout
+	await shot("29_came_along")
+	game._up(plot(13))
+	await touch(plot(8))
+	ensure(game.armed == 8, "a tap on it says what it does")
+	await shot("30_came_along_tapped")
+	await touch(game._card(1).get_center())
+	await touch(plot(8))
+	ensure(game.armed == 8 and game.r.home == 8 and game._glows_ahead()[13] == game.r.glows()[13] - game.C.TRAVELER.glow, "replacing it shows the loss and asks first")
+	await shot("31_came_along_replaced")
 	await end_garden(false)
 	ensure(game.r.phase == "lost" and not game.data.road.has("wall"), "a lost garden lights nothing")
 	await press_go()
-	ensure(game.r.place == "wall" and game.r.phase == "plant", "and can be tried again")
+	ensure(game.r.place == "wall" and game.r.phase == "plant" and game.r.saved == came, "and can be tried again with the same plant")
 	# The whole road, lit.
 	for p in game.C.PLACES:
 		game._new_run(p)

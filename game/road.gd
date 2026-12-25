@@ -47,6 +47,11 @@ static func about(place: String) -> String:
 	if place == first(): return "A good place to begin."
 	return "\n".join(C.GROUND.keys().filter(func(g): return ground.contains(g)).map(func(g): return C.GROUND[g].text))
 
+## The garden whose plants can come along to the next place: the one where the moths rest. {} if there is none.
+static func behind(lit: Dictionary) -> Dictionary:
+	var kept: Dictionary = lit.get(newest(lit), {})
+	return kept if kept.get("cells", []).any(func(k): return C.PLANTS.has(k)) else {}
+
 # --- Drawing -----------------------------------------------------------------
 
 ## Stones and water, for a garden of any size.
@@ -66,6 +71,15 @@ static func draw_ground(m: Control, board: Rect2, ground: String) -> void:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step
 		if ground[i] == Rules.STONE: Art.stones(m, at, step * 0.4, i)
 		elif ground[i] == Rules.POND: Art.ripples(m, at, step * 0.4, m.t + i * 1.7)
+
+## A whole garden, large or small. The plot "chosen" is lit up.
+static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chosen := -1) -> void:
+	var step := bed.size.x / 5.0
+	for i in 25:
+		if ground[i] == Rules.SOIL: m._box(Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), m.SOIL, int(step * 0.2), m.GOLD if i == chosen else Color.TRANSPARENT)
+	draw_ground(m, bed, ground)
+	for i in mini(25, cells.size()):
+		if C.PLANTS.has(cells[i]): Art.plant(m, cells[i], bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or cells[i] == cells[chosen] else 0.3)
 
 static func _side(m: Control) -> float:
 	return clampf((m.bottom - m.top - 560) * 0.145, 84.0, 124.0)
@@ -156,13 +170,7 @@ static func _draw_look(m: Control) -> void:
 	m._box(box, m.PANEL, 26)
 	var bed := Rect2(box.position + Vector2(18, 18), Vector2(LOOK - 36, LOOK - 36))
 	var ground: String = kept.get("ground", "".join(C.PLACES[p].ground))
-	var cells: Array = kept.get("cells", [])
-	var step := bed.size.x / 5.0
-	for i in 25:
-		if ground[i] == Rules.SOIL: m._box(Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), m.SOIL, int(step * 0.2))
-	draw_ground(m, bed, ground)
-	for i in mini(25, cells.size()):
-		if C.PLANTS.has(cells[i]): Art.plant(m, cells[i], bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * 0.42, sin(m.t * 0.9 + i * 1.3))
+	_draw_bed(m, bed, ground, kept.get("cells", []))
 	var room := Rect2(bed.end.x + 18, box.position.y, box.end.x - bed.end.x - 36, LOOK)
 	m._text(C.PLACES[p].name, Vector2(room.get_center().x, room.position.y + 42), 38, m.GOLD if not kept.is_empty() else m.INK)
 	var line := "%d glow on %s" % [int(kept.get("glow", 0)), C.DIFFICULTY.get(kept.get("level"), C.DIFFICULTY.gentle).name] if not kept.is_empty() else about(p)
@@ -174,5 +182,36 @@ static func _draw_look(m: Control) -> void:
 		m._button(go, "Continue night %d" % int(run.get("night", 1)), m._continue, true, 40)
 		return
 	m._draw_levels(Rect2(room.position.x, box.end.y - 76, room.size.x, 58), 10, 25, m.SOIL)
-	if m.overlay == "leave": m._button(go, "Replaces your garden. Tap again.", m._replace_run.bind(p), true, 28)
+	if m.overlay == "leave": m._button(go, "Replaces your garden. Tap again.", m._go_to.bind(p), true, 28)
 	else: m._button(go, "Light this place" if kept.is_empty() else "Grow it again", m._go_to.bind(p), true, 40)
+
+## Between two places: the ground ahead, the garden behind, and one plant to take along.
+static func draw_pack(m: Control) -> void:
+	var kept := behind(m.data.road)
+	var foot: float = m.bottom - 110
+	var ahead := Rect2(22, m.top, m.size.x - 44, clampf(m.bottom - m.top - 1070, 150, 210))
+	m._box(ahead, m.PANEL, 26)
+	var small := ahead.size.y - 28
+	_draw_bed(m, Rect2(ahead.position + Vector2(14, 14), Vector2(small, small)), "".join(C.PLACES[m.place].ground), [])
+	var middle := (ahead.position.x + small + 14 + ahead.end.x) / 2
+	m._text("On to %s" % C.PLACES[m.place].name, Vector2(middle, ahead.get_center().y - 28), 36, m.INK)
+	m._para(about(m.place), Rect2(middle - 230, ahead.get_center().y - 10, 460, 80), 25, m.INK)
+	var room := Rect2(22, ahead.end.y + 74, m.size.x - 44, foot - 176 - ahead.end.y - 74)
+	var side := minf(room.size.x, room.size.y)
+	var bed := Rect2(room.get_center() - Vector2(side, side) / 2, Vector2(side, side))
+	m._text("Which plant comes along?", Vector2(m.size.x / 2, bed.position.y - 36), 38, m.INK)
+	_draw_bed(m, bed, kept.ground, kept.cells, m.along_at)
+	for i in 25:
+		if C.PLANTS.has(kept.cells[i]): m.areas.append([Rect2(bed.position + Vector2(i % 5, i / 5) * side / 5, Vector2(side, side) / 5), m._pick_traveler.bind(i)])
+	m._button(Rect2(22, foot, 170, 110), "Back", m._back, false, 34)
+	if m.along_at < 0:
+		m._text("Tap one in your garden.", Vector2(m.size.x / 2, foot - 88), 30, m.DIM)
+		return
+	var kind: String = kept.cells[m.along_at]
+	m._text(C.PLANTS[kind].name, Vector2(m.size.x / 2, foot - 142), 34, Art.HUE[kind].lightened(0.3))
+	m._text(C.PLANTS[kind].text, Vector2(m.size.x / 2, foot - 100), 26, m.DIM)
+	m._text(traveler_text(kind), Vector2(m.size.x / 2, foot - 60), 27, m.INK)
+	m._button(Rect2(206, foot, m.size.x - 228, 110), "Set out", m._new_run.bind(m.place, kind), true, 40)
+
+static func traveler_text(kind: String) -> String:
+	return C.TRAVELER.text % [C.PLANTS[kind].name, C.TRAVELER.glow]

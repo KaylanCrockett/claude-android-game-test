@@ -32,6 +32,7 @@ func _init() -> void:
 	check(garden(["", " c", "cec", " c"]).glows()[11], 0, "hermit lily never goes below 0")
 	check(garden(["ww", " w"]).total(), 7 + 5 + 1, "wallflower corner, edge, inside")
 	check(garden(["bbb", "  b", "b"]).total(), 4 * 8 + 2, "choirbells count only linked bells")
+	check([garden(["bbbbb"]).total(), garden(["bbbbb", "bb"]).total()], [5 * 10, 7 * 10], "and at most four of them")
 	check(garden(["lc"]).total(), 1 + 6, "lanternroot lifts a neighbor")
 	check(garden(["cgw"]).glows()[1], 6, "gossipvine counts kinds")
 	check(garden(["cgc"]).glows()[1], 3, "gossipvine ignores repeats")
@@ -149,19 +150,20 @@ func _init() -> void:
 	wrong = 0
 	for p in C.PLACES:
 		var s := Rules.new()
-		s.start(5, "steady", p)
+		s.start(5, "steady", p, "huddle")
 		s.night = 4
 		s.seeds_left = 60
 		s.moons[3] = "wide"
 		for i in 40:
 			var at := s.rng.randi_range(0, 24)
 			if not s.can_grow(at): continue
-			var said := s.glows_after(s.offer[0], at)
-			s.plant(0, at)
+			var slot: int = Rules.POT if i > 3 and s.saved != "" else 0
+			var said := s.glows_after(s.seed_in(slot), at, s.comes_along(slot))
+			s.plant(slot, at)
 			wrong += int(said != s.glows())
 		var back := Rules.new()
 		back.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
-		wrong += int(back.total() != s.total() or back.target() != s.target() or back.place != p or back.ground != s.ground)
+		wrong += int(back.total() != s.total() or back.target() != s.target() or back.place != p or back.ground != s.ground or back.home != s.home)
 		s.start(5)
 		wrong += int(s.ground != Rules.PLAIN or s.place != "")
 	check(wrong, 0, "numbers and saves are right at every place")
@@ -197,6 +199,8 @@ func _init() -> void:
 		order.append(Road.next(lit))
 		lit[order[-1]] = {"n": lit.size()}
 	check([order.size(), Road.next(lit)], [C.PLACES.size(), ""], "following the road lights every place")
+	check([Road.behind({}), Road.behind({"meadow": {"n": 0, "cells": ["", "gone"]}})], [{}, {}], "nothing comes along without a garden behind you")
+	check(Road.behind({"meadow": {"n": 0, "cells": ["elder"]}, "wall": {"n": 1, "cells": ["wall"]}}), {"n": 1, "cells": ["wall"]}, "plants come from where the moths rest")
 	for p in C.PLACES:
 		var g := "".join(C.PLACES[p].ground)
 		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c))
@@ -229,6 +233,37 @@ func _init() -> void:
 	q.start(8)
 	check(q.saved, "", "a new garden starts with an empty pot")
 
+	# A plant that came along from another garden.
+	var more: int = C.TRAVELER.glow
+	q.start(7, "steady", "wall", "candle")
+	check([q.saved, q.comes_along(Rules.POT), q.comes_along(0)], ["candle", true, false], "a plant that comes along waits in the pot")
+	q.offer = ["candle", "hermit", "wall"]
+	q.plant(0, 0)
+	check(q.total(), 4, "while it waits it does nothing")
+	check([q.preview("candle", 1), q.preview("candle", 1, true)], [4 + 4, 2 * (4 + more)], "it is told apart from a seed of the same kind")
+	check(q.home, Rules.IN_POT, "trying it changes nothing")
+	q.plant(Rules.POT, 1)
+	check([q.home, q.saved, q.glows()[0], q.glows()[1]], [1, "", 4 + more, 4 + more], "once planted, every plant of its kind glows more")
+	q.cells[5] = {"k": "hermit", "age": 0, "bonus": 0}
+	check(q.glows()[5], 9 - 3, "the other kinds don't")
+	q2.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	check([q2.home, q2.traveler, q2.total()], [1, "candle", q.total()], "closing the game keeps it")
+	check([q.preview("candle", 1), q.home], [4 + 4 + 9 - 3, 1], "a plan to replace it shows what is lost")
+	q.offer = ["candle"]
+	q.plant(0, 1)
+	check([q.home, q.glows()[0]], [Rules.NOWHERE, 4], "and then it is gone, even if its own kind takes the plot")
+	q.save_seed(0)
+	check(q.comes_along(Rules.POT), false, "a seed saved later is an ordinary one")
+	q.start(7, "steady", "wall", "candle")
+	q2.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	check([q2.comes_along(Rules.POT), q2.saved], [true, "candle"], "it also keeps in the pot")
+	q.start(7, "steady", "wall", "nothing")
+	check([q.saved, q.traveler, q.home], ["", "", Rules.NOWHERE], "an unknown plant stays behind")
+	var broken := q.to_dict()
+	broken.merge({"traveler": "candle", "home": 3}, true)
+	q2.from_dict(broken)
+	check([q2.home, q2.total()], [Rules.NOWHERE, 0], "a save that says it grows in an empty plot is put right")
+
 	# A saved game must carry on exactly as if it had never been closed.
 	var a := Rules.new()
 	a.start(99)
@@ -253,6 +288,8 @@ func _init() -> void:
 			if name == "v8.json": check([g.moons[3], g.moon(), g.beam], ["beam", "beam", 3], "the moons stay: " + name)
 			if name in ["v1.json", "v3.json", "v8.json"]: check([g.place, g.ground, d.road], ["", Rules.PLAIN, {}], "it is a garden off the road: " + name)
 			if name == "v10.json": check([g.place, g.ground.count(Rules.POND), Road.newest(d.road), Road.next(d.road)], ["pond", 2, "meadow", "wall"], "the road goes on: " + name)
+			if name == "v11.json": check([g.traveler, g.home, g.glows()[13], g.glows()[14], g.saved], ["huddle", 13, 7, 5, "wall"], "what came along is still there: " + name)
+			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
 	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")

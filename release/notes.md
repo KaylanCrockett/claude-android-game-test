@@ -1,6 +1,6 @@
-The road home: your gardens now lead somewhere.
-- A dark valley lies between the moths and home. Every garden you finish lights one place on the road, and the moths fly on from there.
-- Seven places to light, with a fork where you choose between stones and water. You can go back for the other way.
-- Two new kinds of ground. Stones count as an edge. Plants around a pond all touch each other, even across the water.
-- The map keeps the garden you grew at each place. Grow it again to make it brighter, or on a harder level.
-- Gardens off the road are still there, and a garden you have already started goes on as before.
+One plant comes along.
+- When you set out for the next place on the road, choose one plant from the garden you just lit. It travels in the pot.
+- While it lives, each plant of its kind glows 2 more. So look at the ground ahead first: what grows well among stones is not what you want around a pond.
+- It keeps its pot when you plant it, so you can always find it. Dig it up and its gift is gone.
+- If the moths lose their way, you can try again with the same plant.
+- Choirbells now count up to 4 linked bells. A garden full of bells used to outshine everything else, and now other gardens can keep up. Places on the road ask for a little more glow in return for the company.

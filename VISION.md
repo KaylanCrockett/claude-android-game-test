@@ -16,7 +16,7 @@ The gardens lie along a road through a dark valley. Each one you finish is a lig
 - More moons that bend one rule for a night (the first three came in version 8)
 - Moths with tastes: some come only for certain colors or shapes
 - Ground that makes you garden differently (stones and ponds came in version 10)
-- A road worth traveling: choices between gardens, and something that comes along from one to the next
+- A road worth traveling: choices between gardens, and something that comes along from one to the next (a plant does since version 11)
 - Planning ahead: seeing the next seeds (saving one came in version 3)
 
 ## Not this game

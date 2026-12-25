@@ -2,17 +2,22 @@ extends SceneTree
 ## Bots play full games. Usage: godot --headless -s tests/bots.gd -- [games]
 const Rules := preload("res://game/rules.gd")
 const C := preload("res://game/content.gd")
+## How much more often a bot that loves one kind may win on Steady than the greedy one, in percent.
+const LOVE := 15
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
-## Best seed and plot right now: [glow, slot, plot].
-static func _best(r: Object, slots: Array, dice: RandomNumberGenerator) -> Array:
+## Best seed and plot right now: [glow, slot, plot]. "loves" is a kind it likes better than it should.
+static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "") -> Array:
 	var b := [-1.0, 0, 0]
 	for s in slots:
 		for p in 25:
 			if not r.can_grow(p): continue
 			# Prefer empty plots a little, as a person would.
-			var v: float = r.preview(r.seed_in(s), p) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
+			var v: float = r.preview(r.seed_in(s), p, r.comes_along(s)) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
+			# A plant that came along is worth more the sooner it grows.
+			if r.comes_along(s): v += 4
+			if r.seed_in(s) == loves: v += 8
 			if v > b[0]: b = [v, s, p]
 	return b
 
@@ -33,9 +38,11 @@ static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
 			now[1] = r.offer.find(kind)
 	r.plant(now[1], now[2])
 
+## At a place on the road, every kind of plant comes along in turn. The road starts without one.
 static func play(seed_value: int, level: String, kind: String, place := "") -> Object:
 	var r := Rules.new()
-	r.start(seed_value, level, place)
+	var along: String = C.PLANTS.keys()[seed_value % C.PLANTS.size()] if place != "" and place != C.PLACES.keys()[0] else ""
+	r.start(seed_value, level, place, along)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = seed_value * 7 + 3
 	var steps := 0
@@ -54,8 +61,8 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
-			if kind == "greedy":
-				var b := _best(r, range(r.offer.size()), dice)
+			if kind != "random":
+				var b := _best(r, range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) else []), dice, "choir" if kind == "bells" else "")
 				slot = b[1]
 				plot = b[2]
 			r.plant(slot, plot)
@@ -67,6 +74,7 @@ static func _groups() -> Array:
 	var out := []
 	for level in C.DIFFICULTY:
 		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]): out.append([level, kind, ""])
+	out.append(["steady", "bells", ""])
 	for place in C.PLACES.keys().slice(1): out.append(["steady", "greedy", place])
 	return out
 
@@ -109,6 +117,7 @@ func _init() -> void:
 		return
 	var bad := false
 	var hard_wins := {}
+	var steady := {}
 	for i in all.size():
 		var level: String = _groups()[i][0]
 		var kind: String = _groups()[i][1]
@@ -125,6 +134,10 @@ func _init() -> void:
 				with[c] = [w[0] + int(won), w[1] + 1]
 		var rate := 100 * wins / games
 		print("%s %s%s: %d%% won, lost on night %s" % [level, kind, " at " + C.PLACES[place].name if place != "" else "", rate, ends])
+		if level == "steady" and place == "": steady[kind] = rate
+		if kind == "bells" and rate > steady.greedy + LOVE:
+			print("FAIL bells alone should not beat every other garden")
+			bad = true
 		if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
 			print("FAIL this should be won %s%% of the time" % [FAIR[level]])
 			bad = true
@@ -132,7 +145,7 @@ func _init() -> void:
 			print("FAIL random play should not win")
 			bad = true
 		if place != "": continue
-		if level != "gentle": hard_wins[kind] = hard_wins.get(kind, 0) + wins
+		if level != "gentle" and kind != "bells": hard_wins[kind] = hard_wins.get(kind, 0) + wins
 		if kind == "greedy" and level == "steady":
 			var names := with.keys()
 			names.sort_custom(func(a, b): return float(with[a][0]) / with[a][1] > float(with[b][0]) / with[b][1])

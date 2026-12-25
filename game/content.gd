@@ -7,7 +7,7 @@ const PLANTS := {
 	"huddle": {"name": "Huddlebud", "text": "1, plus 2 for each neighbor.", "night": 1},
 	"hermit": {"name": "Hermit Lily", "text": "9, minus 3 for each neighbor.", "night": 1},
 	"wall": {"name": "Wallflower", "text": "5 on an edge, 7 in a corner, 1 inside.", "night": 1},
-	"choir": {"name": "Choirbell", "text": "2, plus 2 for each other bell linked to it.", "night": 2},
+	"choir": {"name": "Choirbell", "text": "2, plus 2 each for up to 4 linked bells.", "night": 2},
 	"lantern": {"name": "Lanternroot", "text": "Glows 1. Neighbors get +2.", "night": 2},
 	"gossip": {"name": "Gossipvine", "text": "3 for each different kind beside it.", "night": 3},
 	"mirror": {"name": "Mirrorleaf", "text": "Copies its brightest neighbor.", "night": 3},
@@ -30,6 +30,9 @@ const CHARMS := {
 	"long_dusk": {"name": "Long Dusk", "text": "Plant 1 more seed each night."},
 	"deep_pockets": {"name": "Deep Pockets", "text": "Choose from 4 seeds instead of 3."},
 }
+
+## More linked bells than this change nothing. Without an end, bells beat every other garden: see entry 12 in JOURNAL.md.
+const MOST_BELLS := 4
 
 ## Which plant a charm is about, so it is only offered once that plant can appear.
 const CHARM_NEEDS := {
@@ -55,6 +58,10 @@ const DIFFICULTY := {
 	"wild": {"name": "Wild", "scale": 1.07},
 }
 
+## One plant comes along from a lit garden to the next place on the road.
+## "glow" is what it adds to each plant of its kind, itself included, for as long as it grows.
+const TRAVELER := {"text": "While it lives, each %s glows %d more.", "glow": 2}
+
 ## Ground that isn't soil, by its letter in PLACES.
 const GROUND := {
 	"#": {"name": "Stones", "text": "Stones count as an edge."},
@@ -63,21 +70,22 @@ const GROUND := {
 
 ## Every place on the road is a garden with ground of its own. The first one is where the road starts.
 ## "to" is where it leads. "at" is its spot on the map: across from the left, and up from the bottom.
-## "needs" is how many times the usual glow it asks for in the end. The bots set it.
+## "needs" is how many times the usual glow it asks for in the end. The bots set it,
+## with every kind of plant coming along in turn.
 const PLACES := {
 	"meadow": {"name": "Old Meadow", "to": ["wall", "pond"], "at": Vector2(0.42, 0.0), "needs": 1.0,
 		"ground": [".....", ".....", ".....", ".....", "....."]},
-	"wall": {"name": "Fallen Wall", "to": ["pillars"], "at": Vector2(0.1, 0.27), "needs": 0.88,
+	"wall": {"name": "Fallen Wall", "to": ["pillars"], "at": Vector2(0.1, 0.27), "needs": 0.91,
 		"ground": ["..#..", "..#..", ".....", "..#..", "..#.."]},
-	"pond": {"name": "Still Pond", "to": ["pools"], "at": Vector2(0.86, 0.22), "needs": 1.27,
+	"pond": {"name": "Still Pond", "to": ["pools"], "at": Vector2(0.86, 0.22), "needs": 1.38,
 		"ground": [".....", "..o..", "..o..", ".....", "....."]},
-	"pillars": {"name": "Standing Stones", "to": ["ford"], "at": Vector2(0.2, 0.56), "needs": 0.86,
+	"pillars": {"name": "Standing Stones", "to": ["ford"], "at": Vector2(0.2, 0.56), "needs": 0.89,
 		"ground": [".....", ".#.#.", ".....", ".#.#.", "....."]},
-	"pools": {"name": "Twin Pools", "to": ["ford"], "at": Vector2(0.92, 0.51), "needs": 1.2,
+	"pools": {"name": "Twin Pools", "to": ["ford"], "at": Vector2(0.92, 0.51), "needs": 1.27,
 		"ground": [".....", ".o...", ".....", "...o.", "....."]},
-	"ford": {"name": "The Ford", "to": ["well"], "at": Vector2(0.6, 0.75), "needs": 1.35,
+	"ford": {"name": "The Ford", "to": ["well"], "at": Vector2(0.6, 0.75), "needs": 1.41,
 		"ground": ["..o..", "..o..", ".....", "..o..", "..o.."]},
-	"well": {"name": "Moon Well", "to": [], "at": Vector2(0.36, 1.0), "needs": 1.6,
+	"well": {"name": "Moon Well", "to": [], "at": Vector2(0.36, 1.0), "needs": 1.61,
 		"ground": ["#...#", "..o..", ".ooo.", "..o..", "#...#"]},
 }
 ## How much of "needs" counts each night. The ground hardly matters while the garden is small.

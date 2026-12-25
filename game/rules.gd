@@ -6,6 +6,8 @@ const SIZE := 5
 const CELLS := SIZE * SIZE
 const MIDDLE := 12
 const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
+const NOWHERE := -1            # Where the traveler can be, other than on a plot.
+const IN_POT := -2
 const SOIL := "."
 const STONE := "#"
 const POND := "o"
@@ -17,6 +19,8 @@ var night := 1
 var seeds_left := 0
 var offer: Array = []
 var saved := ""                # One seed kept in the pot for later, or "".
+var traveler := ""             # The kind of the plant that came along from another garden, or "".
+var home := NOWHERE            # The plot where it grows, IN_POT at first, or NOWHERE once it is dug up.
 var charms: Array = []
 var charm_offer: Array = []
 var phase := "plant"           # plant, dusk, charm, won, lost
@@ -30,14 +34,16 @@ var _near_lists := _plain_near # For this ground: the plots each plot touches, a
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
-func start(seed_value: int, level := "steady", where := "") -> void:
+func start(seed_value: int, level := "steady", where := "", along := "") -> void:
 	rng.seed = seed_value
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
 	place = where if C.PLACES.has(where) else ""
 	_lay("".join(C.PLACES[place].ground) if place != "" else PLAIN)
 	cells = _bare()
 	night = 1
-	saved = ""
+	traveler = along if C.PLANTS.has(along) else ""
+	saved = traveler
+	home = IN_POT if traveler != "" else NOWHERE
 	charms = []
 	charm_offer = []
 	last_glow = 0
@@ -169,7 +175,7 @@ func _own_glow(i: int, near: Array) -> int:
 			var e := edge_count(i)
 			if e == 0: return 1
 			return (7 if e == 2 else 5) + (3 if has("ivy_brick") else 0)
-		"choir": return 2 + _linked(i, near) * (3 if has("harmony") else 2)
+		"choir": return 2 + mini(C.MOST_BELLS, _linked(i, near)) * (3 if has("harmony") else 2)
 		"lantern": return 1
 		"gossip":
 			var kinds := {}
@@ -191,6 +197,7 @@ func glows() -> Array:
 	for i in CELLS:
 		if cells[i] == null: continue
 		extra[i] += cells[i].bonus
+		if home >= 0 and cells[i].k == traveler: extra[i] += C.TRAVELER.glow
 		if stones and edge_count(i) == 2: extra[i] += 4
 		if cells[i].k == "lantern":
 			for n in near[i]: extra[n] += lift
@@ -243,21 +250,32 @@ func total_with(charm: String) -> int:
 func _make(kind: String, plot: int) -> Dictionary:
 	return {"k": kind, "age": 0, "bonus": 4 if cells[plot] != null and has("compost") else 0}
 
-## Total if this seed were planted here. Changes nothing.
-func preview(kind: String, plot: int) -> int:
-	var old = cells[plot]
+func _put(kind: String, plot: int, came: bool) -> void:
 	cells[plot] = _make(kind, plot)
-	var t := total()
-	cells[plot] = old
-	return t
+	if came: home = plot
+	elif home == plot: home = NOWHERE
 
-## Glow of every plot if this seed were planted here. Changes nothing.
-func glows_after(kind: String, plot: int) -> Array:
+## What something would be if this seed were planted here. Changes nothing.
+func _if_put(kind: String, plot: int, came: bool, what: Callable) -> Variant:
 	var old = cells[plot]
-	cells[plot] = _make(kind, plot)
-	var g := glows()
+	var was := home
+	_put(kind, plot, came)
+	var v = what.call()
 	cells[plot] = old
-	return g
+	home = was
+	return v
+
+## Total if this seed were planted here. "came" is for the traveler itself, see comes_along.
+func preview(kind: String, plot: int, came := false) -> int:
+	return _if_put(kind, plot, came, total)
+
+## Glow of every plot if this seed were planted here.
+func glows_after(kind: String, plot: int, came := false) -> Array:
+	return _if_put(kind, plot, came, glows)
+
+## Is the seed in this slot the traveler?
+func comes_along(slot: int) -> bool:
+	return slot == POT and home == IN_POT
 
 ## The kind in this slot, or "" if there is none.
 func seed_in(slot: int) -> String:
@@ -286,7 +304,7 @@ func total_on(n: int) -> int:
 func plant(slot: int, plot: int) -> bool:
 	if phase != "plant" or seed_in(slot) == "" or not can_grow(plot):
 		return false
-	cells[plot] = _make(seed_in(slot), plot)
+	_put(seed_in(slot), plot, comes_along(slot))
 	if slot == POT: saved = ""
 	seeds_left -= 1
 	if seeds_left <= 0:
@@ -323,6 +341,7 @@ func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
+		"traveler": traveler, "home": home,
 		# As text: JSON numbers cannot hold 64 bits.
 		"seed": str(rng.seed), "rng": str(rng.state)}
 
@@ -344,6 +363,9 @@ func from_dict(d: Dictionary) -> bool:
 	charm_offer = d.get("charm_offer", []).filter(func(c): return C.CHARMS.has(c))
 	offer = d.get("offer", []).filter(func(k): return C.PLANTS.has(k))
 	saved = d.get("saved", "") if C.PLANTS.has(d.get("saved")) else ""
+	traveler = d.get("traveler", "") if C.PLANTS.has(d.get("traveler")) else ""
+	home = clampi(int(d.get("home", NOWHERE)), IN_POT, CELLS - 1) if traveler != "" else NOWHERE
+	if (home == IN_POT and saved != traveler) or (home >= 0 and (cells[home] == null or cells[home].k != traveler)): home = NOWHERE
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))

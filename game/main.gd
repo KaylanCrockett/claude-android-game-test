@@ -25,9 +25,10 @@ const SETTLE := 0.8            # Seconds before a screen that appears by itself 
 
 var data := {}
 var r := Rules.new()
-var screen := "menu"           # menu, road, play
+var screen := "menu"           # menu, road, pack, play
 var overlay := ""              # "", charms, leave (the menu and the road ask before a garden is replaced)
 var place := ""                # The place on the road being looked at.
+var along_at := -1             # The plot of the plant that will come along to that place.
 var walk_at := 0.0             # When the moths set out for a new light. 0 if they are already there.
 var sound: Node
 var t := 0.0
@@ -83,6 +84,7 @@ func _notification(what: int) -> void:
 
 func _back() -> void:
 	if overlay != "": overlay = ""
+	elif screen == "pack": screen = "road"
 	elif screen in ["play", "road"]: _to_menu()
 	else: get_tree().quit()
 
@@ -133,10 +135,10 @@ func _move_moon(dt: float) -> void:
 
 # --- Playing ---------------------------------------------------------------
 
-## A garden at a place on the road, or one of its own.
-func _new_run(where := "") -> void:
+## A garden at a place on the road, with a plant from the last one, or a garden of its own.
+func _new_run(where := "", along := "") -> void:
 	r = Rules.new()
-	r.start(randi(), data.level, where)
+	r.start(randi(), data.level, where, along)
 	data.played += 1
 	_enter()
 
@@ -149,18 +151,22 @@ func _continue() -> void:
 	_enter()
 
 ## A new garden from the menu or the road: a second tap if it would replace one.
-func _replace_run(where := "") -> void:
-	if overlay == "leave": _new_run(where)
-	else: overlay = "leave"
-
-func _go_to(where: String) -> void:
-	if data.run.is_empty(): _new_run(where)
-	else: _replace_run(where)
+func _go_to(where := "") -> void:
+	if not data.run.is_empty() and overlay != "leave": overlay = "leave"
+	elif where != "" and not Road.behind(data.road).is_empty():
+		screen = "pack"
+		overlay = ""
+		along_at = -1
+	else: _new_run(where)
 
 func _pick_place(where: String) -> void:
 	place = where
 	overlay = ""
 	sound.note(4, 0.25, true)
+
+func _pick_traveler(plot: int) -> void:
+	along_at = plot
+	sound.note(6, 0.4, true)
 
 func _to_road() -> void:
 	var lit: Dictionary = data.road
@@ -214,7 +220,7 @@ func _aim() -> int:
 ## Glow of every plot if the player goes on with what they are looking at, be it a seed, a charm or a moon.
 func _glows_ahead() -> Array:
 	if look > 0: return r.glows_on(look)
-	if r.phase == "plant" and picked >= 0 and _aim() >= 0: return r.glows_after(r.seed_in(picked), _aim())
+	if r.phase == "plant" and picked >= 0 and _aim() >= 0: return r.glows_after(r.seed_in(picked), _aim(), r.comes_along(picked))
 	if _aimed_charm() != "": return r.glows_with(_aimed_charm())
 	return r.glows()
 
@@ -453,6 +459,7 @@ func _draw() -> void:
 	_draw_sky()
 	if screen == "menu": _draw_menu()
 	elif screen == "road": Road.draw(self)
+	elif screen == "pack": Road.draw_pack(self)
 	else: _draw_play()
 	if t < note_until:
 		var w := FONT.get_string_size(note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 56
@@ -499,11 +506,11 @@ func _draw_menu() -> void:
 		_button(wide, "Continue night %d" % int(data.run.get("night", 1)), _continue, true, 40)
 		if overlay == "leave":
 			wide.position.y += 122
-			_button(wide, "Replaces your garden. Tap again.", _replace_run, false, 36)
+			_button(wide, "Replaces your garden. Tap again.", _go_to, false, 36)
 		else:
 			var half := (size.x - 134) / 2
 			_button(Rect2(60, y + 122, half, 104), "The road", _to_road, false, 36)
-			_button(Rect2(74 + half, y + 122, half, 104), "New garden", _replace_run, false, 36)
+			_button(Rect2(74 + half, y + 122, half, 104), "New garden", _go_to, false, 36)
 	elif data.played > 0:
 		_button(wide, "Follow the road", _to_road, true, 40)
 		wide.position.y += 122
@@ -594,7 +601,7 @@ func _draw_meter() -> void:
 	_text("Tomorrow needs %d" % need if ahead else "Night %d %s %d" % [night, "needed" if _ended() else "needs", need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_box(bar, SOIL, 13)
 	var plan := -1
-	if picked >= 0 and _aim() >= 0: plan = r.preview(r.seed_in(picked), _aim())
+	if picked >= 0 and _aim() >= 0: plan = r.preview(r.seed_in(picked), _aim(), r.comes_along(picked))
 	elif _aimed_charm() != "": plan = r.total_with(_aimed_charm())
 	if plan > now: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, float(plan) / need)), 26)), Color(GOLD, 0.35), 13)
 	if now > 0: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, shown_glow / need)), 26)), LEAF if now >= need else GOLD, 13)
@@ -643,7 +650,9 @@ func _draw_board() -> void:
 		elif won: lit = 1.3 + 0.4 * sin(t * 1.1 - (i % 5 + i / 5) * 0.7)  # Light passes slowly over the garden.
 		elif r.phase == "lost": lit = lerpf(0.5, 1.7, _arriving())
 		if won: grow *= lerpf(1.2, 1.0, _arriving())  # There is room where the numbers were.
-		Art.plant(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
+		var came := r.comes_along(picked) if i == hover and picked >= 0 else i == r.home
+		var draw := Art.traveler if came else Art.plant
+		draw.call(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
 	if dark:
 		for k in dusk_order.size():
 			var f := t - dusk_at - k * 0.13 + 0.35
@@ -700,16 +709,16 @@ func _draw_info() -> void:
 	var plot := _aim()
 	var line := "%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"]
 	var more := _moon_line()
-	if more == "" and not data.seen.has("pot"): more = "The pot can save one for later."
+	if more == "" and not data.seen.has("pot") and r.saved == "": more = "The pot can save one for later."
 	var col := DIM
 	if look > 0:
 		_say_look()
 		return
 	if picked >= 0 and plot >= 0:
-		var change := r.preview(r.seed_in(picked), plot) - r.total()
+		var change := r.preview(r.seed_in(picked), plot, r.comes_along(picked)) - r.total()
 		line = "%+d glow" % change
 		col = LEAF if change > 0 else ROSE
-		more = "" if r.cells[plot] == null else "Replaces %s.%s" % [C.PLANTS[r.cells[plot].k].name, " Tap again." if armed >= 0 else ""]
+		more = "" if r.cells[plot] == null else "Replaces %s.%s" % ["the plant that came along" if plot == r.home else C.PLANTS[r.cells[plot].k].name, " Tap again." if armed >= 0 else ""]
 	elif touching and _over_pot(finger):
 		line = "Save for later" if r.saved == "" else "The pot is full."
 		more = ""
@@ -717,8 +726,12 @@ func _draw_info() -> void:
 	elif picked == Rules.POT or (armed >= 0 and r.cells[armed] != null):
 		var kind: String = r.saved if picked == Rules.POT else r.cells[armed].k
 		line = C.PLANTS[kind].name
-		more = C.PLANTS[kind].text
+		more = Road.traveler_text(kind) if r.comes_along(picked) or (armed >= 0 and armed == r.home) else C.PLANTS[kind].text
 		col = Art.HUE[kind].lightened(0.3)
+	elif r.home == Rules.IN_POT and picked < 0 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
+		line = "%s came along" % C.PLANTS[r.traveler].name
+		more = "Plant it from the pot, tonight or later."
+		col = INK
 	elif r.ground != Rules.PLAIN and picked < 0 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
 		line = C.PLACES[r.place].name
 		more = Road.about(r.place)
@@ -763,8 +776,10 @@ func _draw_card(i: int) -> void:
 	var four := r.offer.size() > 3
 	Art.plant(self, kind, c.position + Vector2(c.size.x / 2, 66), 46, sin(t + i))
 	_text(p.name, c.position + Vector2(c.size.x / 2, 132), 24 if four else 30, Art.HUE[kind].lightened(0.3))
+	if r.home >= 0 and kind == r.traveler: _text("+%d" % C.TRAVELER.glow, c.position + Vector2(c.size.x - 34, 32), 28, LEAF)
 	var side := maxf(10, (c.size.x - 270) / 2)
-	_para(p.text, Rect2(c.position + Vector2(side, 152), Vector2(c.size.x - side * 2, 104)), 22 if four else 24, Color("c9cfe8"))
+	# Four lines have to fit when there are four cards.
+	_para(p.text, Rect2(c.position + Vector2(side, 142 if four else 152), Vector2(c.size.x - side * 2, 104)), 22 if four else 24, Color("c9cfe8"))
 
 func _veil() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, 0.9))
@@ -809,7 +824,7 @@ func _draw_end() -> void:
 	_button(Rect2(22, y, 170, 110), "Menu", _to_menu, false, 34)
 	if r.place == "": _button(go, "Plant a new garden", _new_run, true, 40)
 	elif won: _button(go, "Follow the road", _to_road, true, 40)
-	else: _button(go, "Try again", _new_run.bind(r.place), true, 40)
+	else: _button(go, "Try again", _new_run.bind(r.place, r.traveler), true, 40)
 
 func _draw_charm_list() -> void:
 	_veil()

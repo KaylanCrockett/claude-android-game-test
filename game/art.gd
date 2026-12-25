@@ -111,6 +111,11 @@ static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.
 static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
 	_show(c, "pot", at, r)
 
+## A plant that came along from another garden stays in the pot it traveled in.
+static func traveler(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
+	plant(c, kind, at + Vector2(0, -0.28) * r, r * 0.86, sway, lit)
+	pot(c, at + Vector2(0, 0.62) * r, r * 0.46)
+
 static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	_show(c, "dot", at, r, col)
 
