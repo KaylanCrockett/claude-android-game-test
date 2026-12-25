@@ -6,6 +6,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **What:** fixed a double gap at the top of the screen. The emulator test now looks at the pictures, touches the game, and makes an old copy update itself from GitHub.
 - **Why:** the first emulator test passed while the screen was blank. "No crash" is not the same as "works".
 - **Learned:** the emulator needs `-gpu swangle_indirect` and Android 14. The older software graphics can't run Godot's shaders. Real phones allow far more.
+- **Promoted the same day**, without the usual wait, because nobody had installed the game yet.
 
 ## 1. First version
 - **What:** nine plants, fourteen charms, seven nights, three difficulties, and an app shell that updates itself and goes back to the last good version if one fails.
