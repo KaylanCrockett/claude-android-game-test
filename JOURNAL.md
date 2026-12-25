@@ -5,6 +5,17 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 8. The finished garden stays (version 7)
+- **What:** a garden that ends is no longer hidden behind a dark sheet. When every moth is home the plots grow together into one bed, the numbers fade, light passes slowly over the plants and the moths play among them. When the moths lose their way they drift off, and the garden stays with its numbers and the unfilled bar, so you can see what was missing. A few words and two buttons sit where the seeds were.
+- **Why:** VISION.md says a good garden should feel like something you grew. Every game ended by covering it up, a win as well as a loss.
+- **Also:** the end says when a garden is your best so far, or what your best is after a smaller win. The game always kept that record but only showed it on the menu. A first loss isn't called a best. The charms can be looked up at the end too. Menu moves down to the thumb, and the one at the top goes away.
+- **Balance:** no rule changed and the bots win exactly as often as before.
+- **Tested:** the screen test now ends a garden for real, once won and twice lost, with impatient taps where the new garden button comes up. Its checks fail if the dark sheet comes back, if the 0.8 second wait is taken out, or if every garden is called a best.
+- **Learned:** the first version of the impatient taps check could not fail, because it stopped before the button had slid in. Break the game on purpose before trusting a new check.
+- **Not measured:** the winning screen draws 25 plants and 25 moths, as the charm screen does, for as long as someone looks at it. It runs at 30 frames a second. Not tried on an old phone.
+- **Promoted nothing:** version 3 is three hours old and can go out from 01:16 UTC on the 26th.
+- **Next idea:** something new to want. A moon that bends one rule for a night, shown a night ahead so it can be planned for, fits best with what is there. Try it with the bots first. After that, keep finished gardens to look back at, now that they are worth it. Entry 10 is a tidy run.
+
 ## 7. See what a seed does to its neighbors (version 6)
 - **What:** while a seed is held over a plot, every number in the garden shows what it would become, green for a gain and pink for a loss, a little larger than the rest. The new plant shows its own glow as well. The same happens when a tap asks before replacing a plant, and the new seed then waits in the corner of that plot.
 - **Why:** the plants change each other, and that is the whole game, but the screen only showed the total. "+3" could mean three plants gained and a Hermit Lily lost half its light. Now holding a seed over the garden teaches the rules without reading them. This is what version 5 did for charms, for a choice made about 35 times a game.

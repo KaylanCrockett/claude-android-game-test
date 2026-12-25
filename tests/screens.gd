@@ -73,6 +73,57 @@ func hurry(clock: float, when: String) -> void:
 	await touch(card)
 	ensure(game.r.charms == [want] and game.r.night == 2 and game._aimed_charm() == "", "a second tap keeps it")
 
+## How bright the picture is where the plants are, from 0 to 1.
+func garden_light() -> float:
+	await RenderingServer.frame_post_draw
+	var pic := root.get_texture().get_image()
+	var k: float = pic.get_width() / game.size.x
+	var sum := 0.0
+	for i in 25:
+		for d in [Vector2(-9, 0), Vector2(0, -9), Vector2(9, 0), Vector2(0, 9)]: sum += pic.get_pixelv((plot(i) + d) * k).get_luminance()
+	return sum / 100.0
+
+## Ends a full garden for real, with impatient taps where the new garden button comes up.
+func finish(level: String, name: String) -> void:
+	game._to_menu()
+	game.data.level = level
+	game._new_run()
+	# Night 2 on Wild with too little, or night 7 on Gentle with plenty.
+	var win := level == "gentle"
+	var best: bool = win or not game.data.best.is_empty()
+	game.r.night = 7 if win else 2
+	for i in 25: game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 4 + i / 5) % 9], "age": 0, "bonus": 6 if win else 0}
+	if not win:
+		for i in [0, 1, 2, 3, 5, 8, 9, 10, 14, 15, 17, 20, 21, 23, 24]: game.r.cells[i] = null
+	game.r.seeds_left = 1
+	game.r.offer = ["candle"]
+	game.preview_cache = {}
+	game.picked = 0
+	var before: float = await garden_light()
+	game._plant(12)
+	var garden: Array = game.r.cells
+	var button := Vector2(game.size.x * 0.6, game.bottom - 55)
+	var stop: float = game.t + 8.0
+	while game.t < stop:
+		await touch(button)
+		await create_timer(0.1).timeout
+		# Until just before touches count, when the button is already there.
+		if game.r.phase != "dusk": stop = minf(stop, game.ready_at - 0.1)
+	ensure(game.r.phase == ("won" if win else "lost"), "%s ends the garden" % name)
+	ensure(is_same(garden, game.r.cells), "impatient taps don't throw it away")
+	await create_timer(0.5).timeout
+	await shot(name + "_early")
+	await create_timer(3.2).timeout
+	# About 0.9 to 1 of it here. A lost garden is a little dimmer, and moths come and go.
+	ensure(await garden_light() > before * 0.6, "the finished garden can still be seen")
+	await shot(name)
+	await touch(game.areas[0][0].get_center())
+	ensure(game.overlay == "charms", "the charms can be looked up at the end")
+	game._back()
+	ensure(game.new_best == best, "it is called a best only when it beats an earlier one")
+	await touch(button)
+	ensure(game.r.phase == "plant" and game.r.night == 1, "a tap after that starts a new garden")
+
 func _go() -> void:
 	# A script error stops this function without ending the program, so never wait for ever.
 	create_timer(300.0).timeout.connect(func(): print("FAIL the screen test never finished"); quit(1))
@@ -182,7 +233,6 @@ func _go() -> void:
 	for seed_value in range(1, 60):
 		game.r = bots.play(seed_value, "gentle", "greedy")
 		if game.r.phase == "won": break
-	await shot("8_won")
 	game.r.phase = "plant"; game.r.seeds_left = 3; game.r.charms = ["deep_pockets", "heartwood", "compost"]
 	game.r._deal(); game.r.saved = "mirror"; game.preview_cache = {}
 	await shot("6_late_garden")
@@ -204,6 +254,11 @@ func _go() -> void:
 	await press(1)
 	ensure(game.overlay == "charms", "the charms you have can be looked up while choosing")
 	game._back()
-	game.r.phase = "lost"; game.r.last_glow = 41
-	await shot("9_lost")
+	game.data.best = {}
+	await finish("wild", "9_lost")
+	game.data.best = {"wild": {"night": 1, "glow": 20}}
+	await finish("wild", "15_lost_best")
+	ensure(game.data.best.wild.night == 2, "getting further than before is remembered")
+	await finish("gentle", "8_won")
+	ensure(game.data.best.gentle.night == 8, "a finished garden is remembered")
 	quit(1 if bad else 0)

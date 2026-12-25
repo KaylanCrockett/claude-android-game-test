@@ -46,6 +46,7 @@ var dusk_at := -1.0
 var dusk_order: Array = []
 var dusk_lit := 0
 var ready_at := 0.0            # Touches before this were meant for the last screen.
+var new_best := false          # Did the garden that just ended beat an earlier one?
 var shown_glow := 0.0
 var preview_cache := {}
 var stars: Array = []
@@ -135,6 +136,7 @@ func _enter() -> void:
 	armed = -1
 	hover = -1
 	charm_aim = -1
+	new_best = false
 	pops = {}
 	dusk_at = -1.0
 	shown_glow = r.total()
@@ -237,6 +239,7 @@ func _end_dusk() -> void:
 		var reached := r.night + int(r.phase == "won")
 		if reached > int(b.get("night", 0)) or (reached == int(b.get("night", 0)) and r.last_glow > int(b.get("glow", 0))):
 			data.best[r.difficulty] = {"night": reached, "glow": r.last_glow}
+			new_best = r.phase == "won" or not b.is_empty()
 	_store()
 
 ## The first tap shows what a charm would do, the second keeps it.
@@ -249,6 +252,13 @@ func _tap_charm(slot: int) -> void:
 		sound.note(7)
 		_buzz(18)
 		_store()
+
+func _ended() -> bool:
+	return r.phase in ["won", "lost"]
+
+## From 1 to 0 while the screen after dusk comes in.
+func _arriving() -> float:
+	return clampf((ready_at - t) / SETTLE, 0, 1)
 
 # --- Touch -----------------------------------------------------------------
 
@@ -448,7 +458,8 @@ func _tap_version() -> void:
 
 func _draw_play() -> void:
 	var mid := size.x / 2
-	_button(Rect2(22, top, 116, 66), "Menu", _to_menu, false, 28)
+	# At the end, Menu is down where the thumb is.
+	if not _ended(): _button(Rect2(22, top, 116, 66), "Menu", _to_menu, false, 28)
 	_button(Rect2(size.x - 172, top, 150, 66), "Charms %d" % r.charms.size(), func(): overlay = "charms", false, 28)
 	for n in C.NIGHTS:
 		var at := Vector2(mid + (n - 3) * 42, top + 33)
@@ -470,9 +481,8 @@ func _draw_play() -> void:
 	elif r.phase == "charm": _draw_charm_choice()
 	# Last, so that a seed held over the garden never covers what it would change.
 	_draw_numbers()
-	if r.phase in ["won", "lost"]: _draw_end()
+	if _ended(): _draw_end()
 	if overlay == "charms": _draw_charm_list()
-	elif t < ready_at and r.phase != "charm": draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, (ready_at - t) / SETTLE))
 
 func _draw_meter() -> void:
 	# While choosing a charm, tonight is done and tomorrow is what matters.
@@ -483,7 +493,7 @@ func _draw_meter() -> void:
 	_text(str(now), Vector2(22, top + 110), 58, LEAF if now >= need else INK, HORIZONTAL_ALIGNMENT_LEFT)
 	var w := FONT.get_string_size(str(now), HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
 	_text("glow", Vector2(34 + w, top + 118), 28, DIM, HORIZONTAL_ALIGNMENT_LEFT)
-	_text("Tomorrow needs %d" % need if ahead else "Night %d needs %d" % [r.night, need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text("Tomorrow needs %d" % need if ahead else "Night %d %s %d" % [r.night, "needed" if _ended() else "needs", need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_box(bar, SOIL, 13)
 	var plan := -1
 	if picked >= 0 and hover >= 0: plan = _preview(picked, hover)
@@ -494,7 +504,10 @@ func _draw_meter() -> void:
 
 func _draw_board() -> void:
 	var dark := r.phase == "dusk"
+	var won := r.phase == "won"
 	var aim := hover if hover >= 0 else armed
+	# A finished garden grows together into one bed.
+	if won: _box(board.grow(-5), Color(SOIL, 1.0 - _arriving()), 20)
 	for i in 25:
 		var cell := Rect2(board.position + Vector2(i % 5, i / 5) * plot_size, Vector2(plot_size, plot_size)).grow(-5)
 		var edge := Color.TRANSPARENT
@@ -517,6 +530,9 @@ func _draw_board() -> void:
 			grow = 1.0 + 0.28 * sin(q * PI) if r.phase == "dusk" else 1.0 + pow(1 - q, 3) * -1.0 + 0.2 * sin(q * PI)
 		var lit := 1.0
 		if dark: lit = 1.7 if dusk_order.find(i) < dusk_lit else 0.15
+		elif won: lit = 1.3 + 0.4 * sin(t * 1.1 - (i % 5 + i / 5) * 0.7)  # Light passes slowly over the garden.
+		elif r.phase == "lost": lit = lerpf(0.5, 1.7, _arriving())
+		if won: grow *= lerpf(1.2, 1.0, _arriving())  # There is room where the numbers were.
 		Art.plant(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
 	if dark:
 		for k in dusk_order.size():
@@ -529,10 +545,20 @@ func _draw_board() -> void:
 			Art.moth(self, start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0)
 	elif r.phase == "charm":
 		# The moths stay, and move aside so the plants can be seen.
-		var spot := Vector2(0.2, 0.2).lerp(Vector2(0.5, 0.28), clampf((ready_at - t) / SETTLE, 0, 1))
+		var spot := Vector2(0.2, 0.2).lerp(Vector2(0.5, 0.28), _arriving())
 		for i in 25:
 			if r.cells[i] != null:
 				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + spot) * plot_size + Vector2(0, sin(t * 1.4 + i) * 3), 12, t * 0.12 + i, 1.0)
+	elif _ended():
+		# They play around their plants, or drift away.
+		var since := t - ready_at + SETTLE
+		var far := smoothstep(0.0, 2.5, since)
+		for i in 25:
+			if r.cells[i] == null: continue
+			var home := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.28)) * plot_size
+			var a := since * 0.5 + i * 2.4
+			if won: Art.moth(self, home + Vector2(sin(a) * 0.46, sin(a * 1.7 + i) * 0.3) * far * plot_size, 13, t * 0.35 + i, 1.0)
+			elif since < 3.5: Art.moth(self, home + Vector2(sin(a * 3.0) * 30 * far, -26 * since * since), 13, t * 0.6 + i, 1.0 - since / 3.5)
 
 ## Is a seed following the thumb?
 func _carrying() -> bool:
@@ -540,6 +566,9 @@ func _carrying() -> bool:
 
 ## The glow of each plant, or what it would become: green if it gains, pink if it loses.
 func _draw_numbers() -> void:
+	# A garden that brought every moth home is only there to be looked at.
+	var a := _arriving() if r.phase == "won" else 1.0
+	if a <= 0: return
 	var g := r.glows()
 	var then := _glows_ahead()
 	for i in 25:
@@ -547,8 +576,8 @@ func _draw_numbers() -> void:
 		var plot := board.position + Vector2(i % 5, i / 5) * plot_size
 		var tag := plot + Vector2(0.8, 0.82) * plot_size
 		var same: bool = then[i] == g[i]
-		draw_circle(tag, 20 if same else 24, Color(SKY, 0.85), true, -1.0, true)
-		_text(str(then[i]), tag, 25 if same else 30, INK if same else LEAF if then[i] > g[i] else ROSE)
+		draw_circle(tag, 20 if same else 24, Color(SKY, 0.85 * a), true, -1.0, true)
+		_text(str(then[i]), tag, 25 if same else 30, Color(INK if same else LEAF if then[i] > g[i] else ROSE, a))
 		if i == armed and i != hover and picked >= 0:
 			# The seed that waits for a second tap, so the number isn't taken for the old plant's.
 			draw_circle(plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.2, SKY, true, -1.0, true)
@@ -631,24 +660,25 @@ func _draw_charm_choice() -> void:
 	for i in r.charm_offer.size():
 		var c := _card(i)
 		areas.append([c, _tap_charm.bind(i)])
-		c.position.y += 320.0 * pow(clampf((ready_at - t) / SETTLE, 0, 1), 2.0) - (12 if charm_aim == i else 0)
+		c.position.y += 320.0 * pow(_arriving(), 2.0) - (12 if charm_aim == i else 0)
 		_box(c, PANEL, 26, GOLD if charm_aim == i else SOIL_EDGE)
 		_text(C.CHARMS[r.charm_offer[i]].name, c.position + Vector2(c.size.x / 2, 48), 30, GOLD)
 		_para(C.CHARMS[r.charm_offer[i]].text, Rect2(c.position + Vector2(12, 84), Vector2(c.size.x - 24, 170)), 26, INK)
 
+## The garden stays, with a few words where the seeds were.
 func _draw_end() -> void:
-	_veil()
-	var mid := size.x / 2
 	var won := r.phase == "won"
-	var y := bottom - 690.0
-	if won:
-		for i in 7: Art.moth(self, Vector2(mid + cos(t * 0.5 + i * 0.9) * 230, y - 130 + sin(t * 0.8 + i * 0.9) * 74), 20, t + i, 1.0)
-	else: Art.moth(self, Vector2(mid, y - 130), 26, t * 0.3, 0.6)
-	_text("Every moth is home" if won else "The moths lost their way", Vector2(mid, y + 20), 54)
-	_text("Seven nights, %d glow at the last." % r.last_glow if won else "Night %d needed %d glow. You had %d." % [r.night, r.target(), r.last_glow], Vector2(mid, y + 84), 31, DIM)
-	if not won: _text("%d short." % (r.target() - r.last_glow), Vector2(mid, y + 128), 31, ROSE)
-	_button(Rect2(60, bottom - 300, size.x - 120, 110), "Plant a new garden", _new_run, true, 40)
-	_button(Rect2(60, bottom - 170, size.x - 120, 96), "Menu", _to_menu, false, 34)
+	var level: String = C.DIFFICULTY[r.difficulty].name
+	var lines := ["Your best garden on %s so far." % level] if new_best else []
+	if not won: lines.push_front("%d glow short on night %d." % [r.target() - r.last_glow, r.night])
+	elif not new_best: lines = ["Your best on %s is %d glow." % [level, int(data.best.get(r.difficulty, {}).get("glow", r.last_glow))]]
+	var seen := 1.0 - _arriving()
+	var at := Vector2(size.x / 2, (board.end.y + bottom - 110) / 2.0 - 22 * lines.size())
+	_text("Every moth is home" if won else "The moths lost their way", at, 54, Color(INK, seen))
+	for i in lines.size(): _text(lines[i], at + Vector2(0, 58 + i * 42), 31, Color(DIM, seen))
+	var y := bottom - 110 + 320.0 * pow(_arriving(), 2.0)
+	_button(Rect2(22, y, 170, 110), "Menu", _to_menu, false, 34)
+	_button(Rect2(206, y, size.x - 228, 110), "Plant a new garden", _new_run, true, 40)
 
 func _draw_charm_list() -> void:
 	_veil()
