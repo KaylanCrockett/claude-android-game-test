@@ -52,7 +52,6 @@ var dusk_lit := 0
 var ready_at := 0.0            # Touches before this were meant for the last screen.
 var new_best := false          # Did the garden that just ended beat an earlier one?
 var shown_glow := 0.0
-var preview_cache := {}
 var stars: Array = []
 var version_taps := 0
 var note_text := ""
@@ -159,7 +158,6 @@ func _enter() -> void:
 	pops = {}
 	dusk_at = -1.0
 	shown_glow = r.total()
-	preview_cache = {}
 	_store()
 	if r.phase == "dusk": _start_dusk()
 
@@ -181,23 +179,20 @@ func note(s: String) -> void:
 func _buzz(ms: int) -> void:
 	if data.buzz: Input.vibrate_handheld(ms)
 
-func _preview(slot: int, plot: int) -> int:
-	var key := slot * 100 + plot
-	if not preview_cache.has(key): preview_cache[key] = r.preview(r.seed_in(slot), plot)
-	return preview_cache[key]
+## The plot the player is about to plant on, or -1.
+func _aim() -> int:
+	return hover if hover >= 0 else armed
 
 ## Glow of every plot if the player goes on with what they are looking at, be it a seed, a charm or a moon.
 func _glows_ahead() -> Array:
-	var plot := hover if hover >= 0 else armed
 	if look > 0: return r.glows_on(look)
-	if r.phase == "plant" and picked >= 0 and plot >= 0: return r.glows_after(r.seed_in(picked), plot)
+	if r.phase == "plant" and picked >= 0 and _aim() >= 0: return r.glows_after(r.seed_in(picked), _aim())
 	if _aimed_charm() != "": return r.glows_with(_aimed_charm())
 	return r.glows()
 
 func _plant(plot: int) -> void:
 	var before := r.total()
 	if not r.plant(picked, plot): return
-	preview_cache = {}
 	picked = -1
 	armed = -1
 	pops[plot] = t
@@ -210,7 +205,6 @@ func _save_seed() -> void:
 	if not r.save_seed(picked):
 		note("The pot is full.")
 		return
-	preview_cache = {}
 	picked = -1
 	armed = -1
 	if not data.seen.has("pot"): data.seen.append("pot")
@@ -267,7 +261,6 @@ func _tap_charm(slot: int) -> void:
 		charm_aim = slot
 		sound.note(3 + slot, 0.25, true)
 	elif r.pick_charm(slot):
-		preview_cache = {}
 		sound.note(7)
 		_buzz(18)
 		_store()
@@ -436,7 +429,7 @@ func _draw_sky() -> void:
 	var low := LOW.lerp(hue, 0.12 * light)
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([high, high, low, low]))
 	for s in stars:
-		draw_circle(Vector2(s[0] * size.x, s[1] * size.y), s[2], Color(1, 1, 1, 0.22 + 0.16 * sin(t * 0.8 + s[3])), true, -1.0, true)
+		Art.dot(self, Vector2(s[0] * size.x, s[1] * size.y), s[2], Color(1, 1, 1, 0.22 + 0.16 * sin(t * 0.8 + s[3])))
 
 ## Light from the top of the screen to the bottom of one column, with soft sides.
 func _draw_beam() -> void:
@@ -516,8 +509,8 @@ func _draw_play() -> void:
 			Art.moon(self, r.moon_on(n), at, 15 if here or n == look else 12)
 			if r.phase == "charm" or (r.phase == "plant" and dusk_at < 0): areas.append([Rect2(at.x - 60, top, 120, 66), _look_at_moon.bind(n)])
 			continue
-		draw_circle(at, 13 if here else 9, GOLD if n <= r.night else SOIL_EDGE, true, -1.0, true)
-		if here: draw_circle(at + Vector2(6, -4), 10, SKY, true, -1.0, true)
+		Art.dot(self, at, 13 if here else 9, GOLD if n <= r.night else SOIL_EDGE)
+		if here: Art.dot(self, at + Vector2(6, -4), 10, SKY)
 	_draw_meter()
 	_draw_board()
 	if r.phase == "plant" and dusk_at < 0:
@@ -549,8 +542,7 @@ func _draw_meter() -> void:
 	_text("Tomorrow needs %d" % need if ahead else "Night %d %s %d" % [night, "needed" if _ended() else "needs", need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_box(bar, SOIL, 13)
 	var plan := -1
-	if picked >= 0 and hover >= 0: plan = _preview(picked, hover)
-	elif picked >= 0 and armed >= 0: plan = _preview(picked, armed)
+	if picked >= 0 and _aim() >= 0: plan = r.preview(r.seed_in(picked), _aim())
 	elif _aimed_charm() != "": plan = r.total_with(_aimed_charm())
 	if plan > now: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, float(plan) / need)), 26)), Color(GOLD, 0.35), 13)
 	if now > 0: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, shown_glow / need)), 26)), LEAF if now >= need else GOLD, 13)
@@ -558,13 +550,12 @@ func _draw_meter() -> void:
 func _draw_board() -> void:
 	var dark := r.phase == "dusk"
 	var won := r.phase == "won"
-	var aim := hover if hover >= 0 else armed
 	# A finished garden grows together into one bed.
 	if won: _box(board.grow(-5), Color(SOIL, 1.0 - _arriving()), 20)
 	for i in 25:
 		var cell := Rect2(board.position + Vector2(i % 5, i / 5) * plot_size, Vector2(plot_size, plot_size)).grow(-5)
 		var edge := Color.TRANSPARENT
-		if i == aim: edge = GOLD
+		if i == _aim(): edge = GOLD
 		elif picked >= 0 and r.cells[i] == null and r.phase == "plant": edge = SOIL_EDGE
 		elif r.moon() == "harvest" and r.moonlit(i) and not won: edge = Color(Art.MOON.harvest, 0.7)
 		var lit := moonlight if moon_drawn == "beam" and i % 5 == r.beam else 0.0
@@ -634,18 +625,18 @@ func _draw_numbers() -> void:
 		var plot := board.position + Vector2(i % 5, i / 5) * plot_size
 		var tag := plot + Vector2(0.8, 0.82) * plot_size
 		var same: bool = then[i] == g[i]
-		draw_circle(tag, 20 if same else 24, Color(SKY, 0.85 * a), true, -1.0, true)
+		Art.dot(self, tag, 20 if same else 24, Color(SKY, 0.85 * a))
 		_text(str(then[i]), tag, 25 if same else 30, Color(INK if same else LEAF if then[i] > g[i] else ROSE, a))
 		if i == armed and i != hover and picked >= 0:
 			# The seed that waits for a second tap, so the number isn't taken for the old plant's.
-			draw_circle(plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.2, SKY, true, -1.0, true)
+			Art.dot(self, plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.2, SKY)
 			Art.plant(self, r.seed_in(picked), plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.16, 0)
 
 func _info_room() -> Rect2:
 	return Rect2(22, pot.position.y, pot.position.x - 36, pot.size.y)
 
 func _draw_info() -> void:
-	var plot := hover if hover >= 0 else armed
+	var plot := _aim()
 	var line := "%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"]
 	var more := _moon_line()
 	if more == "" and not data.seen.has("pot"): more = "The pot can save one for later."
@@ -654,7 +645,7 @@ func _draw_info() -> void:
 		_say_look()
 		return
 	if picked >= 0 and plot >= 0:
-		var change := _preview(picked, plot) - r.total()
+		var change := r.preview(r.seed_in(picked), plot) - r.total()
 		line = "%+d glow" % change
 		col = LEAF if change > 0 else ROSE
 		more = "" if r.cells[plot] == null else "Replaces %s.%s" % [C.PLANTS[r.cells[plot].k].name, " Tap again." if armed >= 0 else ""]

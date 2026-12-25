@@ -5,6 +5,19 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 10. Less work for the phone (version 9, tidy run)
+- **What:** the game looks and plays the same for a fraction of the work. Every plant, moth, pot and dot used to be built again from its parts in every frame. Now each is made once and then shown as a whole. Counting the garden is 3 to 5 times faster too.
+- **Why:** entries 6 to 9 all worried about old phones, and nobody had measured where the time goes. With a full garden while choosing a charm, one frame took 1265 draw calls and 8 ms of our own code on this fast machine, and an old phone is probably several times slower.
+- **Measured here, per frame:** choosing a charm 8.1 ms to 1.5 and 1265 draw calls to 278, dusk 8.4 to 1.4, a late garden 5.4 to 1.6, the menu 2.0 to 0.7. Not measured on an old phone, so the gain there is still a guess.
+- **Balance:** no rule changed. Old and new counting agree on 20,000 random gardens with every moon and charm, and all bots print exactly the same results as before.
+- **Looks:** compared side by side at six sizes. Plants now lean as a whole when they sway, where each part moved on its own before. The Mirrorleaf lost its jagged edges.
+- **Tidied:** the list of remembered previews in `main.gd` is gone, and with it six places that had to remember to empty it. The bots use every core and take about 2 minutes here, was almost 7. So there is room now for a bot that plans for moons, which entry 9 left out.
+- **Tested:** `tests/screens.gd` now fails above 400 draw calls on the busiest screen, and does fail with the old drawings. Random taps, drags, cancelled touches and restarts on the real screen, 12,000 before the change and 8,000 after, found nothing wrong in the touch code.
+- **When adding a drawing:** add it to `_draw` in `art.gd`. Parts can't move on their own there, only the whole can lean, stretch, fade or grow.
+- **Found, not changed:** Gentle, Steady and Wild on the menu only count for the next garden. They sit right under "Continue", and nothing says so.
+- **Promoted nothing:** version 3 can go out from 01:16 UTC on the 26th.
+- **Next:** finished gardens to look back at, or that line on the menu if a run has little time. Entry 15 is the next tidy run.
+
 ## 9. Moons (version 8)
 - **What:** on nights 4 and 7 a moon bends one rule. Harvest Moon: plants glow double on their first night. Wide Moon: plants touch at the corners too. Moonbeam: plants in one column glow double. Every garden gets two of the three. They show in the row of nights from the start, and a tap on one shows every number as it would be under it. The day before, the text beside the pot says what is coming and the light already shows a little.
 - **Why:** the game had numbers to raise but nothing to look forward to. Now the last night is known from the first, and it can change what a good garden is: a Wide Moon ruins Hermit Lilies and makes Huddlebuds the best plant there is.

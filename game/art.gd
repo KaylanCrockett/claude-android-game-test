@@ -1,5 +1,6 @@
 extends RefCounted
 ## Draws the plants. All shapes, no image files. r is about half a plot.
+## Each drawing is turned into triangles once. After that, showing it is a single step for the phone.
 
 const HUE := {
 	"candle": Color("ffb454"), "huddle": Color("ff7e8a"), "hermit": Color("b99cff"),
@@ -7,7 +8,69 @@ const HUE := {
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
 }
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
+const STEM := Color("3f7a63")
+const CLAY := Color("b9775a")
+const FOOT := Vector2(0, 0.62)     # Where a plant stands. It sways above this.
+const SOFT := 1.25                 # How many pixels an edge takes to fade out.
 static var _halo: GradientTexture2D
+static var _made := {}             # Name and size -> the finished drawing.
+
+## Collects one drawing. Places and widths are in units of r.
+class Pen:
+	var r := 1.0
+	var _points := PackedVector2Array()
+	var _colors := PackedColorArray()
+	var _corners := PackedInt32Array()
+
+	## A filled outline with a soft edge. fat moves the edge outward by that many pixels.
+	func shape(line: PackedVector2Array, col: Color, fat := 0.0) -> void:
+		var n := line.size()
+		var first := _points.size()
+		var turn := -1.0 if Geometry2D.is_polygon_clockwise(line) else 1.0
+		var inner := PackedVector2Array()
+		for i in n:
+			var side := (line[(i + 1) % n] - line[i]).normalized().orthogonal() * turn
+			var out := ((line[i] - line[i - 1]).normalized().orthogonal() * turn + side).normalized()
+			out /= maxf(0.5, out.dot(side))
+			inner.append(line[i] * r + out * fat)
+			_points.append_array([inner[i], inner[i] + out * SOFT])
+			_colors.append_array([col, Color(col, 0.0)])
+			var a := first + i * 2
+			var b := first + (i + 1) % n * 2
+			_corners.append_array([a, a + 1, b, b, a + 1, b + 1])
+		for i in Geometry2D.triangulate_polygon(inner): _corners.append(first + i * 2)
+
+	func oval(at: Vector2, size: Vector2, turn: float, col: Color, fat := 0.75) -> void:
+		var n := clampi(int(maxf(size.x, size.y) * r) + 8, 10, 28)
+		var line := PackedVector2Array()
+		for i in n: line.append(Vector2.from_angle(TAU * i / n))
+		shape(Transform2D(turn, size, 0.0, at) * line, col, fat)
+
+	func dot(at: Vector2, size: float, col: Color) -> void:
+		oval(at, Vector2(size, size), 0.0, col, 0.0)
+
+	func petal(at: Vector2, length: float, width: float, turn: float, col: Color) -> void:
+		oval(at + Vector2(0, -length * 0.5).rotated(turn), Vector2(width, length) * 0.5, turn, col)
+
+	func stroke(line: PackedVector2Array, width: float, col: Color) -> void:
+		var there := PackedVector2Array()
+		var back := PackedVector2Array()
+		for i in line.size():
+			var side := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized().orthogonal() * width * 0.5
+			there.append(line[i] + side)
+			back.append(line[i] - side)
+		back.reverse()
+		shape(there + back, col)
+
+	func mesh() -> ArrayMesh:
+		var parts := []
+		parts.resize(Mesh.ARRAY_MAX)
+		parts[Mesh.ARRAY_VERTEX] = _points
+		parts[Mesh.ARRAY_COLOR] = _colors
+		parts[Mesh.ARRAY_INDEX] = _corners
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+		return m
 
 static func halo() -> GradientTexture2D:
 	if _halo == null:
@@ -26,132 +89,121 @@ static func halo() -> GradientTexture2D:
 static func glow(c: CanvasItem, at: Vector2, r: float, col: Color, a: float) -> void:
 	c.draw_texture_rect(halo(), Rect2(at - Vector2(r, r), Vector2(r, r) * 2), false, Color(col, a))
 
-static func _oval(c: CanvasItem, at: Vector2, size: Vector2, turn: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 28:
-		var a := TAU * i / 28.0
-		pts.append(at + Vector2(cos(a) * size.x, sin(a) * size.y).rotated(turn))
-	c.draw_colored_polygon(pts, col)
-	pts.append(pts[0])
-	c.draw_polyline(pts, col, 1.5, true)
-
-static func _petal(c: CanvasItem, at: Vector2, length: float, width: float, turn: float, col: Color) -> void:
-	_oval(c, at + Vector2(0, -length * 0.5).rotated(turn), Vector2(width * 0.5, length * 0.5), turn, col)
-
-static func _dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	c.draw_circle(at, r, col, true, -1.0, true)
+## Shows a drawing. It is made for the nearest power of two and scaled from there, so edges stay sharp.
+static func _show(c: CanvasItem, name: String, at: Vector2, r: float, tint := Color.WHITE, lean := 0.0, wide := 1.0) -> void:
+	if r < 0.5: return
+	var made_for := pow(2.0, roundf(log(r) / log(2.0)))
+	var key := name + str(made_for)
+	if not _made.has(key):
+		var p := Pen.new()
+		p.r = made_for
+		_draw(p, name)
+		_made[key] = p.mesh()
+	var k := r / made_for
+	c.draw_mesh(_made[key], null, Transform2D(Vector2(k * wide, 0), Vector2(-lean * k, k), at + Vector2(lean * FOOT.y * r, 0)), tint)
 
 static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	var col: Color = HUE.get(kind, Color.WHITE)
-	var deep := col.darkened(0.38)
-	var pale := col.lightened(0.45)
-	var stem := Color("3f7a63")
-	var foot := at + Vector2(0, r * 0.62)
-	var tip := at + Vector2(sway * r * 0.10, -r * 0.12)
-	glow(c, tip, r * 1.5, col, 0.55 * lit)
-	match kind:
-		"candle":
-			c.draw_line(foot, tip, pale.darkened(0.25), r * 0.2, true)
-			_dot(c, foot, r * 0.1, pale.darkened(0.25))
-			var cap := PackedVector2Array()
-			for i in 21:
-				var a := PI + PI * i / 20.0
-				cap.append(tip + Vector2(cos(a) * r * 0.56, sin(a) * r * 0.62 + r * 0.06))
-			c.draw_colored_polygon(cap, col)
-			cap.append(cap[0])
-			c.draw_polyline(cap, col, 2.0, true)
-			_dot(c, tip + Vector2(-r * 0.2, -r * 0.2), r * 0.1, pale)
-			_dot(c, tip + Vector2(r * 0.16, -r * 0.32), r * 0.07, pale)
-			_dot(c, tip + Vector2(r * 0.28, -r * 0.1), r * 0.06, pale)
-		"huddle":
-			for p in [Vector2(-0.34, 0.3), Vector2(0.34, 0.3), Vector2(0, 0.36), Vector2(-0.2, -0.04), Vector2(0.2, -0.04), Vector2(0, -0.36)]:
-				var q: Vector2 = at + p * r + Vector2(sway * r * 0.05 * (1 - p.y), 0)
-				_dot(c, q, r * 0.27, deep)
-				_dot(c, q + Vector2(-r, -r) * 0.03, r * 0.22, col)
-				_dot(c, q + Vector2(-r, -r) * 0.08, r * 0.07, pale)
-		"hermit":
-			_oval(c, foot + Vector2(0, -r * 0.02), Vector2(r * 0.6, r * 0.16), 0, stem)
-			for i in 5:
-				_petal(c, foot + Vector2(0, -r * 0.06), r * (1.15 - abs(i - 2) * 0.13), r * 0.32, (i - 2) * 0.46 + sway * 0.05, deep if i % 2 == 0 else col)
-			_petal(c, foot + Vector2(0, -r * 0.06), r * 0.66, r * 0.24, sway * 0.05, pale)
-		"wall":
-			for i in 3:
-				c.draw_line(foot + Vector2((i - 1) * r * 0.28, 0), at + Vector2((i - 1) * r * 0.36 + sway * r * 0.05, (-0.12 if i == 1 else 0.14) * r), stem, r * 0.08, true)
-			for i in 3:
-				var q := at + Vector2((i - 1) * r * 0.38 + sway * r * 0.05, (-0.3 if i == 1 else 0.04) * r)
-				for k in 5: _dot(c, q + Vector2(0, -r * 0.17).rotated(TAU * k / 5.0), r * 0.14, col)
-				_dot(c, q, r * 0.1, pale)
-		"choir":
-			c.draw_arc(at + Vector2(-r * 0.05, r * 0.5), r * 0.95, -PI * 0.52, -PI * 0.12, 14, stem, r * 0.08, true)
-			c.draw_line(foot + Vector2(-r * 0.05, 0), at + Vector2(-r * 0.1, -r * 0.45), stem, r * 0.08, true)
-			for p in [Vector2(-0.38, -0.1), Vector2(0.12, -0.2), Vector2(0.52, 0.06)]:
-				var q: Vector2 = at + p * r + Vector2(sway * r * 0.06, 0)
-				var bell := PackedVector2Array([q + Vector2(-0.1, -0.2) * r, q + Vector2(0.1, -0.2) * r, q + Vector2(0.17, 0.1) * r, q + Vector2(0.27, 0.27) * r, q + Vector2(-0.27, 0.27) * r, q + Vector2(-0.17, 0.1) * r])
-				c.draw_colored_polygon(bell, col)
-				bell.append(bell[0])
-				c.draw_polyline(bell, col, 2.0, true)
-				_dot(c, q + Vector2(0, 0.31) * r, r * 0.08, pale)
-		"lantern":
-			c.draw_line(foot, at + Vector2(0, r * 0.3), stem, r * 0.1, true)
-			_oval(c, at + Vector2(sway * r * 0.04, -r * 0.05), Vector2(r * 0.42, r * 0.5), 0, deep)
-			_oval(c, at + Vector2(sway * r * 0.04, -r * 0.05), Vector2(r * 0.28, r * 0.46), 0, col)
-			_oval(c, at + Vector2(sway * r * 0.04, -r * 0.05), Vector2(r * 0.11, r * 0.42), 0, pale)
-			c.draw_line(at + Vector2(-0.2, -0.56) * r, at + Vector2(0.2, -0.56) * r, stem, r * 0.1, true)
-		"gossip":
-			var pts := PackedVector2Array()
-			for i in 25:
-				var t := i / 24.0
-				pts.append(at + Vector2(sin(t * TAU * 1.1) * r * 0.36 + sway * r * 0.08 * t, lerpf(0.62, -0.62, t) * r))
-			c.draw_polyline(pts, stem, r * 0.1, true)
-			for i in 5:
-				var q := pts[3 + i * 5]
-				var side := 1.0 if i % 2 == 0 else -1.0
-				_petal(c, q, r * 0.4, r * 0.26, side * 1.1, col if i % 2 == 0 else deep.lightened(0.15))
-				_dot(c, q, r * 0.08, pale)
-		"mirror":
-			c.draw_line(foot, tip, stem, r * 0.08, true)
-			for s in [-1.0, 1.0]:
-				var leaf := PackedVector2Array([foot + Vector2(0, -r * 0.1), at + Vector2(s * 0.56, 0.08) * r, at + Vector2(s * 0.4, -0.5) * r, at + Vector2(s * 0.05, -0.18) * r])
-				c.draw_colored_polygon(leaf, col.darkened(0.12 if s < 0 else 0.3))
-				c.draw_line(at + Vector2(s * 0.42, -0.36) * r, at + Vector2(s * 0.2, 0.1) * r, pale, r * 0.06, true)
-		"elder":
-			for p in [Vector2(-0.3, 0.38), Vector2(0.3, 0.38), Vector2(0, 0.24)]:
-				_oval(c, at + p * r, Vector2(r * 0.4, r * 0.26), 0, deep)
-			_oval(c, at + Vector2(0, 0.32) * r, Vector2(r * 0.42, r * 0.22), 0, col.darkened(0.12))
-			for p in [Vector2(-0.34, -0.12), Vector2(0.02, -0.42), Vector2(0.34, -0.06)]:
-				var q: Vector2 = at + p * r + Vector2(sway * r * 0.08, 0)
-				c.draw_line(at + Vector2(p.x * 0.7, 0.24) * r, q, col, r * 0.06, true)
-				_dot(c, q, r * 0.12, pale)
+	glow(c, at + Vector2(sway * 0.1, -0.12) * r, r * 1.5, HUE.get(kind, Color.WHITE), 0.55 * lit)
+	_show(c, kind, at, r, Color.WHITE, sway * 0.08)
 
 static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
-	var clay := Color("b9775a")
-	var body := PackedVector2Array([at + Vector2(-0.8, -0.3) * r, at + Vector2(0.8, -0.3) * r, at + Vector2(0.55, 0.75) * r, at + Vector2(-0.55, 0.75) * r])
-	c.draw_colored_polygon(body, clay.darkened(0.2))
-	body.append(body[0])
-	c.draw_polyline(body, clay.darkened(0.2), 2.0, true)
-	c.draw_line(at + Vector2(-0.95, -0.4) * r, at + Vector2(0.95, -0.4) * r, clay, r * 0.36, true)
+	_show(c, "pot", at, r)
+
+static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
+	_show(c, "dot", at, r, col)
+
+## A small star with four points.
+static func spark(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
+	_show(c, "spark", at, r, col)
+
+static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> void:
+	glow(c, at, r * 3.0, Color("fff3cf"), 0.35 * a)
+	_show(c, "wings", at, r, Color(1, 1, 1, a), 0.0, 0.55 + 0.45 * absf(sin(t * 14.0)))
+	_show(c, "body", at, r, Color(1, 1, 1, a))
 
 static func moon(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
 	var col: Color = MOON[kind]
 	glow(c, at, r * 2.6, col, 0.8)
-	_dot(c, at, r, col)
+	dot(c, at, r, col)
 	match kind:
 		"harvest":
-			_dot(c, at + Vector2(-0.3, -0.25) * r, r * 0.26, col.darkened(0.16))
-			_dot(c, at + Vector2(0.35, 0.3) * r, r * 0.2, col.darkened(0.16))
+			dot(c, at + Vector2(-0.3, -0.25) * r, r * 0.26, col.darkened(0.16))
+			dot(c, at + Vector2(0.35, 0.3) * r, r * 0.2, col.darkened(0.16))
 		"wide": c.draw_arc(at, r * 1.45, 0, TAU, 32, Color(col, 0.7), 2.0, true)
 		"beam": c.draw_polygon(PackedVector2Array([at + Vector2(-0.8, 0) * r, at + Vector2(0.8, 0) * r, at + Vector2(1.2, 2.6) * r, at + Vector2(-1.2, 2.6) * r]), PackedColorArray([Color(col, 0.7), Color(col, 0.7), Color(col, 0), Color(col, 0)]))
 
-## A small star with four points.
-static func spark(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 8: pts.append(at + Vector2(0, -r if i % 2 == 0 else -r * 0.35).rotated(PI * i / 4.0 + PI / 4.0))
-	c.draw_colored_polygon(pts, col)
-
-static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> void:
-	var flap := 0.55 + 0.45 * absf(sin(t * 14.0))
-	glow(c, at, r * 3.0, Color("fff3cf"), 0.35 * a)
-	for s in [-1.0, 1.0]:
-		_oval(c, at + Vector2(s * r * 0.55 * flap, -r * 0.2), Vector2(r * 0.6 * flap, r * 0.5), s * 0.5, Color(1, 0.96, 0.85, a))
-		_oval(c, at + Vector2(s * r * 0.4 * flap, r * 0.35), Vector2(r * 0.4 * flap, r * 0.32), -s * 0.4, Color(0.93, 0.86, 0.74, a))
-	_oval(c, at, Vector2(r * 0.13, r * 0.55), 0, Color(0.45, 0.36, 0.35, a))
+## Every drawing, around the middle, with y pointing down.
+static func _draw(p: Pen, name: String) -> void:
+	var col: Color = HUE.get(name, Color.WHITE)
+	var deep := col.darkened(0.38)
+	var pale := col.lightened(0.45)
+	match name:
+		"dot": p.dot(Vector2.ZERO, 1.0, col)
+		"spark":
+			var star := PackedVector2Array()
+			for i in 8: star.append(Vector2(0, -1.0 if i % 2 == 0 else -0.35).rotated(PI * i / 4.0 + PI / 4.0))
+			p.shape(star, col)
+		"pot":
+			p.shape([Vector2(-0.8, -0.3), Vector2(0.8, -0.3), Vector2(0.55, 0.75), Vector2(-0.55, 0.75)], CLAY.darkened(0.2), 1.0)
+			p.stroke([Vector2(-0.95, -0.4), Vector2(0.95, -0.4)], 0.36, CLAY)
+		"wings":
+			for s in [-1.0, 1.0]:
+				p.oval(Vector2(s * 0.55, -0.2), Vector2(0.6, 0.5), s * 0.5, Color(1, 0.96, 0.85))
+				p.oval(Vector2(s * 0.4, 0.35), Vector2(0.4, 0.32), -s * 0.4, Color(0.93, 0.86, 0.74))
+		"body": p.oval(Vector2.ZERO, Vector2(0.13, 0.55), 0, Color(0.45, 0.36, 0.35))
+		"candle":
+			p.stroke([FOOT, Vector2(0, -0.12)], 0.2, pale.darkened(0.25))
+			p.dot(FOOT, 0.1, pale.darkened(0.25))
+			var cap := PackedVector2Array()
+			for i in 21: cap.append(Vector2.from_angle(PI + PI * i / 20.0) * Vector2(0.56, 0.62) + Vector2(0, -0.06))
+			p.shape(cap, col, 1.0)
+			p.dot(Vector2(-0.2, -0.32), 0.1, pale)
+			p.dot(Vector2(0.16, -0.44), 0.07, pale)
+			p.dot(Vector2(0.28, -0.22), 0.06, pale)
+		"huddle":
+			for q in [Vector2(-0.34, 0.3), Vector2(0.34, 0.3), Vector2(0, 0.36), Vector2(-0.2, -0.04), Vector2(0.2, -0.04), Vector2(0, -0.36)]:
+				p.dot(q, 0.27, deep)
+				p.dot(q - Vector2(0.03, 0.03), 0.22, col)
+				p.dot(q - Vector2(0.08, 0.08), 0.07, pale)
+		"hermit":
+			p.oval(FOOT - Vector2(0, 0.02), Vector2(0.6, 0.16), 0, STEM)
+			for i in 5: p.petal(FOOT - Vector2(0, 0.06), 1.15 - abs(i - 2) * 0.13, 0.32, (i - 2) * 0.46, deep if i % 2 == 0 else col)
+			p.petal(FOOT - Vector2(0, 0.06), 0.66, 0.24, 0, pale)
+		"wall":
+			for i in 3: p.stroke([FOOT + Vector2((i - 1) * 0.28, 0), Vector2((i - 1) * 0.36, -0.12 if i == 1 else 0.14)], 0.08, STEM)
+			for i in 3:
+				var q := Vector2((i - 1) * 0.38, -0.3 if i == 1 else 0.04)
+				for k in 5: p.dot(q + Vector2(0, -0.17).rotated(TAU * k / 5.0), 0.14, col)
+				p.dot(q, 0.1, pale)
+		"choir":
+			var bow := PackedVector2Array()
+			for i in 14: bow.append(Vector2(-0.05, 0.5) + Vector2.from_angle(-PI * lerpf(0.52, 0.12, i / 13.0)) * 0.95)
+			p.stroke(bow, 0.08, STEM)
+			p.stroke([FOOT - Vector2(0.05, 0), Vector2(-0.1, -0.45)], 0.08, STEM)
+			for q in [Vector2(-0.38, -0.1), Vector2(0.12, -0.2), Vector2(0.52, 0.06)]:
+				p.shape([q + Vector2(-0.1, -0.2), q + Vector2(0.1, -0.2), q + Vector2(0.17, 0.1), q + Vector2(0.27, 0.27), q + Vector2(-0.27, 0.27), q + Vector2(-0.17, 0.1)], col, 1.0)
+				p.dot(q + Vector2(0, 0.31), 0.08, pale)
+		"lantern":
+			p.stroke([FOOT, Vector2(0, 0.3)], 0.1, STEM)
+			p.oval(Vector2(0, -0.05), Vector2(0.42, 0.5), 0, deep)
+			p.oval(Vector2(0, -0.05), Vector2(0.28, 0.46), 0, col)
+			p.oval(Vector2(0, -0.05), Vector2(0.11, 0.42), 0, pale)
+			p.stroke([Vector2(-0.2, -0.56), Vector2(0.2, -0.56)], 0.1, STEM)
+		"gossip":
+			var vine := PackedVector2Array()
+			for i in 25: vine.append(Vector2(sin(i / 24.0 * TAU * 1.1) * 0.36, lerpf(0.62, -0.62, i / 24.0)))
+			p.stroke(vine, 0.1, STEM)
+			for i in 5:
+				p.petal(vine[3 + i * 5], 0.4, 0.26, 1.1 if i % 2 == 0 else -1.1, col if i % 2 == 0 else deep.lightened(0.15))
+				p.dot(vine[3 + i * 5], 0.08, pale)
+		"mirror":
+			p.stroke([FOOT, Vector2(0, -0.12)], 0.08, STEM)
+			for s in [-1.0, 1.0]:
+				p.shape([FOOT - Vector2(0, 0.1), Vector2(s * 0.56, 0.08), Vector2(s * 0.4, -0.5), Vector2(s * 0.05, -0.18)], col.darkened(0.12 if s < 0 else 0.3))
+				p.stroke([Vector2(s * 0.42, -0.36), Vector2(s * 0.2, 0.1)], 0.06, pale)
+		"elder":
+			for q in [Vector2(-0.3, 0.38), Vector2(0.3, 0.38), Vector2(0, 0.24)]: p.oval(q, Vector2(0.4, 0.26), 0, deep)
+			p.oval(Vector2(0, 0.32), Vector2(0.42, 0.22), 0, col.darkened(0.12))
+			for q in [Vector2(-0.34, -0.12), Vector2(0.02, -0.42), Vector2(0.34, -0.06)]:
+				p.stroke([Vector2(q.x * 0.7, 0.24), q], 0.06, col)
+				p.dot(q, 0.12, pale)

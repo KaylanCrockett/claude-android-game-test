@@ -6,6 +6,8 @@ const SIZE := 5
 const CELLS := SIZE * SIZE
 const MIDDLE := 12
 const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
+static var _sides := range(CELLS).map(func(i): return _touching(i, 1))    # The plots each plot touches.
+static var _corners := range(CELLS).map(func(i): return _touching(i, 2))  # The same under a Wide Moon.
 
 var cells: Array = _bare()          # null, or {"k": kind, "age": nights lived, "bonus": int}
 var night := 1
@@ -82,23 +84,16 @@ func target(n := -1) -> int:
 	if moon_on(n) != "": need *= C.MOONS[moon_on(n)].needs[0 if n < C.NIGHTS else 1]
 	return int(round(need))
 
-static func neighbors(i: int) -> Array:
-	var out := []
-	var x := i % SIZE
-	var y := i / SIZE
-	if y > 0: out.append(i - SIZE)
-	if x < SIZE - 1: out.append(i + 1)
-	if y < SIZE - 1: out.append(i + SIZE)
-	if x > 0: out.append(i - 1)
-	return out
+## Every plot at most this many steps away, going around a corner in two.
+static func _touching(i: int, steps: int) -> Array:
+	return range(CELLS).filter(func(n):
+		var x := absi(n % SIZE - i % SIZE)
+		var y := absi(n / SIZE - i / SIZE)
+		return n != i and x <= 1 and y <= 1 and x + y <= steps)
 
-## The plots that a plant touches tonight.
-func _near(i: int) -> Array:
-	var out := neighbors(i)
-	if moon() == "wide":
-		for n in [i - SIZE - 1, i - SIZE + 1, i + SIZE - 1, i + SIZE + 1]:
-			if n >= 0 and n < CELLS and absi(n % SIZE - i % SIZE) == 1: out.append(n)
-	return out
+## For every plot, the plots a plant there touches tonight.
+func _near() -> Array:
+	return _corners if moon() == "wide" else _sides
 
 ## Is this plant in the moonbeam, or new under a Harvest Moon?
 func moonlit(i: int) -> bool:
@@ -110,31 +105,33 @@ static func edge_count(i: int) -> int:
 	var y := i / SIZE
 	return int(x == 0 or x == SIZE - 1) + int(y == 0 or y == SIZE - 1)
 
-func _linked(i: int) -> int:
+func _linked(i: int, near: Array) -> int:
 	var seen := {i: true}
 	var todo := [i]
 	while not todo.is_empty():
-		for n in _near(todo.pop_back()):
+		for n in near[todo.pop_back()]:
 			if cells[n] != null and cells[n].k == cells[i].k and not seen.has(n):
 				seen[n] = true
 				todo.append(n)
 	return seen.size() - 1
 
-func _own_glow(i: int) -> int:
-	var near := _near(i).filter(func(n): return cells[n] != null)
+func _own_glow(i: int, near: Array) -> int:
+	var beside := 0
+	for n in near[i]: beside += int(cells[n] != null)
 	match cells[i].k:
 		"candle": return 4 + (3 if has("warm_soil") else 0)
-		"huddle": return 1 + near.size() * (3 if has("close_knit") else 2)
-		"hermit": return maxi(0, 9 - near.size() * (2 if has("solitude") else 3))
+		"huddle": return 1 + beside * (3 if has("close_knit") else 2)
+		"hermit": return maxi(0, 9 - beside * (2 if has("solitude") else 3))
 		"wall":
 			var e := edge_count(i)
 			if e == 0: return 1
 			return (7 if e == 2 else 5) + (3 if has("ivy_brick") else 0)
-		"choir": return 2 + _linked(i) * (3 if has("harmony") else 2)
+		"choir": return 2 + _linked(i, near) * (3 if has("harmony") else 2)
 		"lantern": return 1
 		"gossip":
 			var kinds := {}
-			for n in near: kinds[cells[n].k] = true
+			for n in near[i]:
+				if cells[n] != null: kinds[cells[n].k] = true
 			return 3 * kinds.size()
 		"elder": return 3 + int(cells[i].age) * (3 if has("deep_time") else 2)
 	return 0
@@ -144,26 +141,28 @@ func glows() -> Array:
 	var g := []
 	g.resize(CELLS)
 	g.fill(0)
-	var extra := []
-	extra.resize(CELLS)
-	extra.fill(0)
+	var extra := g.duplicate()
+	var near := _near()
+	var lift := 3 if has("long_wick") else 2
+	var stones := has("cornerstone")
 	for i in CELLS:
 		if cells[i] == null: continue
-		extra[i] = int(cells[i].bonus)
-		if has("cornerstone") and edge_count(i) == 2: extra[i] += 4
-		for n in _near(i):
-			if cells[n] != null and cells[n].k == "lantern":
-				extra[i] += 3 if has("long_wick") else 2
-		if cells[i].k != "mirror": g[i] = _own_glow(i) + extra[i]
+		extra[i] += cells[i].bonus
+		if stones and edge_count(i) == 2: extra[i] += 4
+		if cells[i].k == "lantern":
+			for n in near[i]: extra[n] += lift
+	for i in CELLS:
+		if cells[i] != null and cells[i].k != "mirror": g[i] = _own_glow(i, near) + extra[i]
 	for i in CELLS:
 		if cells[i] != null and cells[i].k == "mirror":
 			var best := 0
-			for n in _near(i):
+			for n in near[i]:
 				if cells[n] != null and cells[n].k != "mirror": best = maxi(best, g[n])
 			g[i] = best + extra[i]
 	if has("heartwood"): g[MIDDLE] *= 2
-	for i in CELLS:
-		if moonlit(i): g[i] *= 2
+	if moon() in ["beam", "harvest"]:
+		for i in CELLS:
+			if moonlit(i): g[i] *= 2
 	return g
 
 ## Glow that belongs to the whole garden and not to one plot.

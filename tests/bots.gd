@@ -71,8 +71,12 @@ func _init() -> void:
 			var glow := []
 			glow.resize(8); glow.fill(0)
 			var with := {}
-			for g in games:
-				var r = play(g + 1, level, kind)
+			# Every game has its own dice, so sharing them out over the processor changes nothing.
+			var played := []
+			played.resize(games)
+			var all := WorkerThreadPool.add_group_task(func(g): played[g] = play(g + 1, level, kind), games, -1, true)
+			WorkerThreadPool.wait_for_group_task_completion(all)
+			for r in played:
 				if r.phase == "stuck": bad = true
 				var won: bool = r.phase == "won"
 				wins += int(won)

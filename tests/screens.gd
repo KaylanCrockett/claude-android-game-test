@@ -98,7 +98,6 @@ func moons() -> void:
 	await touch(game._card(1).get_center())
 	await touch(game._card(1).get_center())
 	g.offer = ["candle", "hermit", "gossip"]
-	game.preview_cache = {}
 	await touch(game._card(0).get_center(), plot(24) + Vector2(0, game.DRAG_LIFT))
 	ensure(g.night == 4 and g.glows()[24] >= 8 and g.glows()[24] % 2 == 0, "a plant glows double on its first night")
 	await create_timer(1.0).timeout
@@ -136,7 +135,6 @@ func finish(level: String, name: String) -> void:
 		for i in [0, 1, 2, 3, 5, 8, 9, 10, 14, 15, 17, 20, 21, 23, 24]: game.r.cells[i] = null
 	game.r.seeds_left = 1
 	game.r.offer = ["candle"]
-	game.preview_cache = {}
 	game.picked = 0
 	var before: float = await garden_light()
 	game._plant(12)
@@ -175,7 +173,6 @@ func _go() -> void:
 	ensure(game.screen == "play", "start button opens a garden")
 	await shot("2_first_turn")
 	game.r.start(5, "gentle")
-	game.preview_cache = {}
 	await touch(game._card(1).get_center())
 	ensure(game.picked == 1, "tapping a seed picks it")
 	await touch(plot(12))
@@ -273,7 +270,7 @@ func _go() -> void:
 		game.r = bots.play(seed_value, "gentle", "greedy")
 		if game.r.phase == "won": break
 	game.r.phase = "plant"; game.r.seeds_left = 3; game.r.charms = ["deep_pockets", "heartwood", "compost"]
-	game.r._deal(); game.r.saved = "mirror"; game.preview_cache = {}
+	game.r._deal(); game.r.saved = "mirror"
 	await shot("6_late_garden")
 	# A seed held over a full garden shows what every plant would become.
 	game._down(game._card(0).get_center())
@@ -288,6 +285,9 @@ func _go() -> void:
 	ensure(said == game.r.glows(), "letting go makes them true")
 	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
 	await shot("7_charm")
+	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
+	var steps := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	ensure(steps < 400, "the busiest screen stays light for old phones (%d draw calls)" % steps)
 	await touch(game._card(1).get_center())
 	await shot("13_charm_shown")
 	await press(1)
