@@ -70,34 +70,44 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { gpu: swangle_indirect, api: 30 }
+          - { gpu: swangle_indirect, api: 34 }
+          - { gpu: host, api: 30 }
+          - { gpu: swiftshader_indirect, api: 34 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: build, path: build }
+      - run: pip install --break-system-packages -q pillow
       - name: Allow fast emulation
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.api == 34 && 'google_apis' || 'default' }}
           arch: x86_64
           profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
           disable-animations: true
           script: bash tests/emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: emulator, path: build/emulator }
+        with: { name: "emulator-${{ matrix.gpu }}-${{ matrix.api }}", path: build/emulator }
       - name: Share pictures and log where Claude can read them
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls build/emulator build/shots
-          tar czf last-test.tar.gz -C build emulator shots
+          tar czf try-${{ matrix.gpu }}-${{ matrix.api }}.tar.gz -C build emulator shots
           gh release view test-results >/dev/null 2>&1 || gh release create test-results --prerelease --title "Test pictures" --notes "Screenshots and log from the newest build. Not a download."
-          gh release upload test-results last-test.tar.gz --clobber
+          gh release upload test-results try-${{ matrix.gpu }}-${{ matrix.api }}.tar.gz --clobber
   publish:
     if: github.ref == 'refs/heads/main'
     needs: [build, emulator]

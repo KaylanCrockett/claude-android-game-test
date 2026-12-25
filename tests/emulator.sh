@@ -25,5 +25,6 @@ alive() { adb shell pidof $app >/dev/null; }
 alive || { echo "--- why it closed"; grep -nE "godot|gloamgarden|AndroidRuntime|DEBUG  *:|libc  *:|lowmemorykiller|SCRIPT" $out/log.txt | cut -c1-260 | tail -120; }
 grep -q "GLOAM healthy" $out/log.txt || { echo "FAIL the app never became healthy"; exit 1; }
 alive || { echo "FAIL the app is no longer running"; exit 1; }
-if grep -E "SCRIPT ERROR|FATAL EXCEPTION" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
+if grep -E "SCRIPT ERROR|FATAL EXCEPTION|shader failed to compile|Program linking failed" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
+python3 tests/see.py $out || exit 1
 echo "ok   runs on Android"
