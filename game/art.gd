@@ -107,8 +107,18 @@ static func _show(c: CanvasItem, name: String, at: Vector2, r: float, tint := Co
 	c.draw_mesh(_made[key], null, Transform2D(Vector2(k * wide, 0), Vector2(-lean * k, k), at + Vector2(lean * FOOT.y * r, 0)), tint)
 
 static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
+	plant_light(c, kind, at, r, sway, lit)
+	plant_shape(c, kind, at, r, sway)
+
+## A plant in two halves. Drawing the light of many plants first and then their shapes takes far fewer steps.
+static func plant_light(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
 	glow(c, at + Vector2(sway * 0.1, -0.12) * r, r * 1.5, HUE.get(kind, Color.WHITE), 0.55 * lit)
+
+static func plant_shape(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, _lit := 1.0) -> void:
 	_show(c, kind, at, r, Color.WHITE, sway * 0.08)
+
+static func grass(c: CanvasItem, at: Vector2, r: float, col: Color, turned: bool) -> void:
+	_show(c, "grass", at, r, col, 0.0, -1.0 if turned else 1.0)
 
 static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
 	_show(c, "pot", at, r)
@@ -120,7 +130,14 @@ static func traveler(c: CanvasItem, kind: String, at: Vector2, r: float, sway :=
 
 ## A plant that has been here for longer than anyone remembers: larger, with moss around its foot.
 static func old(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	plant(c, kind, at - Vector2(0, 0.06) * r, r * 1.2, sway * 0.4, lit)
+	old_light(c, kind, at, r, sway, lit)
+	old_shape(c, kind, at, r, sway)
+
+static func old_light(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
+	plant_light(c, kind, at - Vector2(0, 0.06) * r, r * 1.2, sway * 0.4, lit)
+
+static func old_shape(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, _lit := 1.0) -> void:
+	plant_shape(c, kind, at - Vector2(0, 0.06) * r, r * 1.2, sway * 0.4)
 	_show(c, "moss", at, r)
 
 static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
@@ -193,6 +210,9 @@ static func _draw(p: Pen, name: String) -> void:
 				p.dot(Vector2(q[0], q[1]), q[2], STEM.darkened(0.2))
 				p.dot(Vector2(q[0] - 0.03, q[1] - 0.05), q[2] * 0.72, STEM.lightened(0.08))
 			for q in [[-0.5, 0.56], [0.2, 0.68], [0.56, 0.58]]: p.dot(Vector2(q[0], q[1]), 0.05, Color("cfe8a8"))
+		"grass":
+			for q in [[-0.34, -0.5, 0.1], [-0.14, -0.2, -0.28], [0.06, 0.12, -0.5], [0.24, 0.52, -0.08]]:
+				p.shape([FOOT + Vector2(q[0] - 0.08, 0), Vector2(q[1], q[2]), FOOT + Vector2(q[0] + 0.08, 0)], col)
 		"ripples":
 			for q in [[Vector2(-0.25, -0.42), 0.36], [Vector2(0.3, 0.02), 0.44], [Vector2(-0.2, 0.46), 0.3]]:
 				p.oval(q[0], Vector2(q[1], 0.045), 0, Color("a9d4ff"))

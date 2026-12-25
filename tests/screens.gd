@@ -130,6 +130,41 @@ func packed(i: int) -> Vector2:
 	var first: Rect2 = game.areas[0][0]
 	return first.get_center() + Vector2(i % 5, i / 5) * first.size
 
+## How bright the land around a place is: the brightest point at each spot where a plant can grow.
+## The middle one of them counts, because moths fly past some.
+func land(place: String) -> float:
+	await RenderingServer.frame_post_draw
+	var pic := root.get_texture().get_image()
+	var k: float = pic.get_width() / game.size.x
+	var found := []
+	for w in game.Road.wild(game)[place]:
+		var most := 0.0
+		for i in 81: most = maxf(most, pic.get_pixelv((w[0] + Vector2(i % 9 - 4, i / 9 - 4) * 4 + Vector2(0, game.map_y)) * k).get_luminance())
+		found.append(most)
+	found.sort()
+	return found[found.size() / 2]
+
+## Is there room for wild plants around every place, and are they out of the way of beds, names and roads?
+func wild_room() -> String:
+	var wrong := ""
+	var all := []
+	for p in game.C.PLACES:
+		var spots: Array = game.Road.wild(game)[p].map(func(w): return w[0])
+		if spots.size() < 4: wrong += "only %d around %s. " % [spots.size(), p]
+		all += spots
+	for i in all.size():
+		for k in i:
+			if all[i].distance_to(all[k]) < 32: wrong += "two at %s. " % all[i]
+		for p in game.C.PLACES:
+			var at: Vector2 = game.Road.spot(game, p) - Vector2(0, game.map_y)
+			var off: Vector2 = (all[i] - at).abs() - Vector2.ONE * game.Road._side(game) / 2
+			if maxf(off.x, off.y) < 20 or game.Road._name_box(game, p).grow(16).has_point(all[i]): wrong += "one on %s. " % p
+			for q in game.C.PLACES[p].to:
+				var to: Vector2 = game.Road.spot(game, q) - Vector2(0, game.map_y)
+				for n in 40:
+					if game.Road._bend(at, to, n / 39.0).distance_to(all[i]) < 24: wrong += "one on the road to %s. " % q
+	return wrong.left(90)
+
 ## The road: from the menu to the first place, its light, the next place and its water.
 func road() -> void:
 	game._to_menu()
@@ -138,6 +173,8 @@ func road() -> void:
 	await press(0)
 	ensure(game.screen == "road" and game.place == "meadow", "the menu leads to the road, and it to the first place")
 	await shot("20_road_start")
+	var wrong := wild_room()
+	ensure(wrong == "", "wild plants have room around every place " + wrong)
 	await touch(game.Road.spot(game, "ford"))
 	ensure(game.place == "meadow", "places further on can't be looked at yet")
 	await press_go()
@@ -149,11 +186,16 @@ func road() -> void:
 	ensure(game.screen == "road" and game.Road.walking(game), "from there the moths follow the road")
 	await create_timer(0.7).timeout
 	await shot("22_moths_on_the_way")
+	var dark: float = await land("meadow")
+	ensure(dark < 0.35, "the land is dark until they arrive (%.2f)" % dark)
 	await create_timer(1.6).timeout
 	ensure(not game.Road.walking(game) and game.place == "wall", "they arrive, and the next place is chosen")
 	await touch(game.Road.spot(game, "pond"))
 	ensure(game.place == "pond", "at a fork, a tap chooses the other way")
+	await create_timer(0.8).timeout
 	await shot("23_road_fork")
+	var light: float = await land("meadow")
+	ensure(light > 0.5 and await land("pond") < 0.35, "then what grew there spreads into the land, and only there (%.2f)" % light)
 	await press_go()
 	ensure(game.screen == "pack" and game.r.place == "meadow", "before setting out, something can come along")
 	await press_go()
@@ -309,6 +351,8 @@ func far_road() -> void:
 	await press_go()
 	await create_timer(0.8).timeout
 	ensure(game.Road.walking(game) and in_view("well"), "the moths stay in view on their way")
+	var light: float = await land("ford")
+	ensure(light > 0.5 and await land("well") < 0.35, "the places behind them keep their plants meanwhile (%.2f)" % light)
 	was = game.map_y
 	await create_timer(2.6).timeout
 	ensure(game.place == "barrows" and in_view("barrows") and game.map_y > was + 50 and game.map_goal < 0, "then the map shows the next place")

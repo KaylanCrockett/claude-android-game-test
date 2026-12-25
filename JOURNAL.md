@@ -6,6 +6,19 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 14. The valley wakes up (version 13, polish run)
+- **What:** on the map, the dark land has grass now. When the moths reach a new light, up to seven plants from that garden come up around it, from the bed outward. What was planted most is seen most. Places lit before have their plants right away. The Lantern Gate got a hill of its own to stand on.
+- **Why:** the map is the one screen that keeps everything a player has done, and it was boxes on flat hills. Entry 13 asked for more life in the hills. This makes the garden itself the reward for lighting a place, and it costs no words.
+- **Balance:** no rule changed. All bots print the same numbers as before.
+- **Where they grow** is worked out once for each screen size in `Road.wild`: off the road, clear of beds, names and each other, and only on land. Tried on 16 screen shapes: seven plants nearly everywhere, and never fewer than three, on the shortest screen with a tall status bar. It takes 3 to 8 ms here, once. A new place in `PLACES` gets its plants by itself, if there is a hill under it.
+- **Fixed on the way:** while the moths flew to a new light, the light they had just left flared up to many times its size for a moment.
+- **Cost:** the first version took 303 draw calls on the short phone, over the limit of 300 for the map. The limit stayed. The light of all plants is drawn first and then their shapes, on the map and in the closer look, so it takes 257 at most now. Before this run it was about 230. Our own code takes 2.5 ms a frame instead of 2.3. The garden screen could use the same trick (`plant_light` and `plant_shape` in `art.gd`): it takes 287, a good job for a tidy run.
+- **Tested:** the new checks look at the picture itself, before and after the moths arrive. Four breaks on purpose, all four noticed: no plants, plants on the road, plants on the beds, and the old flare. Don't run `screens.gd` twice at the same time: both use the same save file, and one then fails for no reason.
+- **Look at:** `20_road_start`, `23_road_fork` and `26_road_lit`.
+- **Not solved:** nothing on the map says that a plant will come along. Left out because the next screen explains itself. Not tried on an old phone.
+- **Promoted nothing:** version 3 can go out from 01:16 UTC on the 26th.
+- **Next:** entry 15 is a rethink. With 14 places, ask whether steps 4 and 5 in ROADMAP.md are still the best reason to travel again. The valley can carry more now: what grows around a place could one day matter to its neighbors.
+
 ## 13. The second stretch of the road (version 12)
 - **What:** step 3 of the road. Seven new places past the Moon Well, 14 in all, with another fork. The map is taller than the screen now and moves with the thumb. It opens where the road goes on, and after a win it follows the moths and then shows the next place.
 - **New ground:** a plant on a mound touches nothing. Old plants were there before you: they follow the rules of their kind, but can't be dug up and don't come along. No new rule for each of them, only a place to stand: three old bells that want to be linked, four old Mirrorleaves around one plot that then counts five times, two old Eldermosses worth copying.

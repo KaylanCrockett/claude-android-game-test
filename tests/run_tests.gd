@@ -248,6 +248,7 @@ func _init() -> void:
 	check([Road.newest(lit), Road.next(lit)], ["well", "barrows"], "whoever had lit the first seven places goes on past them")
 	check([Road.behind({}), Road.behind({"meadow": {"n": 0, "cells": ["", "gone"]}})], [{}, {}], "nothing comes along without a garden behind you")
 	check(Road.behind({"meadow": {"n": 0, "cells": ["elder"]}, "wall": {"n": 1, "cells": ["wall"]}}), {"n": 1, "cells": ["wall"]}, "plants come from where the moths rest")
+	check([Road.planted({}), Road.planted({"cells": ["", "elder", "gone", "wall", "elder"]})], [[], ["elder", "wall", "elder"]], "only plants this version knows spread around a place")
 	for p in C.PLACES:
 		var g := "".join(C.PLACES[p].ground)
 		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c) or C.OLD.has(c))

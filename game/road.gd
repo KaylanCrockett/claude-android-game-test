@@ -12,6 +12,10 @@ const HILLS := [
 	[0.25, -0.52, 560.0, Color("2a2652")], [0.95, -0.26, 520.0, Color("282a55")], [0.0, -0.02, 500.0, Color("26284f")],
 	[0.95, 0.30, 460.0, Color("242648")], [0.1, 0.52, 520.0, Color("212646")], [0.8, 0.74, 640.0, Color("1f2744")],
 ]
+const BLOOM := 1.4             # Seconds the plants then take to spread into the land around it.
+const WILD := 7                # How many plants spread into the land around a place, where there is room.
+static var _wild := {}         # Where they grow: place -> [[spot, size, which plant of the garden, from 0 to 1], ...].
+static var _wild_for := ""     # The size of the screen that was worked out for.
 
 static func first() -> String:
 	return C.PLACES.keys()[0]
@@ -57,7 +61,11 @@ static func about(place: String) -> String:
 ## The garden whose plants can come along to the next place: the one where the moths rest. {} if there is none.
 static func behind(lit: Dictionary) -> Dictionary:
 	var kept: Dictionary = lit.get(newest(lit), {})
-	return kept if kept.get("cells", []).any(func(k): return C.PLANTS.has(k)) else {}
+	return {} if planted(kept).is_empty() else kept
+
+## The kind of every plant in a garden from the map.
+static func planted(kept: Dictionary) -> Array:
+	return kept.get("cells", []).filter(func(k): return C.PLANTS.has(k))
 
 # --- Drawing -----------------------------------------------------------------
 
@@ -95,11 +103,12 @@ static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chos
 	for i in 25:
 		draw_plot(m, Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), ground[i], m.GOLD if i == chosen else Color.TRANSPARENT)
 	draw_ground(m, bed, ground)
-	for i in 25:
-		var old := C.OLD.has(ground[i])
-		var kind: String = cells[i] if i < cells.size() else C.OLD[ground[i]].k if old else ""
-		var draw := Art.old if old else Art.plant
-		if C.PLANTS.has(kind): draw.call(m, kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3)
+	# All light first, which is a single step for the phone.
+	for draw in [[Art.plant_light, Art.old_light], [Art.plant_shape, Art.old_shape]]:
+		for i in 25:
+			var old := C.OLD.has(ground[i])
+			var kind: String = cells[i] if i < cells.size() else C.OLD[ground[i]].k if old else ""
+			if C.PLANTS.has(kind): draw[int(old)].call(m, kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3)
 
 static func _side(m: Control) -> float:
 	return clampf((m.bottom - m.top - 560) * 0.145, 84.0, 124.0)
@@ -157,6 +166,82 @@ static func _trail(m: Control, a: Vector2, b: Vector2, col: Color, last := 1.0) 
 		var n := int(a.distance_to(b) / 19.0)
 		return range(1, n).map(func(i): return [_bend(a, b, float(i) / n), 3.6, Color(1, 1, 1, lerpf(1.0, last, float(i) / n))]), col)
 
+## Where the road ends for now.
+static func last() -> String:
+	return C.PLACES.keys().filter(func(p): return C.PLACES[p].to.is_empty())[0]
+
+## Where the path into the first place and the one out of the last one end, off the screen.
+static func _ends(m: Control) -> Array:
+	return [_at(m, first()) + Vector2(-150, 170), Vector2(m.size.x + 10, _at(m, last()).y - _side(m))]
+
+## Every hill, the furthest first: middle, size, color. The last place stands on top of its own.
+static func _hills(m: Control) -> Array:
+	return [[_at(m, last()) + Vector2(120, 420), 490.0, Color("2b2450")]] + HILLS.map(func(h):
+		return [Vector2(h[0] * m.size.x, m.top + h[1] * (m.bottom - m.top - LOOK) + h[2] * 0.62), h[2], h[3]])
+
+static func _name_box(m: Control, p: String) -> Rect2:
+	var wide: float = m.FONT.get_string_size(C.PLACES[p].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + 24
+	return Rect2(_at(m, p) + Vector2(-wide / 2, _side(m) / 2 + 4), Vector2(wide, 32))
+
+## Finds room for wild plants around every place: off the road, and clear of beds, names and each other.
+static func wild(m: Control) -> Dictionary:
+	var shape := "%s %s %s" % [m.size, m.top, m.bottom]
+	if shape == _wild_for: return _wild
+	_wild_for = shape
+	_wild = {}
+	var side := _side(m)
+	var hills := _hills(m)
+	var ways := [[_ends(m)[0], _at(m, first())], [_at(m, last()), _ends(m)[1]]]
+	var kept := []
+	for p in C.PLACES:
+		kept.append_array([Rect2(_at(m, p) - Vector2(side, side) / 2, Vector2(side, side)).grow(24), _name_box(m, p).grow(20)])
+		for q in C.PLACES[p].to: ways.append([_at(m, p), _at(m, q)])
+	var taken := []
+	for way in ways:
+		for i in 25: taken.append(_bend(way[0], way[1], i / 24.0))
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for p in C.PLACES:
+		var at := _at(m, p)
+		var near := taken.filter(func(o): return o.distance_to(at) < side * 1.4 + 32)
+		var found := []
+		for i in 90:
+			var size := dice.randf_range(18, 26)
+			var spot := at + Vector2.from_angle(dice.randf() * TAU) * side * dice.randf_range(0.7, 1.4)
+			var which := dice.randf_range(0.0, 0.999)
+			if found.size() == WILD or spot.x < 22 or spot.x > m.size.x - 22 or spot.y > _window(m).y - 30: continue
+			if near.any(func(o): return spot.distance_to(o) < 32) or kept.any(func(box): return box.has_point(spot)): continue
+			if not hills.any(func(h): return spot.distance_to(h[0]) < h[1] - 20): continue
+			taken.append(spot)
+			near.append(spot)
+			found.append([spot, size, which])
+		found.sort_custom(func(a, b): return a[0].y < b[0].y)
+		_wild[p] = found
+	return _wild
+
+## The land around the places: grass in the dark, and what grew in the garden once it is lit.
+static func _draw_wild(m: Control, lit: Dictionary, seen: Array, here: String) -> void:
+	var side := _side(m)
+	var spots := wild(m)
+	# From under the title to the closer look, in heights of the whole map.
+	var from: float = m.top + 60 - m.map_y
+	var to: float = _window(m).y + 24 - m.map_y
+	var plants := []
+	for p in seen:
+		var at := _at(m, p)
+		# Since the moths got here: a flash, and then the plants spread outward.
+		var since: float = m.t - m.walk_at - WALK if m.walk_at > 0 and p == here else 99.0
+		var grown := planted(lit.get(p, {}))
+		if lit.has(p): Art.glow(m, at, side * (1.4 + 0.06 * sin(m.t * 1.3 + at.x) + exp(-since * 1.6)), m.GOLD, 1.0)
+		for w in spots[p]:
+			if w[0].y < from or w[0].y > to: continue
+			var q := clampf((since - w[0].distance_to(at) / side * 0.9 + 0.5) / 0.6, 0, 1) if not grown.is_empty() else 0.0
+			# Whatever there was most of in the garden is seen most.
+			if q > 0: plants.append([grown[int(w[2] * grown.size())], w[0], w[1] * (1.0 - pow(1.0 - q, 3) + 0.25 * sin(q * PI)), sin(m.t * 0.9 + w[2] * 30)])
+			else: Art.grass(m, w[0], w[1], m.SOIL_EDGE, w[2] < 0.5)
+	for w in plants: Art.plant_light(m, w[0], w[1], w[2], w[3])
+	for w in plants: Art.plant_shape(m, w[0], w[1], w[2], w[3])
+
 static func walking(m: Control) -> bool:
 	return m.walk_at > 0 and m.t < m.walk_at + WALK
 
@@ -172,21 +257,19 @@ static func draw(m: Control) -> void:
 	var view := _window(m)
 	# All of the map is drawn where it would be at the start, and then moved.
 	m.draw_set_transform(Vector2(0, m.map_y))
-	# Hills, the furthest first, warmer with every light.
-	for i in HILLS.size():
-		var hill: Color = HILLS[i][3].lerp(m.GOLD, 0.06 * count / C.PLACES.size())
-		m.draw_circle(Vector2(HILLS[i][0] * m.size.x, m.top + HILLS[i][1] * (m.bottom - m.top - LOOK) + HILLS[i][2] * 0.62), HILLS[i][2], hill, true, -1.0, true)
+	# The hills get warmer with every light.
+	for h in _hills(m): m.draw_circle(h[0], h[1], h[2].lerp(m.GOLD, 0.06 * count / C.PLACES.size()), true, -1.0, true)
 	# The road comes from somewhere, and doesn't end here.
-	var start := _at(m, first())
-	var before := start + Vector2(-150, 170)
-	_trail(m, before, start, Color(m.GOLD, 0.8))
+	var before: Vector2 = _ends(m)[0]
+	_trail(m, before, _at(m, first()), Color(m.GOLD, 0.8))
+	_trail(m, _at(m, last()), _ends(m)[1], Color(m.GOLD, 0.7) if lit.has(last()) else Color(m.DIM, 0.35), 0.0)
 	for p in C.PLACES:
 		var from := _at(m, p)
-		if C.PLACES[p].to.is_empty(): _trail(m, from, Vector2(m.size.x + 10, from.y - side), Color(m.GOLD, 0.7) if lit.has(p) else Color(m.DIM, 0.35), 0.0)
 		for q in C.PLACES[p].to:
 			if _seen(m, minf(from.y, _at(m, q).y), absf(from.y - _at(m, q).y)): _trail(m, from, _at(m, q), Color(m.GOLD, 0.95 if lit.has(q) else 0.45) if lit.has(p) else Color(m.DIM, 0.22))
-	for p in C.PLACES:
-		if _seen(m, _at(m, p).y, side): _draw_place(m, p, lit, side)
+	var seen := C.PLACES.keys().filter(func(p): return _seen(m, _at(m, p).y, side))
+	_draw_wild(m, lit, seen, here)
+	for p in seen: _draw_place(m, p, lit, side)
 	if here != "":
 		var from := before
 		for p in C.PLACES:
@@ -215,9 +298,6 @@ static func _draw_place(m: Control, p: String, lit: Dictionary, side: float) -> 
 	var at := _at(m, p)
 	var open := is_open(p, lit)
 	var bed := Rect2(at - Vector2(side, side) / 2, Vector2(side, side))
-	if lit.has(p):
-		var fresh := exp(-(m.t - m.walk_at - WALK) * 1.6) if m.walk_at > 0 and p == newest(lit) else 0.0
-		Art.glow(m, at, side * (1.4 + 0.06 * sin(m.t * 1.3 + at.x) + fresh), m.GOLD, 1.0)
 	var edge: Color = m.INK if m.place == p and open else m.GOLD if lit.has(p) else Color(m.GOLD, 0.45 + 0.3 * sin(m.t * 2.5)) if open else m.SOIL_EDGE
 	m._box(bed, m.SKY if open else m.SOIL, 20, edge, 4 if m.place == p else 3)
 	if not open:
@@ -230,10 +310,9 @@ static func _draw_place(m: Control, p: String, lit: Dictionary, side: float) -> 
 		if C.OLD.has(ground[i]): col = Art.HUE[C.OLD[ground[i]].k]
 		if i < cells.size() and C.PLANTS.has(cells[i]): col = Art.HUE[cells[i]]
 		return [bed.position + (Vector2(i % 5, i / 5) * 0.8 / 5 + Vector2(0.18, 0.18)) * side, side * (0.075 if C.OLD.has(ground[i]) else 0.06), col]))
-	var name: String = C.PLACES[p].name
-	var wide: float = m.FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + 24
-	m._box(Rect2(at.x - wide / 2, at.y + side / 2 + 4, wide, 32), Color(m.SKY, 0.75), 16)
-	m._text(name, at + Vector2(0, side / 2 + 20), 25, m.INK if m.place == p else m.DIM)
+	var sign := _name_box(m, p)
+	m._box(sign, Color(m.SKY, 0.75), 16)
+	m._text(C.PLACES[p].name, sign.get_center(), 25, m.INK if m.place == p else m.DIM)
 	m.areas.append([Rect2(bed.position + Vector2(0, m.map_y), bed.size).grow(18), m._pick_place.bind(p)])
 
 ## The chosen place up close, with what to know before going there, or the garden that grew there.

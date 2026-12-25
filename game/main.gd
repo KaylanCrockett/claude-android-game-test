@@ -118,7 +118,7 @@ func _process(dt: float) -> void:
 	if dusk_at >= 0: _run_dusk()
 	_move_moon(dt)
 	# Smooth while something moves, gentle on the battery otherwise.
-	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or (screen == "road" and (Road.walking(self) or map_goal >= 0 or map_speed != 0)) else 30
+	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or (screen == "road" and (t < walk_at + Road.WALK + Road.BLOOM or map_goal >= 0 or map_speed != 0)) else 30
 	if screen == "road" and walk_at > 0 and t - dt < walk_at + Road.WALK and not Road.walking(self):
 		for i in [2, 5, 8]: sound.note(i, 1.2)
 		_buzz(30)
