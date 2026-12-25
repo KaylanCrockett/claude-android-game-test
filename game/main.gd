@@ -12,6 +12,7 @@ const SKY := Color("121629")
 const LOW := Color("26264a")
 const SOIL := Color("1f2744")
 const SOIL_EDGE := Color("33406b")
+const SOIL_LIT := Color("444f86")     # In a moonbeam.
 const PANEL := Color("2a3259")
 const INK := Color("f4efe1")
 const DIM := Color("a9b0d0")
@@ -41,6 +42,9 @@ var from_card := false
 var moved := false
 var armed := -1                # Occupied plot waiting for a second tap.
 var charm_aim := -1            # Charm waiting for a second tap. The garden shows what it would do.
+var look := 0                  # Night whose moon is tried on the garden, after a tap on it. 0 is none.
+var moon_drawn := ""           # Moons rise and set slowly, so this can lag behind the rules.
+var moonlight := 0.0           # How far that moon has risen, from 0 to 1.
 var pops := {}                 # plot -> time planted
 var dusk_at := -1.0
 var dusk_order: Array = []
@@ -99,14 +103,27 @@ func _layout() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
-	var goal := float(r.total()) if dusk_at < 0 else shown_glow
+	var goal := shown_glow if dusk_at >= 0 else float(r.total_on(look) if look > 0 else r.total())
 	shown_glow = lerpf(shown_glow, goal, 1.0 - exp(-dt * 10.0))
 	if dusk_at >= 0: _run_dusk()
+	_move_moon(dt)
 	# Smooth while something moves, gentle on the battery otherwise.
 	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() else 30
 	for p in pops.keys():
 		if t - pops[p] > 0.6: pops.erase(p)
 	queue_redraw()
+
+## Tonight's moon, or the one being looked at. Tomorrow's already shows a little.
+func _move_moon(dt: float) -> void:
+	var kind := r.moon_on(look if look > 0 else r.moon_night())
+	var full := 1.0
+	if kind == "" and r.phase == "plant":
+		kind = r.moon_on(r.night + 1)
+		full = 0.35
+	if kind != moon_drawn and moonlight > 0: moonlight = move_toward(moonlight, 0.0, dt * 3.0)
+	else:
+		moon_drawn = kind
+		moonlight = move_toward(moonlight, full if kind != "" else 0.0, dt * 1.5)
 
 # --- Playing ---------------------------------------------------------------
 
@@ -136,6 +153,8 @@ func _enter() -> void:
 	armed = -1
 	hover = -1
 	charm_aim = -1
+	look = 0
+	moonlight = 0.0
 	new_best = false
 	pops = {}
 	dusk_at = -1.0
@@ -167,9 +186,10 @@ func _preview(slot: int, plot: int) -> int:
 	if not preview_cache.has(key): preview_cache[key] = r.preview(r.seed_in(slot), plot)
 	return preview_cache[key]
 
-## Glow of every plot if the player goes on with what they are looking at, be it a seed or a charm.
+## Glow of every plot if the player goes on with what they are looking at, be it a seed, a charm or a moon.
 func _glows_ahead() -> Array:
 	var plot := hover if hover >= 0 else armed
+	if look > 0: return r.glows_on(look)
 	if r.phase == "plant" and picked >= 0 and plot >= 0: return r.glows_after(r.seed_in(picked), plot)
 	if _aimed_charm() != "": return r.glows_with(_aimed_charm())
 	return r.glows()
@@ -226,7 +246,6 @@ func _end_dusk() -> void:
 		ready_at = t + SETTLE
 		touching = false
 	r.resolve_dusk()
-	shown_glow = r.total()
 	if r.phase == "lost":
 		sound.note(0, 1.4)
 		_buzz(60)
@@ -252,6 +271,19 @@ func _tap_charm(slot: int) -> void:
 		sound.note(7)
 		_buzz(18)
 		_store()
+
+## Shows what the garden would give under the moon of that night, until the next touch.
+func _look_at_moon(n: int) -> void:
+	look = n
+	charm_aim = -1
+	sound.note(9, 0.5, true)
+
+## What the moon does tonight, or tomorrow. "" when there is nothing to say yet.
+func _moon_line() -> String:
+	for n in [r.night, r.night + 1]:
+		var m := r.moon_on(n)
+		if m != "" and n >= r.moon_night(): return "%s%s. %s" % ["" if n == r.night else "Tomorrow: ", C.MOONS[m].name, C.MOONS[m].text]
+	return ""
 
 func _ended() -> bool:
 	return r.phase in ["won", "lost"]
@@ -295,6 +327,7 @@ func _down(p: Vector2) -> void:
 	from_card = false
 	finger = p
 	hover = -1
+	look = 0
 	note_until = 0.0
 	if _can_plant():
 		for i in r.offer.size():
@@ -397,9 +430,23 @@ func _draw() -> void:
 		_text(note_text, at, 28)
 
 func _draw_sky() -> void:
-	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([SKY, SKY, LOW, LOW]))
+	var light := moonlight if screen == "play" else 0.0
+	var hue: Color = Art.MOON.get(moon_drawn, SKY)
+	var high := SKY.lerp(hue, 0.06 * light)
+	var low := LOW.lerp(hue, 0.12 * light)
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([high, high, low, low]))
 	for s in stars:
 		draw_circle(Vector2(s[0] * size.x, s[1] * size.y), s[2], Color(1, 1, 1, 0.22 + 0.16 * sin(t * 0.8 + s[3])), true, -1.0, true)
+
+## Light from the top of the screen to the bottom of one column, with soft sides.
+func _draw_beam() -> void:
+	if moon_drawn != "beam" or moonlight <= 0: return
+	var foot := board.end.y - 5
+	var x := board.position.x + (r.beam + 0.5) * plot_size
+	var none := Color(Art.MOON.beam, 0.0)
+	var full := Color(Art.MOON.beam, 0.22 * moonlight)
+	for side in [-1.0, 1.0]:
+		draw_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + side * plot_size * 0.3, 0), Vector2(x + side * plot_size * 0.62, foot), Vector2(x, foot)]), PackedColorArray([none, none, none, full]))
 
 func _draw_menu() -> void:
 	var mid := size.x / 2
@@ -461,10 +508,15 @@ func _draw_play() -> void:
 	# At the end, Menu is down where the thumb is.
 	if not _ended(): _button(Rect2(22, top, 116, 66), "Menu", _to_menu, false, 28)
 	_button(Rect2(size.x - 172, top, 150, 66), "Charms %d" % r.charms.size(), func(): overlay = "charms", false, 28)
-	for n in C.NIGHTS:
-		var at := Vector2(mid + (n - 3) * 42, top + 33)
-		var here := n + 1 == r.night
-		draw_circle(at, 13 if here else 9, GOLD if n + 1 <= r.night else SOIL_EDGE, true, -1.0, true)
+	_draw_beam()
+	for n in range(1, C.NIGHTS + 1):
+		var at := Vector2(mid + (n - 4) * 42, top + 33)
+		var here := n == r.night
+		if r.moon_on(n) != "" and n >= r.moon_night():
+			Art.moon(self, r.moon_on(n), at, 15 if here or n == look else 12)
+			if r.phase == "charm" or (r.phase == "plant" and dusk_at < 0): areas.append([Rect2(at.x - 60, top, 120, 66), _look_at_moon.bind(n)])
+			continue
+		draw_circle(at, 13 if here else 9, GOLD if n <= r.night else SOIL_EDGE, true, -1.0, true)
 		if here: draw_circle(at + Vector2(6, -4), 10, SKY, true, -1.0, true)
 	_draw_meter()
 	_draw_board()
@@ -486,14 +538,15 @@ func _draw_play() -> void:
 
 func _draw_meter() -> void:
 	# While choosing a charm, tonight is done and tomorrow is what matters.
-	var ahead := r.phase == "charm"
-	var need := r.target(r.night + 1) if ahead else r.target()
+	var ahead := r.phase == "charm" and look == 0
+	var night := look if look > 0 else r.moon_night()
+	var need := r.target(night)
 	var bar := Rect2(22, top + 146, size.x - 44, 26)
 	var now := int(round(shown_glow))
 	_text(str(now), Vector2(22, top + 110), 58, LEAF if now >= need else INK, HORIZONTAL_ALIGNMENT_LEFT)
 	var w := FONT.get_string_size(str(now), HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
 	_text("glow", Vector2(34 + w, top + 118), 28, DIM, HORIZONTAL_ALIGNMENT_LEFT)
-	_text("Tomorrow needs %d" % need if ahead else "Night %d %s %d" % [r.night, "needed" if _ended() else "needs", need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text("Tomorrow needs %d" % need if ahead else "Night %d %s %d" % [night, "needed" if _ended() else "needs", need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_box(bar, SOIL, 13)
 	var plan := -1
 	if picked >= 0 and hover >= 0: plan = _preview(picked, hover)
@@ -513,7 +566,12 @@ func _draw_board() -> void:
 		var edge := Color.TRANSPARENT
 		if i == aim: edge = GOLD
 		elif picked >= 0 and r.cells[i] == null and r.phase == "plant": edge = SOIL_EDGE
-		_box(cell, SOIL, 20, edge)
+		elif r.moon() == "harvest" and r.moonlit(i) and not won: edge = Color(Art.MOON.harvest, 0.7)
+		var lit := moonlight if moon_drawn == "beam" and i % 5 == r.beam else 0.0
+		_box(cell, SOIL.lerp(SOIL_LIT, lit * (_arriving() if won else 1.0)), 20, edge)
+	if moon_drawn == "wide" and not won:
+		# Where plots meet at their corners.
+		for i in 16: Art.spark(self, board.position + Vector2(1 + i % 4, 1 + i / 4) * plot_size, 13, Color(Art.MOON.wide, moonlight))
 	for i in 25:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
 		var kind := ""
@@ -589,8 +647,12 @@ func _info_room() -> Rect2:
 func _draw_info() -> void:
 	var plot := hover if hover >= 0 else armed
 	var line := "%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"]
-	var more := "" if data.seen.has("pot") else "The pot can save one for later."
+	var more := _moon_line()
+	if more == "" and not data.seen.has("pot"): more = "The pot can save one for later."
 	var col := DIM
+	if look > 0:
+		_say_look()
+		return
 	if picked >= 0 and plot >= 0:
 		var change := _preview(picked, plot) - r.total()
 		line = "%+d glow" % change
@@ -610,6 +672,10 @@ func _draw_info() -> void:
 		more = ""
 		col = INK
 	_say(line, more, col)
+
+func _say_look() -> void:
+	var m := r.moon_on(look)
+	_say("Night %d: %s" % [look, C.MOONS[m].name], C.MOONS[m].text, Art.MOON[m])
 
 ## One line beside the pot, with smaller text under it.
 func _say(line: String, more: String, col: Color) -> void:
@@ -650,9 +716,11 @@ func _veil() -> void:
 
 func _draw_charm_choice() -> void:
 	var aimed := _aimed_charm()
-	if aimed != "":
+	if look > 0: _say_look()
+	elif aimed != "":
 		var gain := r.total_with(aimed) - r.total()
 		_say("%+d glow" % gain if gain > 0 else "Helps later", "Tap again to keep %s." % C.CHARMS[aimed].name, LEAF if gain > 0 else INK)
+	elif _moon_line() != "": _say("Keep one charm", _moon_line(), INK)
 	else:
 		var fresh := C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == r.night + 1).map(func(k): return C.PLANTS[k].name)
 		_say("The moths found you", "Keep one charm." + ("" if fresh.is_empty() else " New seeds tomorrow: %s." % ", ".join(fresh)), INK)

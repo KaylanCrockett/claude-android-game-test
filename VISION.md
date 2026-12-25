@@ -11,7 +11,7 @@ Every turn is one small, clear choice: which of three seeds, and where. The dept
 - **Quiet and warm.** Losing is gentle and starting again is quick.
 
 ## Directions worth exploring
-- Weather or moon phases that bend one rule for a night
+- More moons that bend one rule for a night (the first three came in version 8)
 - Moths with tastes: some come only for certain colors or shapes
 - Garden shapes other than a 5 by 5 square
 - A record of gardens you've finished, to look back at

@@ -70,6 +70,7 @@ func _init() -> void:
 		s.night = 3
 		s.seeds_left = 40
 		s.charms = ["compost", "heartwood", "harmony", "long_wick"]
+		s.moons[2] = (C.MOONS.keys() + [""])[seed_value % 4]
 		s._deal()
 		for i in 39:
 			var at := s.rng.randi_range(0, 24)
@@ -77,6 +78,44 @@ func _init() -> void:
 			s.plant(0, at)
 			wrong += int(said != s.glows())
 	check(wrong, 0, "the numbers shown before planting come true")
+
+	# Moons. The same garden with and without each one.
+	var m := garden(["ch", "ec"])
+	m.night = 4
+	m.moons = ["", "", "", "wide", "", "", "harvest"]
+	check(m.glows().slice(0, 7), [4, 7, 0, 0, 0, 0, 4], "under a wide moon plants touch at the corners")
+	check(garden(["b", " b", "b"]).total(), 6, "bells don't link at the corners")
+	m.cells = garden(["b   c", " b", "b"]).cells
+	check([m.total(), m.glows()[4]], [6 * 3 + 4, 4], "but they do under a wide moon, and nothing links around the edge")
+	m.cells = garden(["ch"]).cells
+	m.moons[3] = "beam"
+	m.beam = 1
+	check(m.glows().slice(0, 2), [4, 6], "plants in the moonbeam glow double")
+	m.moons[3] = "harvest"
+	m.cells[1].age = 1
+	check(m.glows().slice(0, 2), [8, 3], "a harvest moon doubles only what was planted tonight")
+	check(m.glows_after("candle", 1).slice(0, 2), [8, 8], "and that shows before planting")
+	m.moons = ["", "", "", "", "", "", "beam"]
+	check([m.total(), m.total_on(7), m.glows_on(7)[1], m.total()], [7, 10, 6, 7], "a later moon can be tried and changes nothing")
+	m.moons[4] = "wide"
+	m.phase = "charm"
+	check([m.moon(), m.moon_night()], ["wide", 5], "once a night is counted, tomorrow's moon comes up")
+	m.moons[4] = "harvest"
+	check(m.total(), 7, "tonight's plants are not new tomorrow")
+	check(m.target(5), int(round(C.TARGETS[4] * C.MOONS.harvest.needs[0])), "a moon night asks for more")
+	check([m.target(6), m.target(7)], [C.TARGETS[5], int(round(C.TARGETS[6] * C.MOONS.beam.needs[1]))], "other nights don't")
+	var seen := {}
+	var odd := 0
+	for seed_value in 60:
+		var s := Rules.new()
+		s.start(seed_value)
+		for n in range(1, C.NIGHTS + 1): odd += int((s.moon_on(n) != "") != (n in C.MOON_NIGHTS))
+		odd += int(s.moon_on(4) == s.moon_on(7))
+		seen[s.moon_on(4)] = true
+		var back := Rules.new()
+		back.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+		odd += int(back.moons != s.moons or back.beam != s.beam)
+	check([odd, seen.size()], [0, C.MOONS.size()], "every garden gets two different moons, and saving keeps them")
 
 	# The pot.
 	var q := Rules.new()
@@ -125,6 +164,8 @@ func _init() -> void:
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
 			if name == "v3.json": check(g.saved, "hermit", "the pot keeps its seed: " + name)
+			if name in ["v1.json", "v3.json"]: check([g.moon(), g.target(4)], ["", int(round(C.TARGETS[3] * C.DIFFICULTY[g.difficulty].scale))], "it goes on without moons: " + name)
+			if name == "v8.json": check([g.moons[3], g.moon(), g.beam], ["beam", "beam", 3], "the moons stay: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
 	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")

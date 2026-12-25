@@ -5,6 +5,20 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 9. Moons (version 8)
+- **What:** on nights 4 and 7 a moon bends one rule. Harvest Moon: plants glow double on their first night. Wide Moon: plants touch at the corners too. Moonbeam: plants in one column glow double. Every garden gets two of the three. They show in the row of nights from the start, and a tap on one shows every number as it would be under it. The day before, the text beside the pot says what is coming and the light already shows a little.
+- **Why:** the game had numbers to raise but nothing to look forward to. Now the last night is known from the first, and it can change what a good garden is: a Wide Moon ruins Hermit Lilies and makes Huddlebuds the best plant there is.
+- **Balance:** each moon adds a lot, so those nights ask for more, set per moon in `content.gd` ("needs"). Over 150 games each, the greedy bot wins 64% on Steady (66% before) and 34% on Wild (36%), and the saver 70% (70%) and 43% (46%). No win range changed. Fewer gardens now end on night 4 and more on night 5, when the moon is gone and the need is not.
+- **Planning pays:** a bot that also weighs the next moon, up to three nights ahead, won 70% against 60% on Steady and 39% against 33% on Wild, 200 games each. Looking only one night ahead gave 63% and 36%. It isn't in `tests/bots.gd`, which already takes almost 5 minutes. The Moonbeam and Harvest Moon reward planning less than the Wide Moon does.
+- **Tried and dropped:** letting a Mirrorleaf copy the doubled number. It then doubled that again and became the best plant on every moon night. So doubling comes last, as with Heartwood, and a Mirrorleaf beside a doubled plant shows half of it. That doesn't quite fit "copies its brightest neighbor". If players stumble over it, fix both together.
+- **Also:** while a charm is chosen, tomorrow's moon is already up, so the numbers on the charms are right for the night they count for. The total can fall just after a moon night for the same reason.
+- **Old gardens** go on without moons. `tests/saves/v8.json` is new.
+- **Records:** a Wide Moon on the last night gives about a quarter more glow than the others, so "your best" depends a little on luck now. Records from before version 8 are easy to beat.
+- **Tested:** each new screen check was seen to fail with its part of the game broken. Counting the garden costs the same as before, and 40% more under a Wide Moon (0.22 ms here).
+- **Look at:** `16_moon_looked_at` to `19_moonbeam`.
+- **Promoted nothing:** version 3 can go out from 01:16 UTC on the 26th.
+- **Next:** entry 10 is a tidy run. Worth a look then: the text and touch code in `main.gd` has grown, and the bots are slow. After that, keep finished gardens to look back at, or more moons if people like these. "Plants beside their own kind glow 3 more" worked in a first try: the bots gained about 20% from it.
+
 ## 8. The finished garden stays (version 7)
 - **What:** a garden that ends is no longer hidden behind a dark sheet. When every moth is home the plots grow together into one bed, the numbers fade, light passes slowly over the plants and the moths play among them. When the moths lose their way they drift off, and the garden stays with its numbers and the unfilled bar, so you can see what was missing. A few words and two buttons sit where the seeds were.
 - **Why:** VISION.md says a good garden should feel like something you grew. Every game ended by covering it up, a win as well as a loss.

@@ -36,6 +36,15 @@ const CHARM_NEEDS := {
 	"harmony": "choir", "long_wick": "lantern", "deep_time": "elder",
 }
 
+## A moon bends one rule for one night. "needs" is how many times the usual glow that night asks for,
+## first on the earlier moon night, then on the last. The bots set these: see entry 9 in JOURNAL.md.
+const MOONS := {
+	"harvest": {"name": "Harvest Moon", "text": "Plants glow double on their first night.", "needs": [1.3, 1.25]},
+	"wide": {"name": "Wide Moon", "text": "Plants touch at the corners too.", "needs": [1.1, 1.45]},
+	"beam": {"name": "Moonbeam", "text": "Plants in the light glow double.", "needs": [1.2, 1.2]},
+}
+const MOON_NIGHTS := [4, 7]
+
 const NIGHTS := 7
 const SEEDS_PER_NIGHT := 5
 ## Glow needed at the end of each night, on Steady.

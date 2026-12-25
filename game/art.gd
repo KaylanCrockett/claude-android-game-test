@@ -6,6 +6,7 @@ const HUE := {
 	"wall": Color("7ddf8c"), "choir": Color("6cc7ff"), "lantern": Color("ffe27a"),
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
 }
+const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
 static var _halo: GradientTexture2D
 
 static func halo() -> GradientTexture2D:
@@ -129,6 +130,23 @@ static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
 	body.append(body[0])
 	c.draw_polyline(body, clay.darkened(0.2), 2.0, true)
 	c.draw_line(at + Vector2(-0.95, -0.4) * r, at + Vector2(0.95, -0.4) * r, clay, r * 0.36, true)
+
+static func moon(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
+	var col: Color = MOON[kind]
+	glow(c, at, r * 2.6, col, 0.8)
+	_dot(c, at, r, col)
+	match kind:
+		"harvest":
+			_dot(c, at + Vector2(-0.3, -0.25) * r, r * 0.26, col.darkened(0.16))
+			_dot(c, at + Vector2(0.35, 0.3) * r, r * 0.2, col.darkened(0.16))
+		"wide": c.draw_arc(at, r * 1.45, 0, TAU, 32, Color(col, 0.7), 2.0, true)
+		"beam": c.draw_polygon(PackedVector2Array([at + Vector2(-0.8, 0) * r, at + Vector2(0.8, 0) * r, at + Vector2(1.2, 2.6) * r, at + Vector2(-1.2, 2.6) * r]), PackedColorArray([Color(col, 0.7), Color(col, 0.7), Color(col, 0), Color(col, 0)]))
+
+## A small star with four points.
+static func spark(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 8: pts.append(at + Vector2(0, -r if i % 2 == 0 else -r * 0.35).rotated(PI * i / 4.0 + PI / 4.0))
+	c.draw_colored_polygon(pts, col)
 
 static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> void:
 	var flap := 0.55 + 0.45 * absf(sin(t * 14.0))

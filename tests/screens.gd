@@ -73,6 +73,44 @@ func hurry(clock: float, when: String) -> void:
 	await touch(card)
 	ensure(game.r.charms == [want] and game.r.night == 2 and game._aimed_charm() == "", "a second tap keeps it")
 
+## Moons: seen from afar, the night before, and on the night itself.
+func moons() -> void:
+	var g: Object = game.r
+	g.start(8, "gentle")
+	g.moons = ["", "", "", "harvest", "", "", "wide"]
+	g.night = 3
+	for i in [0, 2, 6, 8, 12, 14, 16, 18, 22]: g.cells[i] = {"k": ["hermit", "huddle", "lantern"][i % 3], "age": 1, "bonus": 6}
+	g.seeds_left = 1
+	g.offer = ["candle", "hermit", "gossip"]
+	game._enter()
+	var far := Vector2(game.size.x / 2 + 126, game.top + 33)
+	await touch(far)
+	ensure(game.look == 7 and game._glows_ahead() == g.glows_on(7) and g.glows_on(7) != g.glows(), "tapping a later moon tries it on the garden")
+	await create_timer(1.0).timeout
+	ensure(int(round(game.shown_glow)) == g.total_on(7), "the total goes along")
+	await shot("16_moon_looked_at")
+	await touch(game._card(0).get_center())
+	ensure(game.look == 0 and game.picked == 0 and game._glows_ahead() == g.glows(), "the next touch goes on with the game")
+	await touch(plot(4))
+	await create_timer(4.5).timeout
+	ensure(g.phase == "charm" and g.moon() == "harvest", "tomorrow's moon comes up after dusk")
+	await shot("17_moon_tomorrow")
+	await touch(game._card(1).get_center())
+	await touch(game._card(1).get_center())
+	g.offer = ["candle", "hermit", "gossip"]
+	game.preview_cache = {}
+	await touch(game._card(0).get_center(), plot(24) + Vector2(0, game.DRAG_LIFT))
+	ensure(g.night == 4 and g.glows()[24] >= 8 and g.glows()[24] % 2 == 0, "a plant glows double on its first night")
+	await create_timer(1.0).timeout
+	await shot("18_harvest_moon")
+	g.moons[3] = "beam"
+	g.beam = 1
+	await create_timer(1.5).timeout
+	await shot("19_moonbeam")
+	var pic := root.get_texture().get_image()
+	var k: float = pic.get_width() / game.size.x
+	ensure(pic.get_pixelv(plot(1) * k).get_luminance() > pic.get_pixelv(plot(3) * k).get_luminance() + 0.1, "the moonbeam can be seen on its plots")
+
 ## How bright the picture is where the plants are, from 0 to 1.
 func garden_light() -> float:
 	await RenderingServer.frame_post_draw
@@ -92,6 +130,7 @@ func finish(level: String, name: String) -> void:
 	var win := level == "gentle"
 	var best: bool = win or not game.data.best.is_empty()
 	game.r.night = 7 if win else 2
+	game.r.moons[6] = "beam"
 	for i in 25: game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 4 + i / 5) % 9], "age": 0, "bonus": 6 if win else 0}
 	if not win:
 		for i in [0, 1, 2, 3, 5, 8, 9, 10, 14, 15, 17, 20, 21, 23, 24]: game.r.cells[i] = null
@@ -254,6 +293,7 @@ func _go() -> void:
 	await press(1)
 	ensure(game.overlay == "charms", "the charms you have can be looked up while choosing")
 	game._back()
+	await moons()
 	game.data.best = {}
 	await finish("wild", "9_lost")
 	game.data.best = {"wild": {"night": 1, "glow": 20}}

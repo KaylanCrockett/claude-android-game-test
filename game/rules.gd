@@ -17,6 +17,9 @@ var charm_offer: Array = []
 var phase := "plant"           # plant, dusk, charm, won, lost
 var difficulty := "steady"
 var last_glow := 0
+var moons: Array = []          # One for each night: a key of C.MOONS, or "". Empty in gardens from before version 8.
+var beam := 0                  # The column the moonbeam falls on.
+var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
 func start(seed_value: int, level := "steady") -> void:
@@ -28,7 +31,27 @@ func start(seed_value: int, level := "steady") -> void:
 	charms = []
 	charm_offer = []
 	last_glow = 0
+	_hang_moons()
 	_begin_night()
+
+## Has dice of its own, so moons don't change which seeds are dealt.
+func _hang_moons() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = rng.seed + 1
+	var left := C.MOONS.keys()
+	moons = []
+	for n in range(1, C.NIGHTS + 1): moons.append(left.pop_at(dice.randi_range(0, left.size() - 1)) if n in C.MOON_NIGHTS else "")
+	beam = dice.randi_range(0, SIZE - 1)
+
+## The night whose moon is over the garden. Once a night is counted, tomorrow's comes up.
+func moon_night() -> int:
+	return _look if _look > 0 else night + int(phase == "charm")
+
+func moon_on(n: int) -> String:
+	return moons[n - 1] if n > 0 and n <= moons.size() else ""
+
+func moon() -> String:
+	return moon_on(moon_night())
 
 func _begin_night() -> void:
 	phase = "plant"
@@ -54,8 +77,10 @@ func _deal() -> void:
 	offer = _shuffled(available_plants()).slice(0, 4 if has("deep_pockets") else 3)
 
 func target(n := -1) -> int:
-	var at: int = (night if n < 0 else n) - 1
-	return int(round(C.TARGETS[clampi(at, 0, C.TARGETS.size() - 1)] * C.DIFFICULTY[difficulty].scale))
+	if n < 0: n = night
+	var need: float = C.TARGETS[clampi(n - 1, 0, C.TARGETS.size() - 1)] * C.DIFFICULTY[difficulty].scale
+	if moon_on(n) != "": need *= C.MOONS[moon_on(n)].needs[0 if n < C.NIGHTS else 1]
+	return int(round(need))
 
 static func neighbors(i: int) -> Array:
 	var out := []
@@ -67,6 +92,19 @@ static func neighbors(i: int) -> Array:
 	if x > 0: out.append(i - 1)
 	return out
 
+## The plots that a plant touches tonight.
+func _near(i: int) -> Array:
+	var out := neighbors(i)
+	if moon() == "wide":
+		for n in [i - SIZE - 1, i - SIZE + 1, i + SIZE - 1, i + SIZE + 1]:
+			if n >= 0 and n < CELLS and absi(n % SIZE - i % SIZE) == 1: out.append(n)
+	return out
+
+## Is this plant in the moonbeam, or new under a Harvest Moon?
+func moonlit(i: int) -> bool:
+	if cells[i] == null: return false
+	return (moon() == "beam" and i % SIZE == beam) or (moon() == "harvest" and moon_night() == night and cells[i].age == 0)
+
 static func edge_count(i: int) -> int:
 	var x := i % SIZE
 	var y := i / SIZE
@@ -76,14 +114,14 @@ func _linked(i: int) -> int:
 	var seen := {i: true}
 	var todo := [i]
 	while not todo.is_empty():
-		for n in neighbors(todo.pop_back()):
+		for n in _near(todo.pop_back()):
 			if cells[n] != null and cells[n].k == cells[i].k and not seen.has(n):
 				seen[n] = true
 				todo.append(n)
 	return seen.size() - 1
 
 func _own_glow(i: int) -> int:
-	var near := neighbors(i).filter(func(n): return cells[n] != null)
+	var near := _near(i).filter(func(n): return cells[n] != null)
 	match cells[i].k:
 		"candle": return 4 + (3 if has("warm_soil") else 0)
 		"huddle": return 1 + near.size() * (3 if has("close_knit") else 2)
@@ -101,7 +139,7 @@ func _own_glow(i: int) -> int:
 		"elder": return 3 + int(cells[i].age) * (3 if has("deep_time") else 2)
 	return 0
 
-## Glow of every plot. Order: own rule, bonuses, lanterns, mirrors, middle plot.
+## Glow of every plot. Order: own rule, bonuses, lanterns, mirrors, middle plot, moonlight.
 func glows() -> Array:
 	var g := []
 	g.resize(CELLS)
@@ -113,17 +151,19 @@ func glows() -> Array:
 		if cells[i] == null: continue
 		extra[i] = int(cells[i].bonus)
 		if has("cornerstone") and edge_count(i) == 2: extra[i] += 4
-		for n in neighbors(i):
+		for n in _near(i):
 			if cells[n] != null and cells[n].k == "lantern":
 				extra[i] += 3 if has("long_wick") else 2
 		if cells[i].k != "mirror": g[i] = _own_glow(i) + extra[i]
 	for i in CELLS:
 		if cells[i] != null and cells[i].k == "mirror":
 			var best := 0
-			for n in neighbors(i):
+			for n in _near(i):
 				if cells[n] != null and cells[n].k != "mirror": best = maxi(best, g[n])
 			g[i] = best + extra[i]
 	if has("heartwood"): g[MIDDLE] *= 2
+	for i in CELLS:
+		if moonlit(i): g[i] *= 2
 	return g
 
 ## Glow that belongs to the whole garden and not to one plot.
@@ -187,6 +227,19 @@ func save_seed(slot: int) -> bool:
 	saved = offer.pop_at(slot)
 	return true
 
+## Glow of every plot, and then of the whole garden, under another night's moon. Changes nothing.
+func glows_on(n: int) -> Array:
+	_look = n
+	var g := glows()
+	_look = 0
+	return g
+
+func total_on(n: int) -> int:
+	_look = n
+	var t := total()
+	_look = 0
+	return t
+
 func plant(slot: int, plot: int) -> bool:
 	if phase != "plant" or seed_in(slot) == "" or plot < 0 or plot >= CELLS:
 		return false
@@ -226,7 +279,7 @@ func pick_charm(slot: int) -> bool:
 func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
-		"difficulty": difficulty, "last_glow": last_glow,
+		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam,
 		# As text: JSON numbers cannot hold 64 bits.
 		"seed": str(rng.seed), "rng": str(rng.state)}
 
@@ -247,6 +300,8 @@ func from_dict(d: Dictionary) -> bool:
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))
+	moons = d.get("moons", []).map(func(m): return m if C.MOONS.has(m) else "")
+	beam = clampi(int(d.get("beam", 0)), 0, SIZE - 1)
 	rng.seed = str(d.get("seed", "1")).to_int()
 	rng.state = str(d.get("rng", "1")).to_int()
 	if not phase in ["plant", "dusk", "charm", "won", "lost"]: return false

@@ -1,5 +1,6 @@
-Your finished garden stays to be looked at.
-- When a garden ends, it is no longer hidden behind a dark screen.
-- Bring every moth home and the garden grows together, lights up, and the moths play among the plants.
-- If the moths lose their way, you can still see what every plant gave, and how much was missing.
-- It also says when a garden was your best so far.
+Moons are rising over the garden.
+- On nights 4 and 7 a moon changes one rule until morning. There are three, and every new garden gets two of them.
+- Under a Harvest Moon, plants glow double on their first night. A Wide Moon lets plants touch at the corners. A Moonbeam doubles everything in its light.
+- Those nights ask for more glow. The row at the top shows from the start which moons are coming.
+- Tap a moon to see what your garden would give under it.
+- A garden you have already started goes on without moons.
