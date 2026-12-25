@@ -9,6 +9,7 @@ func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() > 0: out = a[0]
 	DirAccess.make_dir_recursive_absolute(out)
+	FileAccess.open(out + "/.gdignore", FileAccess.WRITE).close()
 	for f in ["user://garden.json", "user://garden.json.bak"]:
 		if FileAccess.file_exists(f): DirAccess.remove_absolute(f)
 	_go.call_deferred()

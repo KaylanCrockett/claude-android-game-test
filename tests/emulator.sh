@@ -3,6 +3,15 @@
 set -u
 app=io.github.kaylancrockett.gloamgarden; out=build/emulator; mkdir -p $out
 adb install -r build/emulator.apk || exit 1
+# The emulator applies its phone skin just after booting, which restarts whatever is open,
+# and Godot cannot survive that. Wait until the system has been quiet for 20 seconds.
+quiet=0
+for i in $(seq 60); do
+  a=$(adb logcat -d | grep -cE "Config changes|NavigationModeController"); sleep 5
+  b=$(adb logcat -d | grep -cE "Config changes|NavigationModeController")
+  if [ "$a" = "$b" ]; then quiet=$((quiet+1)); else quiet=0; fi
+  [ $quiet -ge 4 ] && [ $i -ge 8 ] && break
+done
 adb logcat -c
 adb shell monkey -p $app -c android.intent.category.LAUNCHER 1
 for i in $(seq 40); do adb logcat -d | grep -q "GLOAM healthy" && break; sleep 3; done
