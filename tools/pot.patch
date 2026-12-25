@@ -1,0 +1,545 @@
+diff --git a/VISION.md b/VISION.md
+index a63f30d..539f5a0 100644
+--- a/VISION.md
++++ b/VISION.md
+@@ -15,7 +15,7 @@ Every turn is one small, clear choice: which of three seeds, and where. The dept
+ - Moths with tastes: some come only for certain colors or shapes
+ - Garden shapes other than a 5 by 5 square
+ - A record of gardens you've finished, to look back at
+-- Planning ahead: seeing the next seeds, or saving one for later
++- Planning ahead: seeing the next seeds (saving one came in version 3)
+ 
+ ## Not this game
+ Reflexes, waiting, daily chores, collecting for its own sake, or long text.
+diff --git a/game/art.gd b/game/art.gd
+index 41ff076..b9b746c 100644
+--- a/game/art.gd
++++ b/game/art.gd
+@@ -122,6 +122,14 @@ static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.
+ 				c.draw_line(at + Vector2(p.x * 0.7, 0.24) * r, q, col, r * 0.06, true)
+ 				_dot(c, q, r * 0.12, pale)
+ 
++static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
++	var clay := Color("b9775a")
++	var body := PackedVector2Array([at + Vector2(-0.8, -0.3) * r, at + Vector2(0.8, -0.3) * r, at + Vector2(0.55, 0.75) * r, at + Vector2(-0.55, 0.75) * r])
++	c.draw_colored_polygon(body, clay.darkened(0.2))
++	body.append(body[0])
++	c.draw_polyline(body, clay.darkened(0.2), 2.0, true)
++	c.draw_line(at + Vector2(-0.95, -0.4) * r, at + Vector2(0.95, -0.4) * r, clay, r * 0.36, true)
++
+ static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> void:
+ 	var flap := 0.55 + 0.45 * absf(sin(t * 14.0))
+ 	glow(c, at, r * 3.0, Color("fff3cf"), 0.35 * a)
+diff --git a/game/main.gd b/game/main.gd
+index 88b04ac..291b534 100644
+--- a/game/main.gd
++++ b/game/main.gd
+@@ -30,6 +30,7 @@ var top := 0.0
+ var bottom := 0.0
+ var board := Rect2()
+ var plot_size := 0.0
++var pot := Rect2()             # Between the garden and the cards. Keeps one seed for later.
+ var areas: Array = []          # [Rect2, Callable]
+ var picked := -1
+ var hover := -1
+@@ -85,11 +86,12 @@ func _layout() -> void:
+ 			var k := size.y / full.y
+ 			top += maxf(0, safe.position.y) * k
+ 			bottom -= maxf(0, full.y - safe.end.y) * k
+-	var side := minf(size.x - 44.0, (bottom - top) - 560.0)
++	var side := minf(size.x - 44.0, (bottom - top) - 576.0)
+ 	plot_size = side / 5.0
+-	var room_top := top + 210.0
+-	var room_bottom := bottom - 350.0
++	var room_top := top + 192.0
++	var room_bottom := bottom - 384.0
+ 	board = Rect2((size.x - side) / 2.0, room_top + maxf(0, (room_bottom - room_top - side) / 2.0), side, side)
++	pot = Rect2(size.x - 22 - 128, (board.end.y + bottom - 274) / 2.0 - 50, 128, 100)
+ 
+ func _process(dt: float) -> void:
+ 	t += dt
+@@ -150,7 +152,7 @@ func _buzz(ms: int) -> void:
+ 
+ func _preview(slot: int, plot: int) -> int:
+ 	var key := slot * 100 + plot
+-	if not preview_cache.has(key): preview_cache[key] = r.preview(r.offer[slot], plot)
++	if not preview_cache.has(key): preview_cache[key] = r.preview(r.seed_in(slot), plot)
+ 	return preview_cache[key]
+ 
+ func _plant(plot: int) -> void:
+@@ -165,6 +167,18 @@ func _plant(plot: int) -> void:
+ 	_store()
+ 	if r.phase == "dusk": _start_dusk()
+ 
++func _save_seed() -> void:
++	if not r.save_seed(picked):
++		note("The pot is already full.")
++		return
++	preview_cache = {}
++	picked = -1
++	armed = -1
++	if not data.seen.has("pot"): data.seen.append("pot")
++	_buzz(18)
++	sound.note(5, 0.5, true)
++	_store()
++
+ func _start_dusk() -> void:
+ 	dusk_at = t + 0.5
+ 	dusk_lit = 0
+@@ -227,12 +241,18 @@ func _input(e: InputEvent) -> void:
+ 		else: _up(e.position)
+ 	elif e is InputEventMouseMotion and touching: _drag(e.position)
+ 
++## Is the picked card being put in the pot?
++func _over_pot(p: Vector2) -> bool:
++	if picked < 0 or picked == Rules.POT or hover >= 0: return false
++	return pot.has_point(p) or (from_card and moved and pot.has_point(p - Vector2(0, DRAG_LIFT)))
++
+ func _down(p: Vector2) -> void:
+ 	touching = true
+ 	moved = false
+ 	from_card = false
+ 	finger = p
+ 	hover = -1
++	note_until = 0.0
+ 	if _can_plant():
+ 		for i in r.offer.size():
+ 			if _card(i).has_point(p):
+@@ -241,14 +261,24 @@ func _down(p: Vector2) -> void:
+ 				from_card = true
+ 				sound.note(3 + i, 0.25, true)
+ 				return
++		if r.saved != "" and pot.has_point(p):
++			picked = Rules.POT
++			armed = -1
++			from_card = true
++			sound.note(3, 0.25, true)
++			return
+ 		if picked >= 0: hover = _plot_at(p)
+ 		elif _plot_at(p) >= 0 and r.cells[_plot_at(p)] == null: note("Pick a seed below first.")
+ 
+ func _drag(p: Vector2) -> void:
+-	if p.distance_to(finger) > 14.0: moved = true
++	# The pot is so close to the garden that a shaky tap on it must not count as a drag.
++	if p.distance_to(finger) > 14.0 and not (from_card and picked == Rules.POT and pot.has_point(p)): moved = true
+ 	if moved: finger = p
+-	if _can_plant() and picked >= 0:
++	if _can_plant() and picked >= 0 and (moved or not from_card):
+ 		hover = _plot_at(p - Vector2(0, DRAG_LIFT) if from_card else p)
++		# On short phones a seed held over the bottom row has the thumb on the pot's top edge.
++		# Further down, the player is aiming for the pot itself.
++		if from_card and picked != Rules.POT and pot.has_point(p) and p.y > pot.position.y + 36: hover = -1
+ 
+ func _up(p: Vector2) -> void:
+ 	if not touching: return
+@@ -263,6 +293,10 @@ func _up(p: Vector2) -> void:
+ 		_plant(plot)
+ 		return
+ 	hover = -1
++	if _can_plant() and _over_pot(p):
++		_save_seed()
++		return
++	if _can_plant() and picked < 0 and pot.has_point(p): note("Pick a seed, then tap the pot to save it.")
+ 	if _can_plant() and not from_card and _plot_at(p) >= 0 and picked < 0 and r.cells[_plot_at(p)] != null:
+ 		armed = _plot_at(p)
+ 		return
+@@ -314,9 +348,9 @@ func _draw() -> void:
+ 	else: _draw_play()
+ 	if t < note_until:
+ 		var w := FONT.get_string_size(note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 56
+-		var y := board.end.y + 14 if screen == "play" else bottom - 160
+-		_box(Rect2((size.x - w) / 2, y, w, 60), Color("3a4478"), 30)
+-		_text(note_text, Vector2(size.x / 2, y + 30), 28)
++		var at := _info_room().get_center() if screen == "play" else Vector2(size.x / 2, bottom - 130)
++		_box(Rect2(at - Vector2(w / 2, 30), Vector2(w, 60)), Color("3a4478"), 30)
++		_text(note_text, at, 28)
+ 
+ func _draw_sky() -> void:
+ 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([SKY, SKY, LOW, LOW]))
+@@ -390,13 +424,16 @@ func _draw_play() -> void:
+ 	_draw_meter()
+ 	_draw_board()
+ 	if r.phase == "plant" and dusk_at < 0:
+-		_draw_info()
++		if t >= note_until: _draw_info()
++		_draw_pot()
+ 		for i in r.offer.size(): _draw_card(i)
+ 		if touching and from_card and moved and picked >= 0:
+-			Art.plant(self, r.offer[picked], finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
++			Art.plant(self, r.seed_in(picked), finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
+ 	elif r.phase == "dusk":
+-		_text("Dusk falls. The moths are looking.", Vector2(mid, board.end.y + 62), 34)
+-		_text("Tap to hurry", Vector2(mid, board.end.y + 108), 26, DIM)
++		var at := _info_room().get_center()
++		_text("Dusk falls. The moths are looking.", at - Vector2(0, 22), 32)
++		_text("Tap to hurry", at + Vector2(0, 22), 26, DIM)
++		_draw_pot()
+ 	elif r.phase == "charm": _draw_charm_choice()
+ 	elif r.phase in ["won", "lost"]: _draw_end()
+ 	if overlay == "charms": _draw_charm_list()
+@@ -431,7 +468,7 @@ func _draw_board() -> void:
+ 		var kind := ""
+ 		var a := 1.0
+ 		if i == hover and picked >= 0:
+-			kind = r.offer[picked]
++			kind = r.seed_in(picked)
+ 			a = 0.6
+ 		elif r.cells[i] != null: kind = r.cells[i].k
+ 		if kind == "": continue
+@@ -457,23 +494,48 @@ func _draw_board() -> void:
+ 			var q := 1.0 - pow(1.0 - clampf(f / 0.75, 0, 1), 2.0)
+ 			Art.moth(self, start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0)
+ 
++func _info_room() -> Rect2:
++	return Rect2(22, pot.position.y, pot.position.x - 36, pot.size.y)
++
+ func _draw_info() -> void:
+-	var at := Vector2(size.x / 2, board.end.y + 44)
+ 	var plot := hover if hover >= 0 else armed
++	var line := "%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"]
++	var more := "" if data.seen.has("pot") else "The pot can save one for later."
++	var col := DIM
+ 	if picked >= 0 and plot >= 0:
+ 		var change := _preview(picked, plot) - r.total()
+-		var s := "%+d glow" % change
+-		if r.cells[plot] != null:
+-			s += ", replaces %s" % C.PLANTS[r.cells[plot].k].name
+-			if armed >= 0: s += ". Tap again."
+-		_text(s, at, 32, LEAF if change > 0 else ROSE)
+-	elif armed >= 0 and r.cells[armed] != null:
+-		var p = C.PLANTS[r.cells[armed].k]
+-		_text("%s: %s" % [p.name, p.text], at, 27)
++		line = "%+d glow" % change
++		col = LEAF if change > 0 else ROSE
++		more = "" if r.cells[plot] == null else "Replaces %s.%s" % [C.PLANTS[r.cells[plot].k].name, " Tap again." if armed >= 0 else ""]
++	elif touching and _over_pot(finger):
++		line = "Save for later" if r.saved == "" else "The pot is full"
++		more = ""
++		col = INK
++	elif picked == Rules.POT or (armed >= 0 and r.cells[armed] != null):
++		var kind: String = r.saved if picked == Rules.POT else r.cells[armed].k
++		line = C.PLANTS[kind].name
++		more = C.PLANTS[kind].text
++		col = Art.HUE[kind].lightened(0.3)
+ 	elif data.played <= 1 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
+-		_text("Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there.", at, 32)
++		line = "Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there."
++		more = ""
++		col = INK
++	var room := _info_room()
++	_text(line, Vector2(room.get_center().x, room.get_center().y - (22 if more != "" else 0)), 32, col)
++	if more != "": _para(more, Rect2(room.position + Vector2(0, 50), Vector2(room.size.x, 50)), 25)
++
++func _draw_pot() -> void:
++	var mid := pot.get_center().x
++	var edge := SOIL_EDGE
++	if picked == Rules.POT or (touching and _over_pot(finger)): edge = GOLD
++	elif picked >= 0 and r.saved == "": edge = DIM
++	_box(pot, PANEL if picked == Rules.POT else SOIL, 22, edge)
++	if r.saved != "":
++		Art.plant(self, r.saved, Vector2(mid, pot.position.y + 38), 34, sin(t))
++		Art.pot(self, Vector2(mid, pot.position.y + 73), 23)
+ 	else:
+-		_text("%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"], at, 30, DIM)
++		Art.pot(self, Vector2(mid, pot.position.y + 38), 28)
++		_text("Save one", Vector2(mid, pot.position.y + 80), 23, INK if edge != SOIL_EDGE else DIM)
+ 
+ func _draw_card(i: int) -> void:
+ 	var c := _card(i)
+@@ -485,7 +547,8 @@ func _draw_card(i: int) -> void:
+ 	var four := r.offer.size() > 3
+ 	Art.plant(self, kind, c.position + Vector2(c.size.x / 2, 66), 46, sin(t + i))
+ 	_text(p.name, c.position + Vector2(c.size.x / 2, 132), 24 if four else 30, Art.HUE[kind].lightened(0.3))
+-	_para(p.text, Rect2(c.position + Vector2(10, 152), Vector2(c.size.x - 20, 104)), 22 if four else 24, Color("c9cfe8"))
++	var side := maxf(10, (c.size.x - 270) / 2)
++	_para(p.text, Rect2(c.position + Vector2(side, 152), Vector2(c.size.x - side * 2, 104)), 22 if four else 24, Color("c9cfe8"))
+ 
+ func _veil() -> void:
+ 	draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, 0.9))
+diff --git a/game/rules.gd b/game/rules.gd
+index 4c46d77..9057b8f 100644
+--- a/game/rules.gd
++++ b/game/rules.gd
+@@ -5,11 +5,13 @@ const C := preload("res://game/content.gd")
+ const SIZE := 5
+ const CELLS := SIZE * SIZE
+ const MIDDLE := 12
++const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
+ 
+ var cells: Array = _bare()          # null, or {"k": kind, "age": nights lived, "bonus": int}
+ var night := 1
+ var seeds_left := 0
+ var offer: Array = []
++var saved := ""                # One seed kept in the pot for later, or "".
+ var charms: Array = []
+ var charm_offer: Array = []
+ var phase := "plant"           # plant, dusk, charm, won, lost
+@@ -22,6 +24,7 @@ func start(seed_value: int, level := "steady") -> void:
+ 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
+ 	cells = _bare()
+ 	night = 1
++	saved = ""
+ 	charms = []
+ 	charm_offer = []
+ 	last_glow = 0
+@@ -155,10 +158,22 @@ func preview(kind: String, plot: int) -> int:
+ 	cells[plot] = old
+ 	return t
+ 
++## The kind in this slot, or "" if there is none.
++func seed_in(slot: int) -> String:
++	if slot == POT: return saved
++	return offer[slot] if slot >= 0 and slot < offer.size() else ""
++
++## Saving is free, but the pot holds one seed until that seed is planted.
++func save_seed(slot: int) -> bool:
++	if phase != "plant" or saved != "" or slot < 0 or slot >= offer.size() or offer.size() < 2: return false
++	saved = offer.pop_at(slot)
++	return true
++
+ func plant(slot: int, plot: int) -> bool:
+-	if phase != "plant" or slot < 0 or slot >= offer.size() or plot < 0 or plot >= CELLS:
++	if phase != "plant" or seed_in(slot) == "" or plot < 0 or plot >= CELLS:
+ 		return false
+-	cells[plot] = _make(offer[slot], plot)
++	cells[plot] = _make(seed_in(slot), plot)
++	if slot == POT: saved = ""
+ 	seeds_left -= 1
+ 	if seeds_left <= 0:
+ 		offer = []
+@@ -191,7 +206,7 @@ func pick_charm(slot: int) -> bool:
+ 	return true
+ 
+ func to_dict() -> Dictionary:
+-	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(),
++	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
+ 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
+ 		"difficulty": difficulty, "last_glow": last_glow,
+ 		# As text: JSON numbers cannot hold 64 bits.
+@@ -199,9 +214,9 @@ func to_dict() -> Dictionary:
+ 
+ ## False when the data cannot be a real game. Unknown plants and charms are dropped.
+ func from_dict(d: Dictionary) -> bool:
+-	var saved = d.get("cells")
+-	if not (saved is Array) or saved.size() != CELLS: return false
+-	cells = saved.map(func(c):
++	var plots = d.get("cells")
++	if not (plots is Array) or plots.size() != CELLS: return false
++	cells = plots.map(func(c):
+ 		if c is Dictionary and C.PLANTS.has(c.get("k")):
+ 			return {"k": c.k, "age": int(c.get("age", 0)), "bonus": int(c.get("bonus", 0))}
+ 		return null)
+@@ -210,6 +225,7 @@ func from_dict(d: Dictionary) -> bool:
+ 	charms = d.get("charms", []).filter(func(c): return C.CHARMS.has(c))
+ 	charm_offer = d.get("charm_offer", []).filter(func(c): return C.CHARMS.has(c))
+ 	offer = d.get("offer", []).filter(func(k): return C.PLANTS.has(k))
++	saved = d.get("saved", "") if C.PLANTS.has(d.get("saved")) else ""
+ 	phase = str(d.get("phase", "plant"))
+ 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
+ 	last_glow = int(d.get("last_glow", 0))
+diff --git a/game/version.txt b/game/version.txt
+index 0cfbf08..00750ed 100644
+--- a/game/version.txt
++++ b/game/version.txt
+@@ -1 +1 @@
+-2
++3
+diff --git a/release/notes.md b/release/notes.md
+index a3bd4d6..497ef6f 100644
+--- a/release/notes.md
++++ b/release/notes.md
+@@ -1 +1 @@
+-More room for the garden on phones with a visible status bar.
++New: the pot. Put a seed in it to save it for later. It costs nothing, but the pot holds only one, and stays full until you plant that seed.
+diff --git a/tests/bots.gd b/tests/bots.gd
+index fdef761..68fdadd 100644
+--- a/tests/bots.gd
++++ b/tests/bots.gd
+@@ -5,6 +5,33 @@ const C := preload("res://game/content.gd")
+ ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
+ const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
+ 
++## Best seed and plot right now: [glow, slot, plot].
++static func _best(r: Object, slots: Array, dice: RandomNumberGenerator) -> Array:
++	var b := [-1.0, 0, 0]
++	for s in slots:
++		for p in 25:
++			# Prefer empty plots a little, as a person would.
++			var v: float = r.preview(r.seed_in(s), p) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
++			if v > b[0]: b = [v, s, p]
++	return b
++
++## The greedy move, but another seed goes in the pot first if it would be worth a lot next turn.
++static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
++	var slots := range(r.offer.size())
++	if r.saved != "": slots.append(Rules.POT)
++	var now := _best(r, slots, dice)
++	if r.saved == "" and r.offer.size() > 1:
++		var kind: String = r.offer[now[1]]
++		var old = r.cells[now[2]]
++		r.cells[now[2]] = r._make(kind, now[2])
++		slots.erase(now[1])
++		var next := _best(r, slots, dice)
++		r.cells[now[2]] = old
++		if next[0] - now[0] >= 10:
++			r.save_seed(next[1])
++			now[1] = r.offer.find(kind)
++	r.plant(now[1], now[2])
++
+ static func play(seed_value: int, level: String, kind: String) -> Object:
+ 	var r := Rules.new()
+ 	r.start(seed_value, level)
+@@ -20,19 +47,15 @@ static func play(seed_value: int, level: String, kind: String) -> Object:
+ 			r.resolve_dusk()
+ 		elif r.phase == "charm":
+ 			r.pick_charm(dice.randi_range(0, r.charm_offer.size() - 1))
++		elif kind == "saver":
++			_save_and_plant(r, dice)
+ 		else:
+ 			var slot := dice.randi_range(0, r.offer.size() - 1)
+ 			var plot := dice.randi_range(0, 24)
+ 			if kind == "greedy":
+-				var best := -1.0
+-				for s in r.offer.size():
+-					for p in 25:
+-						# Prefer empty plots a little, as a person would.
+-						var v := r.preview(r.offer[s], p) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
+-						if v > best:
+-							best = v
+-							slot = s
+-							plot = p
++				var b := _best(r, range(r.offer.size()), dice)
++				slot = b[1]
++				plot = b[2]
+ 			r.plant(slot, plot)
+ 	return r
+ 
+@@ -40,8 +63,9 @@ func _init() -> void:
+ 	var args := OS.get_cmdline_user_args()
+ 	var games := int(args[0]) if args.size() > 0 else 300
+ 	var bad := false
++	var hard_wins := {}
+ 	for level in C.DIFFICULTY:
+-		for kind in ["random", "greedy"]:
++		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]):
+ 			var wins := 0
+ 			var ends := {}
+ 			var glow := []
+@@ -61,6 +85,7 @@ func _init() -> void:
+ 			if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
+ 				print("FAIL %s should be won %s%% of the time" % [level, FAIR[level]])
+ 				bad = true
++			if level != "gentle": hard_wins[kind] = hard_wins.get(kind, 0) + wins
+ 			if kind == "random" and rate > 10:
+ 				print("FAIL random play should not win")
+ 				bad = true
+@@ -68,4 +93,8 @@ func _init() -> void:
+ 				var names := with.keys()
+ 				names.sort_custom(func(a, b): return float(with[a][0]) / with[a][1] > float(with[b][0]) / with[b][1])
+ 				for c in names: print("   with %-13s %3d%% of %d" % [c, 100 * with[c][0] / with[c][1], with[c][1]])
++	print("Steady and Wild together: %s" % hard_wins)
++	if hard_wins.saver <= hard_wins.greedy:
++		print("FAIL saving a seed should win more often than never saving")
++		bad = true
+ 	quit(1 if bad else 0)
+diff --git a/tests/run_tests.gd b/tests/run_tests.gd
+index c856583..c906bf2 100644
+--- a/tests/run_tests.gd
++++ b/tests/run_tests.gd
+@@ -56,6 +56,33 @@ func _init() -> void:
+ 	r.pick_charm(0)
+ 	check(r.glows()[7], 5, "eldermoss grows overnight")
+ 
++	# The pot.
++	var q := Rules.new()
++	q.start(7)
++	q.offer = ["hermit", "candle", "wall"]
++	check(q.save_seed(Rules.POT), false, "the pot can't be saved into itself")
++	check(q.save_seed(0), true, "a seed goes in the pot")
++	check([q.saved, q.offer, q.seeds_left], ["hermit", ["candle", "wall"], C.SEEDS_PER_NIGHT], "saving costs no turn")
++	check(q.save_seed(0), false, "the pot holds only one")
++	check(q.preview(q.seed_in(Rules.POT), 3), 9, "a saved seed can be previewed")
++	q.plant(0, 0)
++	check([q.saved, q.offer.size()], ["hermit", 3], "it stays while other seeds are planted")
++	var q2 := Rules.new()
++	q2.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
++	check(q2.saved, "hermit", "it survives closing the game")
++	check(q.plant(Rules.POT, 24), true, "it can be planted")
++	check([q.cells[24].k, q.saved, q.seeds_left], ["hermit", "", C.SEEDS_PER_NIGHT - 2], "then the pot is empty")
++	check(q.plant(Rules.POT, 23), false, "an empty pot plants nothing")
++	q.saved = "wall"
++	q.seeds_left = 1
++	q.plant(0, 1)
++	q.phase = "charm"
++	q.charm_offer = ["harmony"]
++	q.pick_charm(0)
++	check(q.saved, "wall", "it keeps overnight")
++	q.start(8)
++	check(q.saved, "", "a new garden starts with an empty pot")
++
+ 	# A saved game must carry on exactly as if it had never been closed.
+ 	var a := Rules.new()
+ 	a.start(99)
+@@ -75,6 +102,7 @@ func _init() -> void:
+ 		if not d.get("run", {}).is_empty():
+ 			var g := Rules.new()
+ 			check(g.from_dict(d.run), true, "old garden continues: " + name)
++			if name == "v3.json": check(g.saved, "hermit", "the pot keeps its seed: " + name)
+ 	check(Save.parse("{broken"), {}, "a broken save is spotted")
+ 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
+ 	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")
+diff --git a/tests/saves/v3.json b/tests/saves/v3.json
+new file mode 100644
+index 0000000..9f7d5ee
+--- /dev/null
++++ b/tests/saves/v3.json
+@@ -0,0 +1 @@
++{"best":{"gentle":{"glow":251,"night":8}},"buzz":true,"format":1,"level":"steady","played":4,"run":{"cells":[null,null,null,null,null,null,null,{"age":0,"bonus":0,"k":"candle"},null,null,null,null,{"age":0,"bonus":0,"k":"wall"},null,null,null,null,null,null,null,null,null,null,null,null],"charm_offer":[],"charms":[],"difficulty":"steady","last_glow":0,"night":1,"offer":["huddle","hermit","candle"],"phase":"plant","rng":"644602047064339512","saved":"hermit","seed":"314159","seeds_left":3},"seen":["pot"],"sound":true,"won":1}
+\ No newline at end of file
+diff --git a/tests/screens.gd b/tests/screens.gd
+index 9dc4bef..517ae0d 100644
+--- a/tests/screens.gd
++++ b/tests/screens.gd
+@@ -71,6 +71,33 @@ func _go() -> void:
+ 	game._down(plot(7))
+ 	await shot("4_preview")
+ 	game._up(Vector2(5, 5) if false else plot(7))
++	# The pot: save by tapping, look at it, plant from it, then save by dragging.
++	game.r.seeds_left = 4
++	left = 4
++	var kept: String = game.r.offer[1]
++	await touch(game._card(1).get_center())
++	await touch(game.pot.get_center())
++	ensure(game.r.saved == kept and game.r.offer.size() == 2, "tapping the pot saves the picked seed")
++	ensure(game.r.seeds_left == left, "saving a seed costs nothing")
++	await touch(game.pot.get_center() - Vector2(16, 10), game.pot.get_center() + Vector2(16, 10))
++	ensure(game.picked == 9 and game.r.seeds_left == left, "a shaky tap on the pot only picks its seed")
++	await shot("10_pot")
++	await touch(plot(24))
++	ensure(game.r.cells[24] != null and game.r.cells[24].k == kept and game.r.saved == "", "the saved seed can be planted")
++	kept = game.r.offer[0]
++	await touch(game._card(0).get_center(), game.pot.get_center() + Vector2(0, game.DRAG_LIFT))
++	ensure(game.r.saved == kept, "dragging a seed to the pot saves it")
++	await touch(game._card(0).get_center(), game.pot.get_center() + Vector2(0, game.DRAG_LIFT))
++	ensure(game.r.saved == kept, "a full pot refuses another seed")
++	await touch(game.pot.get_center(), plot(23) + Vector2(0, game.DRAG_LIFT))
++	ensure(game.r.cells[23] != null and game.r.cells[23].k == kept and game.r.saved == "", "the saved seed can be dragged out")
++	# On short phones the pot and the bottom row are close enough to mix up.
++	kept = game.r.offer[0]
++	await touch(game._card(0).get_center(), game.pot.get_center())
++	ensure(game.r.saved == kept, "a thumb on the pot saves, even below the bottom row")
++	kept = game.r.offer[0]
++	await touch(game._card(0).get_center(), plot(24) + Vector2(0, game.DRAG_LIFT))
++	ensure(game.r.cells[24].k == kept and game.r.offer.size() == 3, "a seed held over the bottom corner is planted there")
+ 	while game.r.phase == "plant":
+ 		var best := -1
+ 		var bs := 0
+@@ -93,7 +120,7 @@ func _go() -> void:
+ 		if game.r.phase == "won": break
+ 	await shot("8_won")
+ 	game.r.phase = "plant"; game.r.seeds_left = 3; game.r.charms = ["deep_pockets", "heartwood", "compost"]
+-	game.r._deal(); game.preview_cache = {}
++	game.r._deal(); game.r.saved = "mirror"; game.preview_cache = {}
+ 	await shot("6_late_garden")
+ 	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
+ 	await shot("7_charm")
