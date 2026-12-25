@@ -7,7 +7,8 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 
 ## 3. Fix the update test (no game change)
 - **What:** the emulator test now also waits for Android to settle before it starts the old copy of the app, and it keeps that part's log as `emulator/log_update.txt` in the test pictures.
-- **Why:** the last Build failed with "never saw: GLOAM installed version", on a commit that only changed text. The log shows Godot starting twice in one process: Android restarted the app window just after an install, the crash noted under version 1. The first start already waited for this, the second did not.
+- **And:** it hides Android's "isn't responding" pop-ups, and fails if our own app is the one not responding.
+- **Why:** the last Build failed with "never saw: GLOAM installed version", on a commit that only changed text. The log shows Godot starting twice in one process: Android restarted the app window just after an install, the crash noted under version 1. The first start already waited for this, the second did not. The first try at a fix then failed earlier: a "Pixel Launcher isn't responding" pop-up from the emulator covered the game. Look at the pictures before the log, they showed it at once.
 - **Not proven:** the emulator only runs on GitHub, so this rests on the log and one passing Build at best. If it happens again, read `log_update.txt` for what triggered the restart. Don't just wait longer.
 - **Ready for the next run:** a pot that saves one seed for later, version 3. It was held back because a run that fixes a Build does nothing else. If it is still the best change: `git apply tools/pot.patch`, delete the patch file, run the checks, log it, push.
   - Aimed at the known weak spot, that greedy play needs no planning. The pot holds one seed and can't be swapped, because with swapping it would always pay to refill it, a chore every turn.

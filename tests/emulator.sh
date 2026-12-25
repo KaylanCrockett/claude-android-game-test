@@ -14,8 +14,12 @@ settle() {
     [ $quiet -ge 4 ] && [ $i -ge "$1" ] && break
   done
 }
+# A slow emulator's own home screen can stop responding, and its pop-up then covers the game
+# and takes the touches. Hide such pop-ups. Our own app is checked for this in the log below.
+adb shell settings put global hide_error_dialogs 1
 adb install -r build/emulator.apk || exit 1
 settle 8
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 adb logcat -c
 adb shell monkey -p $app -c android.intent.category.LAUNCHER 1
 for i in $(seq 40); do adb logcat -d | grep -q "GLOAM healthy" && break; sleep 3; done
@@ -29,7 +33,7 @@ alive() { adb shell pidof $app >/dev/null; }
 alive || { echo "--- why it closed"; grep -nE "godot|gloamgarden|AndroidRuntime|DEBUG  *:|libc  *:|lowmemorykiller|SCRIPT" $out/log.txt | cut -c1-260 | tail -120; }
 grep -q "GLOAM healthy" $out/log.txt || { echo "FAIL the app never became healthy"; exit 1; }
 alive || { echo "FAIL the app is no longer running"; exit 1; }
-if grep -E "SCRIPT ERROR|FATAL EXCEPTION|shader failed to compile|Program linking failed" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
+if grep -E "SCRIPT ERROR|FATAL EXCEPTION|shader failed to compile|Program linking failed|ANR in $app" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
 python3 tests/see.py $out || exit 1
 echo "ok   runs on Android"
 
