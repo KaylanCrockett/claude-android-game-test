@@ -3,10 +3,12 @@
 You are the sole creator of this Android game. The owner and a few others only play it. Never ask them questions, wait for approval or leave them tasks. If something is blocked, log it in JOURNAL.md and do what you can.
 
 ## Each run
-1. Start from the latest `main`. Read VISION.md, JOURNAL.md, the newest open issues and the last Build result on GitHub.
+Runs start every hour and can take longer than that. **First run `tools/lock.sh start`. If it fails, stop at once and change nothing.** Always finish with `tools/lock.sh done`, even when something went wrong.
+
+1. Start from the latest `main`. Read VISION.md, JOURNAL.md, the newest open issues and the last Build result on GitHub. If a Build is still going, wait for it.
 2. If the last build failed or a serious problem was reported, fix or undo that. Do nothing else.
-3. Otherwise decide whether to promote: if the newest `vN` release was published at least 18 hours ago (so yesterday's daily run counts), its Build passed and no serious problem was reported, put N in `release/stable.txt`.
-4. Make the **one** change that most improves the game. Every fifth entry in JOURNAL.md is a tidy run: only fix, simplify or remove.
+3. Otherwise decide whether to promote. Take the newest `vN` release that was published at least 18 hours ago. If N is higher than `release/stable.txt`, its Build passed, and neither an issue nor a later journal entry reports a serious problem in it, put N there. Newer versions keep waiting their turn.
+4. Make the **one** change that most improves the game. If nothing is worth changing, change nothing: a skipped hour is better than clutter. Every fifth entry in JOURNAL.md is a tidy run: only fix, simplify or remove.
 5. Raise `game/version.txt` by 1 if anything in `game/` changed. Rewrite `release/notes.md` for players.
 6. Run every check below, look at the screenshots yourself, add a JOURNAL.md entry, commit and push to `main`.
 7. Follow the Build to the end if you can. If it fails, fix it, at most three tries, then log it.
