@@ -66,7 +66,18 @@ const TRAVELER := {"text": "While it lives, each %s glows %d more.", "glow": 2}
 const GROUND := {
 	"#": {"name": "Stones", "text": "Stones count as an edge."},
 	"o": {"name": "Pond", "text": "Plants around a pond all touch."},
+	"^": {"name": "Mound", "text": "Mounds touch nothing."},
 }
+
+## Plants that were there long before you, by their letter in PLACES. They follow the same rules as any other.
+## "age" is how many nights they have lived when the garden starts.
+const OLD := {
+	"B": {"k": "choir"},
+	"M": {"k": "mirror"},
+	"E": {"k": "elder", "age": 4},
+	"L": {"k": "lantern"},
+}
+const OLD_TEXT := "Old plants can't be dug up."
 
 ## Every place on the road is a garden with ground of its own. The first one is where the road starts.
 ## "to" is where it leads. "at" is its spot on the map: across from the left, and up from the bottom.
@@ -85,8 +96,22 @@ const PLACES := {
 		"ground": [".....", ".o...", ".....", "...o.", "....."]},
 	"ford": {"name": "The Ford", "to": ["well"], "at": Vector2(0.6, 0.75), "needs": 1.41,
 		"ground": ["..o..", "..o..", ".....", "..o..", "..o.."]},
-	"well": {"name": "Moon Well", "to": [], "at": Vector2(0.36, 1.0), "needs": 1.61,
+	"well": {"name": "Moon Well", "to": ["barrows"], "at": Vector2(0.36, 1.0), "needs": 1.61,
 		"ground": ["#...#", "..o..", ".ooo.", "..o..", "#...#"]},
+	"barrows": {"name": "Green Barrows", "to": ["bells", "hill"], "at": Vector2(0.62, 1.27), "needs": 0.88,
+		"ground": [".....", ".^.^.", "..^..", ".^.^.", "....."]},
+	"bells": {"name": "Old Bells", "to": ["court", "causeway"], "at": Vector2(0.12, 1.5), "needs": 1.17,
+		"ground": [".....", ".B.B.", ".....", "..B..", "....."]},
+	"hill": {"name": "Hermit Hill", "to": ["causeway"], "at": Vector2(0.94, 1.55), "needs": 0.83,
+		"ground": ["..^..", ".^^^.", "^^^^^", ".^^^.", "..^.."]},
+	"court": {"name": "Mirror Court", "to": ["grove"], "at": Vector2(0.16, 1.82), "needs": 1.15,
+		"ground": [".....", "..M..", ".M.M.", "..M..", "....."]},
+	"causeway": {"name": "The Causeway", "to": ["grove"], "at": Vector2(0.84, 1.86), "needs": 0.91,
+		"ground": [".....", ".oo^.", ".o^o.", ".^oo.", "....."]},
+	"grove": {"name": "Elder Grove", "to": ["gate"], "at": Vector2(0.42, 2.12), "needs": 1.48,
+		"ground": [".....", ".E...", ".....", "...E.", "....."]},
+	"gate": {"name": "Lantern Gate", "to": [], "at": Vector2(0.64, 2.4), "needs": 1.05,
+		"ground": ["#.L.#", ".....", "L...L", ".....", "#.L.#"]},
 }
 ## How much of "needs" counts each night. The ground hardly matters while the garden is small.
 const GROUND_COUNTS := [0.0, 0.0, 0.15, 0.7, 1.0, 1.0, 1.0]

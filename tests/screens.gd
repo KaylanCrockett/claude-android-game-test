@@ -235,8 +235,25 @@ func road() -> void:
 	ensure(game.r.phase == "lost" and not game.data.road.has("wall"), "a lost garden lights nothing")
 	await press_go()
 	ensure(game.r.place == "wall" and game.r.phase == "plant" and game.r.saved == came, "and can be tried again with the same plant")
+	await far_road()
 	# The whole road, lit.
-	for p in game.C.PLACES:
+	light_road(game.C.PLACES.size())
+	game._to_road()
+	ensure(game.place == "gate", "with every place lit, the moths rest at the last")
+	await shot("26_road_lit")
+	var most := 0
+	for i in 8:
+		game.map_y = game.Road.reach(game) * i / 7.0
+		for k in 3: await process_frame
+		most = maxi(most, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	ensure(most < 300, "the map stays light for old phones (%d draw calls)" % most)
+	game._back()
+	ensure(game.screen == "menu", "back leads to the menu")
+
+## Lights the first places on the road, each with a full garden, and leaves for the menu.
+func light_road(n: int) -> void:
+	game.data.road = {}
+	for p in game.C.PLACES.keys().slice(0, n):
 		game._new_run(p)
 		for i in 25:
 			if game.r.can_grow(i): game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 5 + p.length()) % 9], "age": 0, "bonus": 0}
@@ -244,13 +261,98 @@ func road() -> void:
 		game.Road.remember(game.data.road, game.r)
 	game.data.run = {}
 	game.screen = "menu"
+
+func in_view(place: String) -> bool:
+	var y: float = game.Road.spot(game, place).y
+	return y > game.top + 104 and y < game.bottom - 372
+
+## The map follows the thumb, and past the Moon Well there are mounds and old plants.
+func far_road() -> void:
+	light_road(7)
 	game._to_road()
-	ensure(game.place == "well", "with every place lit, the moths rest at the last")
-	await shot("26_road_lit")
-	var steps := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-	ensure(steps < 300, "the map stays light for old phones (%d draw calls)" % steps)
-	game._back()
-	ensure(game.screen == "menu", "back leads to the menu")
+	ensure(game.place == "barrows" and in_view("barrows") and in_view("well"), "the map opens where the road goes on")
+	await shot("32_far_road")
+	var at: Vector2 = game.Road.spot(game, "barrows")
+	var was: float = game.map_y
+	game._down(at)
+	for i in 5:
+		game._drag(at - Vector2(0, 40 * (i + 1)))
+		await process_frame
+	ensure(absf(game.map_y - (was - 200)) < 1.0 and game.Road.spot(game, "barrows").distance_to(at - Vector2(0, 200)) < 1.0, "the map moves with the thumb")
+	at = game.Road.spot(game, "ford")
+	game._up(at)
+	ensure(game.place == "barrows", "letting go after that chooses nothing")
+	was = game.map_y
+	await create_timer(0.15).timeout
+	ensure(game.map_y < was, "it glides on a little")
+	await create_timer(2.5).timeout
+	was = game.map_y
+	await create_timer(0.2).timeout
+	ensure(game.map_y == was and game.map_speed == 0, "and comes to rest")
+	await touch(game.Road.spot(game, "ford"))
+	ensure(game.place == "ford", "a tap on a moved map chooses what is under the thumb")
+	for far in [4000.0, -4000.0]:
+		await touch(Vector2(300, 400), Vector2(300, 400 + far))
+		await create_timer(0.1).timeout
+		ensure(game.map_y == (game.Road.reach(game) if far > 0 else 0.0) and in_view("gate" if far > 0 else "meadow"), "it stops at the %s of the road" % ("end" if far > 0 else "start"))
+	# Move the pond behind the closer look, and try to tap it there.
+	game.map_y += game.bottom - 340 - game.Road.spot(game, "pond").y
+	var place_was: String = game.place
+	await process_frame
+	await process_frame
+	await touch(game.Road.spot(game, "pond"))
+	ensure(game.place == place_was and place_was != "pond" and game.Road.spot(game, "pond").y > game.bottom - 372, "a place behind the closer look can't be touched")
+	game.data.road.erase("well")
+	game.data.level = "gentle"
+	game._new_run("well", "candle")
+	await end_garden(true)
+	await press_go()
+	await create_timer(0.8).timeout
+	ensure(game.Road.walking(game) and in_view("well"), "the moths stay in view on their way")
+	was = game.map_y
+	await create_timer(2.6).timeout
+	ensure(game.place == "barrows" and in_view("barrows") and game.map_y > was + 50 and game.map_goal < 0, "then the map shows the next place")
+	# Mounds.
+	game._new_run("barrows")
+	await touch(plot(6))
+	ensure(game.note_text == game.C.GROUND["^"].text, "tapping a bare mound says what it does")
+	game.r.offer = ["hermit", "candle", "wall"]
+	for i in [7, 11, 12, 5]: game.r.cells[i] = {"k": "huddle", "age": 0, "bonus": 0}
+	await touch(game._card(0).get_center())
+	await touch(plot(6))
+	ensure(game.r.glows()[6] == 9 and game.r.glows()[7] == 1, "a plant on a mound touches nothing")
+	await shot("33_mounds")
+	# Old plants.
+	light_road(9)
+	game._to_road()
+	await touch(game.Road.spot(game, "court"))
+	await press_go()
+	await touch(packed(6))
+	ensure(game.screen == "pack" and game.along_at < 0 and game.note_text == game.C.OLD_TEXT, "an old plant doesn't come along")
+	await touch(packed(5))
+	ensure(game.along_at == 5, "the ones you planted do")
+	await shot("34_pack_old")
+	game._new_run("bells", "candle")
+	var left: int = game.r.seeds_left
+	await touch(game._card(0).get_center())
+	await touch(plot(6))
+	ensure(game.r.cells[6].k == "choir" and game.r.seeds_left == left and game.note_text == game.C.OLD_TEXT, "an old plant can't be replaced")
+	await touch(game._card(1).get_center(), plot(8) + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.cells[8].k == "choir" and game.r.seeds_left == left, "nor by dragging a seed onto it")
+	game.picked = -1
+	game.note_until = 0.0
+	await touch(plot(6))
+	ensure(game.armed == 6 and game._glows_ahead() == game.r.glows(), "a tap on it says what it does")
+	await shot("35_old_plant")
+	game.r.offer = ["choir", "candle", "wall"]
+	await touch(game._card(0).get_center())
+	game._down(plot(7))
+	ensure(game._glows_ahead()[6] == 6 and game._glows_ahead()[7] == 6 and game._glows_ahead()[8] == 6, "a seed between two old bells links them")
+	await shot("36_old_bells")
+	game._up(plot(7))
+	await end_garden(true)
+	ensure(game.r.phase == "won", "a garden with old plants can be finished")
+	await shot("37_old_bells_lit")
 
 ## How bright the picture is where the plants are, from 0 to 1.
 func garden_light() -> float:

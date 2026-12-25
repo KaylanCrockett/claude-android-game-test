@@ -11,6 +11,7 @@ const IN_POT := -2
 const SOIL := "."
 const STONE := "#"
 const POND := "o"
+const MOUND := "^"
 const PLAIN := "........................."
 static var _plain_near := _nearness(PLAIN)
 
@@ -39,7 +40,7 @@ func start(seed_value: int, level := "steady", where := "", along := "") -> void
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
 	place = where if C.PLACES.has(where) else ""
 	_lay("".join(C.PLACES[place].ground) if place != "" else PLAIN)
-	cells = _bare()
+	cells = range(CELLS).map(old_plant)
 	night = 1
 	traveler = along if C.PLANTS.has(along) else ""
 	saved = traveler
@@ -99,9 +100,15 @@ func target(n := -1) -> int:
 	if place != "": need *= lerpf(1.0, C.PLACES[place].needs, C.GROUND_COUNTS[clampi(n - 1, 0, 6)])
 	return int(round(need))
 
+## Do plants on this ground touch the ones beside them?
+static func _open(letter: String) -> bool:
+	return letter == SOIL or C.OLD.has(letter)
+
 ## Do these two plots, side by side or corner to corner, have anything to do with each other?
 func can_touch(a: int, b: int) -> bool:
-	return ground[a] != STONE and ground[b] != STONE and (can_grow(a) or can_grow(b))
+	var one := _open(ground[a])
+	var other := _open(ground[b])
+	return (one and other) or (one and ground[b] == POND) or (other and ground[a] == POND)
 
 ## Every plot at most this many steps away, going around a corner in two.
 static func _touching(i: int, steps: int) -> Array:
@@ -113,7 +120,7 @@ static func _touching(i: int, steps: int) -> Array:
 ## For every plot, the plots a plant there touches: on most nights, and under a Wide Moon.
 static func _nearness(g: String) -> Array:
 	return [1, 2].map(func(steps):
-		var near := range(CELLS).map(func(i): return _touching(i, steps).filter(func(n): return g[n] == SOIL and g[i] == SOIL))
+		var near := range(CELLS).map(func(i): return _touching(i, steps).filter(func(n): return _open(g[n]) and _open(g[i])))
 		var done := {}
 		for i in CELLS:
 			if g[i] != POND or done.has(i): continue
@@ -124,7 +131,7 @@ static func _nearness(g: String) -> Array:
 				var w: int = pond.pop_back()
 				done[w] = true
 				for n in _touching(w, steps):
-					if g[n] == SOIL: shore[n] = true
+					if _open(g[n]): shore[n] = true
 				for n in _touching(w, 1):
 					if g[n] == POND and not done.has(n): pond.append(n)
 			for a in shore:
@@ -139,8 +146,17 @@ func _lay(g: String) -> void:
 func _near() -> Array:
 	return _near_lists[1 if moon() == "wide" else 0]
 
+## Can something be planted here?
 func can_grow(i: int) -> bool:
-	return i >= 0 and i < CELLS and ground[i] == SOIL
+	return i >= 0 and i < CELLS and (ground[i] == SOIL or ground[i] == MOUND)
+
+## The plant that was here before the garden, or null. It can't be dug up.
+func old_plant(i: int) -> Variant:
+	var old = C.OLD.get(ground[i])
+	return null if old == null else {"k": old.k, "age": int(old.get("age", 0)), "bonus": 0}
+
+func is_old(i: int) -> bool:
+	return C.OLD.has(ground[i])
 
 ## Is this plant in the moonbeam, or new under a Harvest Moon?
 func moonlit(i: int) -> bool:
@@ -220,7 +236,7 @@ func garden_bonus() -> int:
 	var b := 0
 	if has("tidy_rows"):
 		for y in SIZE:
-			var row := range(y * SIZE, y * SIZE + SIZE).filter(can_grow)
+			var row := range(y * SIZE, y * SIZE + SIZE).filter(func(i): return can_grow(i) or is_old(i))
 			if not row.is_empty() and row.all(func(i): return cells[i] != null): b += 5
 	if has("wild_mix"):
 		var kinds := {}
@@ -324,7 +340,7 @@ func resolve_dusk() -> void:
 	else:
 		phase = "charm"
 		var pool := C.CHARMS.keys().filter(func(c):
-			return not has(c) and (c != "heartwood" or can_grow(MIDDLE)) and (not C.CHARM_NEEDS.has(c) or C.PLANTS[C.CHARM_NEEDS[c]].night <= night + 1))
+			return not has(c) and (c != "heartwood" or can_grow(MIDDLE) or is_old(MIDDLE)) and (not C.CHARM_NEEDS.has(c) or C.PLANTS[C.CHARM_NEEDS[c]].night <= night + 1))
 		charm_offer = _shuffled(pool).slice(0, 3)
 
 func pick_charm(slot: int) -> bool:
@@ -354,9 +370,9 @@ func from_dict(d: Dictionary) -> bool:
 	_lay(g if g is String and g.length() == CELLS and g.contains(SOIL) else PLAIN)
 	cells = range(CELLS).map(func(i):
 		var c = plots[i]
-		if c is Dictionary and C.PLANTS.has(c.get("k")) and can_grow(i):
+		if c is Dictionary and C.PLANTS.has(c.get("k")) and (can_grow(i) or is_old(i)):
 			return {"k": c.k, "age": int(c.get("age", 0)), "bonus": int(c.get("bonus", 0))}
-		return null)
+		return old_plant(i))
 	night = clampi(int(d.get("night", 1)), 1, C.NIGHTS)
 	seeds_left = int(d.get("seeds_left", 0))
 	charms = d.get("charms", []).filter(func(c): return C.CHARMS.has(c))

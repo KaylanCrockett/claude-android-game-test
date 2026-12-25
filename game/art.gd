@@ -12,6 +12,8 @@ const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
 const ROCK := Color("707a9c")
 const WATER := Color("2b5c94")
+const GRASS := Color("2c4d52")     # Mounds.
+const MOSS := Color("233f45")      # Under old plants.
 const FOOT := Vector2(0, 0.62)     # Where a plant stands. It sways above this.
 const SOFT := 1.25                 # How many pixels an edge takes to fade out.
 static var _halo: GradientTexture2D
@@ -116,6 +118,11 @@ static func traveler(c: CanvasItem, kind: String, at: Vector2, r: float, sway :=
 	plant(c, kind, at + Vector2(0, -0.28) * r, r * 0.86, sway, lit)
 	pot(c, at + Vector2(0, 0.62) * r, r * 0.46)
 
+## A plant that has been here for longer than anyone remembers: larger, with moss around its foot.
+static func old(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
+	plant(c, kind, at - Vector2(0, 0.06) * r, r * 1.2, sway * 0.4, lit)
+	_show(c, "moss", at, r)
+
 static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	_show(c, "dot", at, r, col)
 
@@ -181,6 +188,11 @@ static func _draw(p: Pen, name: String) -> void:
 				p.oval(at + Vector2(-0.12, -0.3) * q[1], q[1] * Vector2(0.55, 0.42), 0, ROCK.lightened(0.16))
 			p.oval(Vector2(-0.5 * s, 0.42), Vector2(0.24, 0.12), 0.2 * s, STEM)
 			p.oval(Vector2(0.36 * s, -0.1), Vector2(0.2, 0.09), 0, STEM.lightened(0.1))
+		"moss":
+			for q in [[-0.66, 0.68, 0.2], [-0.34, 0.78, 0.24], [0.02, 0.8, 0.2], [0.36, 0.77, 0.25], [0.7, 0.68, 0.19]]:
+				p.dot(Vector2(q[0], q[1]), q[2], STEM.darkened(0.2))
+				p.dot(Vector2(q[0] - 0.03, q[1] - 0.05), q[2] * 0.72, STEM.lightened(0.08))
+			for q in [[-0.5, 0.56], [0.2, 0.68], [0.56, 0.58]]: p.dot(Vector2(q[0], q[1]), 0.05, Color("cfe8a8"))
 		"ripples":
 			for q in [[Vector2(-0.25, -0.42), 0.36], [Vector2(0.3, 0.02), 0.44], [Vector2(-0.2, 0.46), 0.3]]:
 				p.oval(q[0], Vector2(q[1], 0.045), 0, Color("a9d4ff"))

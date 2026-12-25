@@ -12,7 +12,7 @@ func check(got, want, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what + ("" if ok else ": got %s, wanted %s" % [got, want]))
 	if not ok: bad += 1
 
-## Letters are plants. "#" is a stone and "~" is water.
+## Letters are plants. "#" is a stone and "~" is water. Add mounds and old plants with bed().
 func garden(rows: Array, charms := []) -> Object:
 	var key := {"c": "candle", "h": "huddle", "e": "hermit", "w": "wall", "b": "choir", "l": "lantern", "g": "gossip", "m": "mirror", "o": "elder"}
 	var r := Rules.new()
@@ -25,7 +25,16 @@ func garden(rows: Array, charms := []) -> Object:
 			if key.has(rows[y][x]): r.cells[y * 5 + x] = {"k": key[rows[y][x]], "age": 0, "bonus": 0}
 	return r
 
+## The same garden on other ground, with its old plants.
+func bed(rows: Array, ground: Array, charms := []) -> Object:
+	var r := garden(rows, charms)
+	r._lay("".join(ground.map(func(row): return row.rpad(5, "."))).rpad(25, "."))
+	for i in 25:
+		if r.is_old(i): r.cells[i] = r.old_plant(i)
+	return r
+
 func _init() -> void:
+	quit(1)  # Holds if an error stops this function before its end. Otherwise it would hang.
 	check(garden(["c"]).total(), 4, "candlecap")
 	check(garden(["", " c", "chc", " c"]).glows()[11], 9, "huddlebud with 4 neighbors")
 	check(garden(["ec"]).glows()[0], 6, "hermit lily beside one")
@@ -146,6 +155,38 @@ func _init() -> void:
 		s.resolve_dusk()
 		asked += int(s.charm_offer.has("heartwood")) + int(s.charm_offer.size() != 3)
 	check(asked, 0, "no charm for the middle plot when nothing grows there")
+	# Mounds and old plants.
+	check(bed(["", " h", "hhh", " h"], ["", "", ".^"]).glows().slice(0, 13).filter(func(v): return v > 0), [1, 1, 1, 1], "a plant on a mound touches nothing, and nothing touches it")
+	check(bed(["", " e", "ewe", " e"], ["", "", ".^"]).total(), 4 * 9 + 1, "so lilies glow in full beside it")
+	check(bed(["eee"], ["^^^"]).total(), 27, "mounds don't touch each other either")
+	check(bed(["wl"], ["^^"]).total(), 7 + 1, "a mound at the edge is still at the edge")
+	check(bed(["", " h", "h h", " h"], ["", "", ".o^"]).total(), 3 * (1 + 2 * 2) + 1, "a mound at the shore touches nobody across the water")
+	var alone := bed(["ee"], ["^^"])
+	alone.moons = ["wide"]
+	check(alone.total(), 18, "nor does it under a wide moon")
+	check([alone.can_touch(0, 1), alone.can_touch(1, 2), alone.can_touch(2, 3)], [false, false, true], "and no sparks show there")
+	check(bed([" b"], ["B.B"]).total(), 3 * (2 + 2 * 2), "a bell links old bells")
+	check([bed([" m"], ["E"]).total(), bed([" c"], ["L"]).total()], [2 * (3 + 2 * 4), 1 + 6], "old plants follow the rules of their kind")
+	check(bed(["", "", " c"], ["", "..M", "...M"]).total(), 0 + 4, "an old mirror copies only what is beside it")
+	check(bed(["", "", "  c"], ["", "..M", ".M.M", "..M"]).total(), 4 * 5, "four of them make one plant count five times")
+	var old := bed([""], ["E"])
+	old.offer = ["candle"]
+	check([old.can_grow(0), old.plant(0, 0), old.cells[0].k], [false, false, "elder"], "an old plant can't be dug up")
+	old.charms = ["compost"]
+	old.phase = "charm"
+	old.charm_offer = ["harmony"]
+	old.pick_charm(0)
+	check(old.total(), 3 + 2 * 5, "it lives on through the nights")
+	check(bed(["cc cc"], ["..L"], ["tidy_rows"]).total(), 4 * 4 + 2 * 2 + 1 + 5, "it helps to fill a row")
+	old.start(3, "steady", "bells")
+	check([old.total(), old.cells.filter(func(c): return c != null).size()], [3 * 2, 3], "a garden starts with its old plants")
+	var once := Rules.new()
+	once.from_dict(JSON.parse_string(JSON.stringify(old.to_dict())))
+	check([once.total(), once.is_old(6), once.can_grow(6)], [6, true, false], "closing the game keeps them")
+	var gone: Dictionary = old.to_dict()
+	gone.cells[6] = null
+	once.from_dict(gone)
+	check(once.cells[6].k, "choir", "a save that lost one gets it back")
 	# At every place, what a seed would do is what it does, and closing the game keeps the ground.
 	wrong = 0
 	for p in C.PLACES:
@@ -156,7 +197,9 @@ func _init() -> void:
 		s.moons[3] = "wide"
 		for i in 40:
 			var at := s.rng.randi_range(0, 24)
-			if not s.can_grow(at): continue
+			if not s.can_grow(at):
+				wrong += int(s.plant(0, at))
+				continue
 			var slot: int = Rules.POT if i > 3 and s.saved != "" else 0
 			var said := s.glows_after(s.seed_in(slot), at, s.comes_along(slot))
 			s.plant(slot, at)
@@ -199,11 +242,15 @@ func _init() -> void:
 		order.append(Road.next(lit))
 		lit[order[-1]] = {"n": lit.size()}
 	check([order.size(), Road.next(lit)], [C.PLACES.size(), ""], "following the road lights every place")
+	check(C.PLACES.keys().filter(func(p): return Road.about(p).count("\n") > 1), [], "what a place is about fits in two lines")
+	lit = {}
+	for p in C.PLACES.keys().slice(0, 7): lit[p] = {"n": lit.size()}
+	check([Road.newest(lit), Road.next(lit)], ["well", "barrows"], "whoever had lit the first seven places goes on past them")
 	check([Road.behind({}), Road.behind({"meadow": {"n": 0, "cells": ["", "gone"]}})], [{}, {}], "nothing comes along without a garden behind you")
 	check(Road.behind({"meadow": {"n": 0, "cells": ["elder"]}, "wall": {"n": 1, "cells": ["wall"]}}), {"n": 1, "cells": ["wall"]}, "plants come from where the moths rest")
 	for p in C.PLACES:
 		var g := "".join(C.PLACES[p].ground)
-		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c))
+		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c) or C.OLD.has(c))
 		check(not odd_ground and C.PLACES[p].to.all(func(q): return C.PLACES.has(q)), true, "place data: " + p)
 
 	# The pot.
@@ -289,6 +336,7 @@ func _init() -> void:
 			if name in ["v1.json", "v3.json", "v8.json"]: check([g.place, g.ground, d.road], ["", Rules.PLAIN, {}], "it is a garden off the road: " + name)
 			if name == "v10.json": check([g.place, g.ground.count(Rules.POND), Road.newest(d.road), Road.next(d.road)], ["pond", 2, "meadow", "wall"], "the road goes on: " + name)
 			if name == "v11.json": check([g.traveler, g.home, g.glows()[13], g.glows()[14], g.saved], ["huddle", 13, 7, 5, "wall"], "what came along is still there: " + name)
+			elif name == "v12.json": check([g.cells[6].k, g.is_old(6), g.can_grow(6), g.traveler, g.home, g.total(), Road.newest(d.road)], ["choir", true, false, "candle", 0, 17, "barrows"], "the old plants are still there: " + name)
 			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")

@@ -30,6 +30,11 @@ var overlay := ""              # "", charms, leave (the menu and the road ask be
 var place := ""                # The place on the road being looked at.
 var along_at := -1             # The plot of the plant that will come along to that place.
 var walk_at := 0.0             # When the moths set out for a new light. 0 if they are already there.
+var map_y := 0.0               # How far the map has moved down to show more of the road.
+var map_goal := -1.0           # Where it is moving by itself, or -1.
+var map_speed := 0.0
+var map_was := 0.0
+var on_map := false            # Did this touch start on the map? Then it moves with the thumb.
 var sound: Node
 var t := 0.0
 var top := 0.0
@@ -113,10 +118,12 @@ func _process(dt: float) -> void:
 	if dusk_at >= 0: _run_dusk()
 	_move_moon(dt)
 	# Smooth while something moves, gentle on the battery otherwise.
-	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or (screen == "road" and Road.walking(self)) else 30
+	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or (screen == "road" and (Road.walking(self) or map_goal >= 0 or map_speed != 0)) else 30
 	if screen == "road" and walk_at > 0 and t - dt < walk_at + Road.WALK and not Road.walking(self):
 		for i in [2, 5, 8]: sound.note(i, 1.2)
 		_buzz(30)
+		if not touching and map_speed == 0: map_goal = Road.middle(self, place)
+	if screen == "road": Road.move(self, dt)
 	for p in pops.keys():
 		if t - pops[p] > 0.6: pops.erase(p)
 	queue_redraw()
@@ -177,6 +184,10 @@ func _to_road() -> void:
 	place = data.run.get("place", "")
 	if place == "": place = Road.next(lit)
 	if place == "": place = Road.newest(lit)
+	# The moths stay in view until they arrive.
+	map_y = Road.middle(self, Road.newest(lit) if walk_at > 0 else place)
+	map_goal = -1.0
+	map_speed = 0.0
 
 func _enter() -> void:
 	screen = "play"
@@ -364,6 +375,10 @@ func _down(p: Vector2) -> void:
 	hover = -1
 	look = 0
 	note_until = 0.0
+	on_map = screen == "road" and Road.on_map(self, p)
+	if on_map:
+		map_goal = -1.0
+		map_speed = 0.0
 	if _can_plant():
 		for i in r.offer.size():
 			if _card(i).has_point(p):
@@ -378,14 +393,20 @@ func _down(p: Vector2) -> void:
 			from_card = true
 			sound.note(3, 0.25, true)
 			return
+		var plot := _plot_at(p)
 		if picked >= 0: hover = _soil_at(p)
-		elif _plot_at(p) >= 0 and r.cells[_plot_at(p)] == null and r.can_grow(_plot_at(p)): note("Pick a seed below first.")
-		if _plot_at(p) >= 0 and not r.can_grow(_plot_at(p)): note(C.GROUND[r.ground[_plot_at(p)]].text)
+		if plot < 0: return
+		if r.is_old(plot):
+			if picked >= 0: note(C.OLD_TEXT)
+		elif not r.can_grow(plot) or (picked < 0 and r.cells[plot] == null and r.ground[plot] != Rules.SOIL): note(C.GROUND[r.ground[plot]].text)
+		elif picked < 0 and r.cells[plot] == null: note("Pick a seed below first.")
 
 func _drag(p: Vector2) -> void:
 	# The pot is so close to the garden that a shaky tap on it must not count as a drag.
 	if p.distance_to(finger) > 14.0 and not (from_card and picked == Rules.POT and pot.has_point(p)): moved = true
-	if moved: finger = p
+	if moved:
+		if on_map: map_y += p.y - finger.y
+		finger = p
 	if _can_plant() and picked >= 0 and (moved or not from_card):
 		hover = _soil_at(p - Vector2(0, DRAG_LIFT) if from_card else p)
 		# On short phones a seed held over the bottom row has the thumb on the pot's top edge.
@@ -395,6 +416,7 @@ func _drag(p: Vector2) -> void:
 func _up(p: Vector2) -> void:
 	if not touching: return
 	touching = false
+	if on_map and moved: return
 	if _can_plant() and picked >= 0 and hover >= 0:
 		var plot := hover
 		hover = -1
@@ -618,13 +640,13 @@ func _draw_board() -> void:
 		elif picked >= 0 and r.cells[i] == null and r.phase == "plant": edge = SOIL_EDGE
 		elif r.moon() == "harvest" and r.moonlit(i) and not won: edge = Color(Art.MOON.harvest, 0.7)
 		var lit := moonlight if moon_drawn == "beam" and i % 5 == r.beam else 0.0
-		if r.can_grow(i): _box(cell, SOIL.lerp(SOIL_LIT, lit * (_arriving() if won else 1.0)), 20, edge)
+		Road.draw_plot(self, cell, r.ground[i], edge, lit * (_arriving() if won else 1.0))
 	Road.draw_ground(self, board, r.ground)
 	if not won:
 		# Where plants touch the water, and so each other.
 		for i in 25:
 			for n in ([i + 1] if i % 5 < 4 else []) + ([i + 5] if i < 20 else []):
-				if r.ground[i] != r.ground[n] and r.can_touch(i, n):
+				if Rules.POND in [r.ground[i], r.ground[n]] and r.can_touch(i, n):
 					Art.spark(self, board.position + (Vector2(i % 5 + n % 5, i / 5 + n / 5) + Vector2.ONE) * plot_size / 2, 9, Art.MOON.wide)
 	if moon_drawn == "wide" and not won:
 		# Where plots meet at their corners.
@@ -651,7 +673,7 @@ func _draw_board() -> void:
 		elif r.phase == "lost": lit = lerpf(0.5, 1.7, _arriving())
 		if won: grow *= lerpf(1.2, 1.0, _arriving())  # There is room where the numbers were.
 		var came := r.comes_along(picked) if i == hover and picked >= 0 else i == r.home
-		var draw := Art.traveler if came else Art.plant
+		var draw := Art.traveler if came else Art.old if r.is_old(i) else Art.plant
 		draw.call(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
 	if dark:
 		for k in dusk_order.size():
@@ -726,7 +748,10 @@ func _draw_info() -> void:
 	elif picked == Rules.POT or (armed >= 0 and r.cells[armed] != null):
 		var kind: String = r.saved if picked == Rules.POT else r.cells[armed].k
 		line = C.PLANTS[kind].name
-		more = Road.traveler_text(kind) if r.comes_along(picked) or (armed >= 0 and armed == r.home) else C.PLANTS[kind].text
+		if picked < 0 and r.is_old(armed):
+			line = "Old " + line
+			more = C.PLANTS[kind].text + " It can't be dug up."
+		else: more = Road.traveler_text(kind) if r.comes_along(picked) or (armed >= 0 and armed == r.home) else C.PLANTS[kind].text
 		col = Art.HUE[kind].lightened(0.3)
 	elif r.home == Rules.IN_POT and picked < 0 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
 		line = "%s came along" % C.PLANTS[r.traveler].name

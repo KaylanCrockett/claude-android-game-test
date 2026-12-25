@@ -1,6 +1,6 @@
-One plant comes along.
-- When you set out for the next place on the road, choose one plant from the garden you just lit. It travels in the pot.
-- While it lives, each plant of its kind glows 2 more. So look at the ground ahead first: what grows well among stones is not what you want around a pond.
-- It keeps its pot when you plant it, so you can always find it. Dig it up and its gift is gone.
-- If the moths lose their way, you can try again with the same plant.
-- Choirbells now count up to 4 linked bells. A garden full of bells used to outshine everything else, and now other gardens can keep up. Places on the road ask for a little more glow in return for the company.
+The road goes on.
+- Seven new places wait past the Moon Well, and the road forks again. The map now moves with your thumb.
+- On some of them there are mounds. A plant on a mound touches nothing, and nothing touches it. Hermit Lilies have been waiting for this.
+- On others, something old already grows. Old plants can't be dug up, so the garden has to grow around them. Link the old bells, or find out what belongs between four old mirrors.
+- As before, one plant comes along to each new place. The old ones stay where they are.
+- If you have lit the first seven places, the map opens right where the road goes on.
