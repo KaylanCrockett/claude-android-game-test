@@ -6,8 +6,11 @@ const SIZE := 5
 const CELLS := SIZE * SIZE
 const MIDDLE := 12
 const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
-static var _sides := range(CELLS).map(func(i): return _touching(i, 1))    # The plots each plot touches.
-static var _corners := range(CELLS).map(func(i): return _touching(i, 2))  # The same under a Wide Moon.
+const SOIL := "."
+const STONE := "#"
+const POND := "o"
+const PLAIN := "........................."
+static var _plain_near := _nearness(PLAIN)
 
 var cells: Array = _bare()          # null, or {"k": kind, "age": nights lived, "bonus": int}
 var night := 1
@@ -21,12 +24,17 @@ var difficulty := "steady"
 var last_glow := 0
 var moons: Array = []          # One for each night: a key of C.MOONS, or "". Empty in gardens from before version 8.
 var beam := 0                  # The column the moonbeam falls on.
+var place := ""                # A key of C.PLACES, or "" for a garden that isn't on the road.
+var ground := PLAIN            # One letter for each plot. Kept in the save, so a place can change later.
+var _near_lists := _plain_near # For this ground: the plots each plot touches, and the same under a Wide Moon.
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
-func start(seed_value: int, level := "steady") -> void:
+func start(seed_value: int, level := "steady", where := "") -> void:
 	rng.seed = seed_value
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
+	place = where if C.PLACES.has(where) else ""
+	_lay("".join(C.PLACES[place].ground) if place != "" else PLAIN)
 	cells = _bare()
 	night = 1
 	saved = ""
@@ -82,7 +90,12 @@ func target(n := -1) -> int:
 	if n < 0: n = night
 	var need: float = C.TARGETS[clampi(n - 1, 0, C.TARGETS.size() - 1)] * C.DIFFICULTY[difficulty].scale
 	if moon_on(n) != "": need *= C.MOONS[moon_on(n)].needs[0 if n < C.NIGHTS else 1]
+	if place != "": need *= lerpf(1.0, C.PLACES[place].needs, C.GROUND_COUNTS[clampi(n - 1, 0, 6)])
 	return int(round(need))
+
+## Do these two plots, side by side or corner to corner, have anything to do with each other?
+func can_touch(a: int, b: int) -> bool:
+	return ground[a] != STONE and ground[b] != STONE and (can_grow(a) or can_grow(b))
 
 ## Every plot at most this many steps away, going around a corner in two.
 static func _touching(i: int, steps: int) -> Array:
@@ -91,19 +104,49 @@ static func _touching(i: int, steps: int) -> Array:
 		var y := absi(n / SIZE - i / SIZE)
 		return n != i and x <= 1 and y <= 1 and x + y <= steps)
 
-## For every plot, the plots a plant there touches tonight.
+## For every plot, the plots a plant there touches: on most nights, and under a Wide Moon.
+static func _nearness(g: String) -> Array:
+	return [1, 2].map(func(steps):
+		var near := range(CELLS).map(func(i): return _touching(i, steps).filter(func(n): return g[n] == SOIL and g[i] == SOIL))
+		var done := {}
+		for i in CELLS:
+			if g[i] != POND or done.has(i): continue
+			# One pond: water that touches side by side. Every plot around it touches every other.
+			var pond := [i]
+			var shore := {}
+			while not pond.is_empty():
+				var w: int = pond.pop_back()
+				done[w] = true
+				for n in _touching(w, steps):
+					if g[n] == SOIL: shore[n] = true
+				for n in _touching(w, 1):
+					if g[n] == POND and not done.has(n): pond.append(n)
+			for a in shore:
+				for b in shore:
+					if a != b and not near[a].has(b): near[a].append(b)
+		return near)
+
+func _lay(g: String) -> void:
+	ground = g
+	_near_lists = _plain_near if g == PLAIN else _nearness(g)
+
 func _near() -> Array:
-	return _corners if moon() == "wide" else _sides
+	return _near_lists[1 if moon() == "wide" else 0]
+
+func can_grow(i: int) -> bool:
+	return i >= 0 and i < CELLS and ground[i] == SOIL
 
 ## Is this plant in the moonbeam, or new under a Harvest Moon?
 func moonlit(i: int) -> bool:
 	if cells[i] == null: return false
 	return (moon() == "beam" and i % SIZE == beam) or (moon() == "harvest" and moon_night() == night and cells[i].age == 0)
 
-static func edge_count(i: int) -> int:
+## On how many sides the garden ends here, at most 2. Stones count, water doesn't.
+func edge_count(i: int) -> int:
 	var x := i % SIZE
 	var y := i / SIZE
-	return int(x == 0 or x == SIZE - 1) + int(y == 0 or y == SIZE - 1)
+	return mini(2, int(x == 0 or ground[i - 1] == STONE) + int(x == SIZE - 1 or ground[i + 1] == STONE)
+		+ int(y == 0 or ground[i - SIZE] == STONE) + int(y == SIZE - 1 or ground[i + SIZE] == STONE))
 
 func _linked(i: int, near: Array) -> int:
 	var seen := {i: true}
@@ -170,7 +213,8 @@ func garden_bonus() -> int:
 	var b := 0
 	if has("tidy_rows"):
 		for y in SIZE:
-			if range(SIZE).all(func(x): return cells[y * SIZE + x] != null): b += 5
+			var row := range(y * SIZE, y * SIZE + SIZE).filter(can_grow)
+			if not row.is_empty() and row.all(func(i): return cells[i] != null): b += 5
 	if has("wild_mix"):
 		var kinds := {}
 		for c in cells:
@@ -240,7 +284,7 @@ func total_on(n: int) -> int:
 	return t
 
 func plant(slot: int, plot: int) -> bool:
-	if phase != "plant" or seed_in(slot) == "" or plot < 0 or plot >= CELLS:
+	if phase != "plant" or seed_in(slot) == "" or not can_grow(plot):
 		return false
 	cells[plot] = _make(seed_in(slot), plot)
 	if slot == POT: saved = ""
@@ -262,7 +306,7 @@ func resolve_dusk() -> void:
 	else:
 		phase = "charm"
 		var pool := C.CHARMS.keys().filter(func(c):
-			return not has(c) and (not C.CHARM_NEEDS.has(c) or C.PLANTS[C.CHARM_NEEDS[c]].night <= night + 1))
+			return not has(c) and (c != "heartwood" or can_grow(MIDDLE)) and (not C.CHARM_NEEDS.has(c) or C.PLANTS[C.CHARM_NEEDS[c]].night <= night + 1))
 		charm_offer = _shuffled(pool).slice(0, 3)
 
 func pick_charm(slot: int) -> bool:
@@ -278,7 +322,7 @@ func pick_charm(slot: int) -> bool:
 func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
-		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam,
+		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
 		# As text: JSON numbers cannot hold 64 bits.
 		"seed": str(rng.seed), "rng": str(rng.state)}
 
@@ -286,8 +330,12 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> bool:
 	var plots = d.get("cells")
 	if not (plots is Array) or plots.size() != CELLS: return false
-	cells = plots.map(func(c):
-		if c is Dictionary and C.PLANTS.has(c.get("k")):
+	place = d.get("place", "") if C.PLACES.has(d.get("place")) else ""
+	var g = d.get("ground")
+	_lay(g if g is String and g.length() == CELLS and g.contains(SOIL) else PLAIN)
+	cells = range(CELLS).map(func(i):
+		var c = plots[i]
+		if c is Dictionary and C.PLANTS.has(c.get("k")) and can_grow(i):
 			return {"k": c.k, "age": int(c.get("age", 0)), "bonus": int(c.get("bonus", 0))}
 		return null)
 	night = clampi(int(d.get("night", 1)), 1, C.NIGHTS)

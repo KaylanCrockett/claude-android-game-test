@@ -54,3 +54,31 @@ const DIFFICULTY := {
 	"steady": {"name": "Steady", "scale": 1.0},
 	"wild": {"name": "Wild", "scale": 1.07},
 }
+
+## Ground that isn't soil, by its letter in PLACES.
+const GROUND := {
+	"#": {"name": "Stones", "text": "Stones count as an edge."},
+	"o": {"name": "Pond", "text": "Plants around a pond all touch."},
+}
+
+## Every place on the road is a garden with ground of its own. The first one is where the road starts.
+## "to" is where it leads. "at" is its spot on the map: across from the left, and up from the bottom.
+## "needs" is how many times the usual glow it asks for in the end. The bots set it.
+const PLACES := {
+	"meadow": {"name": "Old Meadow", "to": ["wall", "pond"], "at": Vector2(0.42, 0.0), "needs": 1.0,
+		"ground": [".....", ".....", ".....", ".....", "....."]},
+	"wall": {"name": "Fallen Wall", "to": ["pillars"], "at": Vector2(0.1, 0.27), "needs": 0.88,
+		"ground": ["..#..", "..#..", ".....", "..#..", "..#.."]},
+	"pond": {"name": "Still Pond", "to": ["pools"], "at": Vector2(0.86, 0.22), "needs": 1.27,
+		"ground": [".....", "..o..", "..o..", ".....", "....."]},
+	"pillars": {"name": "Standing Stones", "to": ["ford"], "at": Vector2(0.2, 0.56), "needs": 0.86,
+		"ground": [".....", ".#.#.", ".....", ".#.#.", "....."]},
+	"pools": {"name": "Twin Pools", "to": ["ford"], "at": Vector2(0.92, 0.51), "needs": 1.2,
+		"ground": [".....", ".o...", ".....", "...o.", "....."]},
+	"ford": {"name": "The Ford", "to": ["well"], "at": Vector2(0.6, 0.75), "needs": 1.35,
+		"ground": ["..o..", "..o..", ".....", "..o..", "..o.."]},
+	"well": {"name": "Moon Well", "to": [], "at": Vector2(0.36, 1.0), "needs": 1.6,
+		"ground": ["#...#", "..o..", ".ooo.", "..o..", "#...#"]},
+}
+## How much of "needs" counts each night. The ground hardly matters while the garden is small.
+const GROUND_COUNTS := [0.0, 0.0, 0.15, 0.7, 1.0, 1.0, 1.0]

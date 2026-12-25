@@ -7,7 +7,7 @@ const FORMAT := 1
 
 static func blank() -> Dictionary:
 	return {"format": FORMAT, "run": {}, "best": {}, "played": 0, "won": 0, "level": "gentle",
-		"sound": true, "buzz": true, "seen": []}
+		"sound": true, "buzz": true, "seen": [], "road": {}}
 
 static func parse(text: String) -> Dictionary:
 	var out := blank()

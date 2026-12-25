@@ -110,6 +110,100 @@ func moons() -> void:
 	var k: float = pic.get_width() / game.size.x
 	ensure(pic.get_pixelv(plot(1) * k).get_luminance() > pic.get_pixelv(plot(3) * k).get_luminance() + 0.1, "the moonbeam can be seen on its plots")
 
+## A tap on the big button at the bottom of the map or the end screen.
+func press_go() -> void:
+	await touch(Vector2(game.size.x * 0.6, game.bottom - 55))
+
+## Plants the last seed of a garden with plenty of glow, or with none, and waits for the end.
+func end_garden(win: bool) -> void:
+	game.r.night = 7
+	for i in 25:
+		if win and i != 12 and game.r.can_grow(i): game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 4 + i / 5) % 9], "age": 0, "bonus": 20}
+	game.r.seeds_left = 1
+	game.picked = 0
+	game._plant(range(25).filter(func(i): return game.r.can_grow(i))[-1])
+	while game.r.phase == "dusk": await touch(Vector2(360, game.top + 90))
+	await create_timer(game.SETTLE + 0.2).timeout
+
+## The road: from the menu to the first place, its light, the next place and its water.
+func road() -> void:
+	game._to_menu()
+	game.data.run = {}
+	game.data.road = {}
+	await press(0)
+	ensure(game.screen == "road" and game.place == "meadow", "the menu leads to the road, and it to the first place")
+	await shot("20_road_start")
+	await touch(game.Road.spot(game, "ford"))
+	ensure(game.place == "meadow", "places further on can't be looked at yet")
+	await press_go()
+	ensure(game.screen == "play" and game.r.place == "meadow", "the button starts a garden there")
+	await end_garden(true)
+	ensure(game.r.phase == "won" and game.new_light and game.Save.read().road.has("meadow"), "a finished garden lights the place and is kept")
+	await shot("21_place_lit")
+	await press_go()
+	ensure(game.screen == "road" and game.Road.walking(game), "from there the moths follow the road")
+	await create_timer(0.7).timeout
+	await shot("22_moths_on_the_way")
+	await create_timer(1.6).timeout
+	ensure(not game.Road.walking(game) and game.place == "wall", "they arrive, and the next place is chosen")
+	await touch(game.Road.spot(game, "pond"))
+	ensure(game.place == "pond", "at a fork, a tap chooses the other way")
+	await shot("23_road_fork")
+	await press_go()
+	ensure(game.r.place == "pond" and not game.r.can_grow(12), "the pond is in its garden")
+	await touch(plot(12))
+	ensure(game.note_text == game.C.GROUND["o"].text, "tapping the water says what it does")
+	await shot("24_pond")
+	var left: int = game.r.seeds_left
+	await touch(game._card(0).get_center())
+	await touch(plot(7))
+	await touch(game._card(1).get_center(), plot(12) + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.seeds_left == left and game.r.cells[7] == null and game.r.cells[12] == null, "nothing can be planted in it")
+	game._down(game._card(1).get_center())
+	for i in 4: game._drag(game._card(1).get_center().lerp(plot(12) + Vector2(0, game.DRAG_LIFT), (i + 1) / 4.0))
+	ensure(game._carrying() and game.hover == -1 and game._glows_ahead() == game.r.glows(), "nor does a seed held over it promise anything")
+	game._up(plot(12) + Vector2(0, game.DRAG_LIFT))
+	for i in [6, 8, 11]: game.r.cells[i] = {"k": "huddle", "age": 0, "bonus": 0}
+	game.r.offer[0] = "huddle"
+	await touch(game._card(0).get_center())
+	game._down(plot(17))
+	ensure(game._glows_ahead()[17] == 7 and game._glows_ahead()[8] == 7, "a seed at the shore touches everything around the pond")
+	await shot("25_shore")
+	game._up(plot(17))
+	# A garden in progress is only replaced after a second tap, here too.
+	game._to_menu()
+	await press(1)
+	ensure(game.screen == "road" and game.place == "pond", "the road shows where the garden in progress is")
+	await press_go()
+	ensure(game.screen == "play" and game.r.cells[17] != null, "and goes on with it")
+	game._to_menu()
+	game._to_road()
+	await touch(game.Road.spot(game, "wall"))
+	await press_go()
+	ensure(game.screen == "road" and game.data.run.place == "pond", "one tap at another place keeps it")
+	await press_go()
+	ensure(game.r.place == "wall" and game.r.night == 1, "a second tap leaves it for the new one")
+	await end_garden(false)
+	ensure(game.r.phase == "lost" and not game.data.road.has("wall"), "a lost garden lights nothing")
+	await press_go()
+	ensure(game.r.place == "wall" and game.r.phase == "plant", "and can be tried again")
+	# The whole road, lit.
+	for p in game.C.PLACES:
+		game._new_run(p)
+		for i in 25:
+			if game.r.can_grow(i): game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 5 + p.length()) % 9], "age": 0, "bonus": 0}
+		game.r.last_glow = 400
+		game.Road.remember(game.data.road, game.r)
+	game.data.run = {}
+	game.screen = "menu"
+	game._to_road()
+	ensure(game.place == "well", "with every place lit, the moths rest at the last")
+	await shot("26_road_lit")
+	var steps := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	ensure(steps < 300, "the map stays light for old phones (%d draw calls)" % steps)
+	game._back()
+	ensure(game.screen == "menu", "back leads to the menu")
+
 ## How bright the picture is where the plants are, from 0 to 1.
 func garden_light() -> float:
 	await RenderingServer.frame_post_draw
@@ -170,7 +264,8 @@ func _go() -> void:
 	game.sound.on = false
 	await shot("1_menu")
 	await press(0)
-	ensure(game.screen == "play", "start button opens a garden")
+	ensure(game.screen == "play" and game.r.place == "meadow", "the start button opens the first garden on the road")
+	game._new_run()
 	await shot("2_first_turn")
 	game.r.start(5, "gentle")
 	await touch(game._card(1).get_center())
@@ -256,12 +351,12 @@ func _go() -> void:
 	# A garden in progress is only replaced after a second tap.
 	var night: int = game.r.night
 	game._to_menu()
-	await press(1)
+	await press(2)
 	ensure(game.screen == "menu" and int(game.data.run.night) == night, "one tap on the menu keeps the garden")
 	await shot("12_replace_garden")
 	game._back()
 	ensure(game.overlay == "", "back cancels it")
-	await press(1)
+	await press(2)
 	await press(1)
 	ensure(game.screen == "play" and game.r.night == 1, "a second tap starts a new one")
 	var bots = load("res://tests/bots.gd")
@@ -294,6 +389,7 @@ func _go() -> void:
 	ensure(game.overlay == "charms", "the charms you have can be looked up while choosing")
 	game._back()
 	await moons()
+	await road()
 	game.data.best = {}
 	await finish("wild", "9_lost")
 	game.data.best = {"wild": {"night": 1, "glow": 20}}

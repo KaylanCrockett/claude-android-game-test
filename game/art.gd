@@ -10,6 +10,8 @@ const HUE := {
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
+const ROCK := Color("707a9c")
+const WATER := Color("2b5c94")
 const FOOT := Vector2(0, 0.62)     # Where a plant stands. It sways above this.
 const SOFT := 1.25                 # How many pixels an edge takes to fade out.
 static var _halo: GradientTexture2D
@@ -112,6 +114,21 @@ static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
 static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	_show(c, "dot", at, r, col)
 
+static func stones(c: CanvasItem, at: Vector2, r: float, turn: int) -> void:
+	_show(c, "stones" if turn % 2 == 0 else "stones2", at, r)
+
+## Light that wanders over the water.
+static func ripples(c: CanvasItem, at: Vector2, r: float, t: float) -> void:
+	_show(c, "ripples", at + Vector2(sin(t * 0.5) * 0.14 * r, 0), r, Color(1, 1, 1, 0.55 + 0.3 * sin(t * 0.9)))
+
+## Many dots as a single drawing: each is [place, size, color]. Give it the same name only for the same dots.
+static func dots(c: CanvasItem, name: String, list: Callable, tint := Color.WHITE) -> void:
+	if not _made.has(name):
+		var p := Pen.new()
+		for d in list.call(): p.dot(d[0], d[1], d[2])
+		_made[name] = p.mesh()
+	c.draw_mesh(_made[name], null, Transform2D.IDENTITY, tint)
+
 ## A small star with four points.
 static func spark(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	_show(c, "spark", at, r, col)
@@ -150,6 +167,18 @@ static func _draw(p: Pen, name: String) -> void:
 			for s in [-1.0, 1.0]:
 				p.oval(Vector2(s * 0.55, -0.2), Vector2(0.6, 0.5), s * 0.5, Color(1, 0.96, 0.85))
 				p.oval(Vector2(s * 0.4, 0.35), Vector2(0.4, 0.32), -s * 0.4, Color(0.93, 0.86, 0.74))
+		"stones", "stones2":
+			var s := 1.0 if name == "stones" else -1.0
+			for q in [[Vector2(-0.3, 0.02), Vector2(0.52, 0.6), 0.0], [Vector2(0.42, 0.24), Vector2(0.42, 0.42), 0.08], [Vector2(-0.02, 0.56), Vector2(0.34, 0.22), 0.16]]:
+				var at := Vector2(q[0].x * s, q[0].y)
+				p.oval(at + Vector2(0, 0.06), q[1], 0, ROCK.darkened(0.45))
+				p.oval(at, q[1] * Vector2(0.96, 0.92), 0, ROCK.darkened(0.12 - q[2]))
+				p.oval(at + Vector2(-0.12, -0.3) * q[1], q[1] * Vector2(0.55, 0.42), 0, ROCK.lightened(0.16))
+			p.oval(Vector2(-0.5 * s, 0.42), Vector2(0.24, 0.12), 0.2 * s, STEM)
+			p.oval(Vector2(0.36 * s, -0.1), Vector2(0.2, 0.09), 0, STEM.lightened(0.1))
+		"ripples":
+			for q in [[Vector2(-0.25, -0.42), 0.36], [Vector2(0.3, 0.02), 0.44], [Vector2(-0.2, 0.46), 0.3]]:
+				p.oval(q[0], Vector2(q[1], 0.045), 0, Color("a9d4ff"))
 		"body": p.oval(Vector2.ZERO, Vector2(0.13, 0.55), 0, Color(0.45, 0.36, 0.35))
 		"candle":
 			p.stroke([FOOT, Vector2(0, -0.12)], 0.2, pale.darkened(0.25))

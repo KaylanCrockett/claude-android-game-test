@@ -4,6 +4,8 @@
 
 Every turn is one small, clear choice: which of three seeds, and where. The depth comes from how plants change each other. A good garden should feel like something you grew, and look like it too.
 
+The gardens lie along a road through a dark valley. Each one you finish is a light the moths can fly to, so garden by garden you bring them home. Every place on the road should ask for a different garden.
+
 ## What makes it good
 - **Nothing is hidden.** Every plant shows its glow, and every move shows its result before you make it.
 - **Rules fit in one line.** If a plant needs two sentences, it's the wrong plant.
@@ -13,8 +15,8 @@ Every turn is one small, clear choice: which of three seeds, and where. The dept
 ## Directions worth exploring
 - More moons that bend one rule for a night (the first three came in version 8)
 - Moths with tastes: some come only for certain colors or shapes
-- Garden shapes other than a 5 by 5 square
-- A record of gardens you've finished, to look back at
+- Ground that makes you garden differently (stones and ponds came in version 10)
+- A road worth traveling: choices between gardens, and something that comes along from one to the next
 - Planning ahead: seeing the next seeds (saving one came in version 3)
 
 ## Not this game

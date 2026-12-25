@@ -3,6 +3,7 @@ extends SceneTree
 const Rules := preload("res://game/rules.gd")
 const C := preload("res://game/content.gd")
 const Save := preload("res://game/save.gd")
+const Road := preload("res://game/road.gd")
 const Packs := preload("res://boot/packs.gd")
 var bad := 0
 
@@ -11,11 +12,14 @@ func check(got, want, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what + ("" if ok else ": got %s, wanted %s" % [got, want]))
 	if not ok: bad += 1
 
+## Letters are plants. "#" is a stone and "~" is water.
 func garden(rows: Array, charms := []) -> Object:
 	var key := {"c": "candle", "h": "huddle", "e": "hermit", "w": "wall", "b": "choir", "l": "lantern", "g": "gossip", "m": "mirror", "o": "elder"}
 	var r := Rules.new()
 	r.start(1)
 	r.charms = charms
+	var all := "".join(rows.map(func(row): return row.rpad(5))).rpad(25)
+	r._lay("".join(Array(all.split("")).map(func(c): return {"#": Rules.STONE, "~": Rules.POND}.get(c, Rules.SOIL))))
 	for y in rows.size():
 		for x in rows[y].length():
 			if key.has(rows[y][x]): r.cells[y * 5 + x] = {"k": key[rows[y][x]], "age": 0, "bonus": 0}
@@ -117,6 +121,87 @@ func _init() -> void:
 		odd += int(back.moons != s.moons or back.beam != s.beam)
 	check([odd, seen.size()], [0, C.MOONS.size()], "every garden gets two different moons, and saving keeps them")
 
+	# Ground.
+	check(garden(["", " #w", "", "  w"]).glows()[7], 5, "a stone makes an edge")
+	check([garden(["#w"]).glows()[1], garden(["", " #w#"]).glows()[7]], [7, 7], "two edges make a corner")
+	check(garden(["~w", "", " ~w"]).glows().slice(0, 13).filter(func(v): return v > 0), [5, 1], "water is no edge")
+	check(garden(["", "  h", " h~h", "  h"]).total(), 4 * (1 + 2 * 3), "plants around a pond all touch")
+	check(garden(["", " b~", "  ~b"]).total(), 2 * (2 + 2), "a pond can be longer, and bells link across it")
+	check(garden(["", " h~", "", "  ~h"]).total(), 2, "two ponds are not one")
+	check(garden(["", "h~", " h~h"]).total(), 3 + 5 + 3, "a plant can be on two shores")
+	check(garden(["", "h#h"]).total(), 2, "nothing touches through a stone")
+	var w := garden(["", " h", "  ~", "   h"])
+	check(w.total(), 2, "a shore doesn't go around the corner")
+	w.moons = ["wide"]
+	check(w.total(), 2 * 3, "but it does under a wide moon")
+	check([w.plant(0, 12), w.cells[12], w.seeds_left], [false, null, C.SEEDS_PER_NIGHT], "nothing can be planted in water")
+	check([garden(["cc#cc"], ["tidy_rows"]).total(), garden(["#####"], ["tidy_rows"]).total()], [16 + 5, 0], "a row is full without its stones, but not if it is only stones")
+	var asked := 0
+	for seed_value in 40:
+		var s := Rules.new()
+		s.start(seed_value, "gentle", "well")
+		s.cells[1] = {"k": "candle", "age": 0, "bonus": 99}
+		s.phase = "dusk"
+		s.resolve_dusk()
+		asked += int(s.charm_offer.has("heartwood")) + int(s.charm_offer.size() != 3)
+	check(asked, 0, "no charm for the middle plot when nothing grows there")
+	# At every place, what a seed would do is what it does, and closing the game keeps the ground.
+	wrong = 0
+	for p in C.PLACES:
+		var s := Rules.new()
+		s.start(5, "steady", p)
+		s.night = 4
+		s.seeds_left = 60
+		s.moons[3] = "wide"
+		for i in 40:
+			var at := s.rng.randi_range(0, 24)
+			if not s.can_grow(at): continue
+			var said := s.glows_after(s.offer[0], at)
+			s.plant(0, at)
+			wrong += int(said != s.glows())
+		var back := Rules.new()
+		back.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+		wrong += int(back.total() != s.total() or back.target() != s.target() or back.place != p or back.ground != s.ground)
+		s.start(5)
+		wrong += int(s.ground != Rules.PLAIN or s.place != "")
+	check(wrong, 0, "numbers and saves are right at every place")
+	var t := Rules.new()
+	t.start(5, "steady", "pond")
+	t.moons = []
+	check([t.target(1), t.target(2), t.target(5)], [C.TARGETS[0], C.TARGETS[1], int(round(C.TARGETS[4] * C.PLACES.pond.needs))], "a place asks for more only once its ground matters")
+
+	# The road.
+	var lit := {}
+	check([Road.next(lit), Road.newest(lit), Road.is_open("meadow", lit), Road.is_open("pond", lit)], ["meadow", "", true, false], "the road starts at one place")
+	var home := Rules.new()
+	home.start(1, "gentle", "meadow")
+	home.plant(0, 3)
+	home.last_glow = 300
+	check([Road.remember(lit, home), Road.is_open("wall", lit), Road.is_open("pond", lit), Road.is_open("ford", lit)], [true, true, true, false], "a lit place opens the ones it leads to")
+	check([lit.meadow.cells.size(), C.PLANTS.has(lit.meadow.cells[3]), lit.meadow.cells[4]], [25, true, ""], "and keeps its garden")
+	home.last_glow = 290
+	check([Road.remember(lit, home), int(lit.meadow.glow)], [false, 300], "a darker garden doesn't replace it")
+	home.difficulty = "wild"
+	check([Road.remember(lit, home), int(lit.meadow.glow), lit.meadow.level], [true, 290, "wild"], "one on a harder level does")
+	home.start(1, "gentle", "pond")
+	Road.remember(lit, home)
+	home.start(1, "gentle", "meadow")
+	home.difficulty = "wild"
+	home.last_glow = 400
+	Road.remember(lit, home)
+	lit = JSON.parse_string(JSON.stringify(lit))
+	check([Road.newest(lit), Road.next(lit)], ["pond", "pools"], "growing a place again doesn't call the moths back")
+	var order := []
+	lit = {}
+	while Road.next(lit) != "" and order.size() < 99:
+		order.append(Road.next(lit))
+		lit[order[-1]] = {"n": lit.size()}
+	check([order.size(), Road.next(lit)], [C.PLACES.size(), ""], "following the road lights every place")
+	for p in C.PLACES:
+		var g := "".join(C.PLACES[p].ground)
+		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c))
+		check(not odd_ground and C.PLACES[p].to.all(func(q): return C.PLACES.has(q)), true, "place data: " + p)
+
 	# The pot.
 	var q := Rules.new()
 	q.start(7)
@@ -166,6 +251,8 @@ func _init() -> void:
 			if name == "v3.json": check(g.saved, "hermit", "the pot keeps its seed: " + name)
 			if name in ["v1.json", "v3.json"]: check([g.moon(), g.target(4)], ["", int(round(C.TARGETS[3] * C.DIFFICULTY[g.difficulty].scale))], "it goes on without moons: " + name)
 			if name == "v8.json": check([g.moons[3], g.moon(), g.beam], ["beam", "beam", 3], "the moons stay: " + name)
+			if name in ["v1.json", "v3.json", "v8.json"]: check([g.place, g.ground, d.road], ["", Rules.PLAIN, {}], "it is a garden off the road: " + name)
+			if name == "v10.json": check([g.place, g.ground.count(Rules.POND), Road.newest(d.road), Road.next(d.road)], ["pond", 2, "meadow", "wall"], "the road goes on: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
 	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")

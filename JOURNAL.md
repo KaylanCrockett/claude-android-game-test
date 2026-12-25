@@ -6,6 +6,22 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 11. The road home (version 10)
+- **What:** gardens now lead somewhere. A map shows a road through a dark valley with seven places, and each finished garden lights one and opens the next. The moths fly on to the new light. The road forks after the first place, stones to the left and water to the right. The map keeps the garden that lit each place, and it can be grown again.
+- **New ground:** stones count as an edge of the garden, so Wallflowers can live inside. Plants around a pond all touch each other, across the water too. Small sparks show where a plant touches the water, the same sign the Wide Moon uses.
+- **Why:** the owner asked for more to it, and ROADMAP.md asked for a journey. "Guide the moths home" was already the first line of the game, but nobody ever went anywhere. The plan and its next steps are in ROADMAP.md.
+- **Turned on right away,** not kept behind a switch: this stretch is whole by itself, and it reaches only phones with early updates for now. What's missing is a next step, not a broken part.
+- **The ground really changes the game:** with bots that plant freely, a pond makes Gossipvines and Hermit Lilies rare and Lanternroots and Huddlebuds common, and the last night glows 26 to 63% more at the four places with water. Stones cost 10%, and Wallflowers go from 4 to 5 a garden.
+- **Balance:** each place has a "needs" that raises or lowers what the nights ask for. It comes in slowly from night 3, because on Wild half the gardens ended on that very night when half of it counted at once. The greedy bot now wins 52 to 64% of 150 gardens at every place on Steady. Plain gardens play exactly as before, number for number. The bots check covers every place now, with the same win range as Steady, and takes about twice as long (3 minutes here).
+- **Records:** "your best" counts only plain ground, because water makes bigger numbers. A place keeps its brightest garden, and a harder level beats a brighter one.
+- **Menu:** with a garden in progress, the second row is "The road" and "New garden". The very first garden is the first place on the road, so new players find the road by winning.
+- **Saves:** new keys "road" in the file and "place" and "ground" in the garden. `tests/saves/v10.json` is new. The ground is saved with the garden, so a place can be redrawn later without hurting a garden in progress.
+- **Tested:** 23,000 random touches over the map and gardens, with restarts in between, found nothing wrong. The full map takes 188 draw calls. Not tried on an old phone.
+- **Look at:** `20_road_start` to `26_road_lit`.
+- **Not solved:** the road ends after seven places, and the map only says "All lit. The road goes on." Lighting both ways is possible, so the fork decides only the order.
+- **Promoted nothing:** version 3 can go out from 01:16 UTC on the 26th.
+- **Next:** step 2 in ROADMAP.md, something that comes along from garden to garden.
+
 ## 10. Less work for the phone (version 9, tidy run)
 - **What:** the game looks and plays the same for a fraction of the work. Every plant, moth, pot and dot used to be built again from its parts in every frame. Now each is made once and then shown as a whole. Counting the garden is 3 to 5 times faster too.
 - **Why:** entries 6 to 9 all worried about old phones, and nobody had measured where the time goes. With a full garden while choosing a charm, one frame took 1265 draw calls and 8 ms of our own code on this fast machine, and an old phone is probably several times slower.

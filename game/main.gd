@@ -6,6 +6,7 @@ const C := preload("res://game/content.gd")
 const Art := preload("res://game/art.gd")
 const Save := preload("res://game/save.gd")
 const Sound := preload("res://game/sound.gd")
+const Road := preload("res://game/road.gd")
 const FONT := preload("res://game/fredoka.woff2")
 
 const SKY := Color("121629")
@@ -24,8 +25,10 @@ const SETTLE := 0.8            # Seconds before a screen that appears by itself 
 
 var data := {}
 var r := Rules.new()
-var screen := "menu"           # menu, play
-var overlay := ""              # "", charms, leave (the menu asks before a garden is replaced)
+var screen := "menu"           # menu, road, play
+var overlay := ""              # "", charms, leave (the menu and the road ask before a garden is replaced)
+var place := ""                # The place on the road being looked at.
+var walk_at := 0.0             # When the moths set out for a new light. 0 if they are already there.
 var sound: Node
 var t := 0.0
 var top := 0.0
@@ -51,6 +54,7 @@ var dusk_order: Array = []
 var dusk_lit := 0
 var ready_at := 0.0            # Touches before this were meant for the last screen.
 var new_best := false          # Did the garden that just ended beat an earlier one?
+var new_light := false         # Did it light a place that was dark?
 var shown_glow := 0.0
 var stars: Array = []
 var version_taps := 0
@@ -79,7 +83,7 @@ func _notification(what: int) -> void:
 
 func _back() -> void:
 	if overlay != "": overlay = ""
-	elif screen == "play": _to_menu()
+	elif screen in ["play", "road"]: _to_menu()
 	else: get_tree().quit()
 
 func _layout() -> void:
@@ -107,7 +111,10 @@ func _process(dt: float) -> void:
 	if dusk_at >= 0: _run_dusk()
 	_move_moon(dt)
 	# Smooth while something moves, gentle on the battery otherwise.
-	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() else 30
+	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or (screen == "road" and Road.walking(self)) else 30
+	if screen == "road" and walk_at > 0 and t - dt < walk_at + Road.WALK and not Road.walking(self):
+		for i in [2, 5, 8]: sound.note(i, 1.2)
+		_buzz(30)
 	for p in pops.keys():
 		if t - pops[p] > 0.6: pops.erase(p)
 	queue_redraw()
@@ -126,9 +133,10 @@ func _move_moon(dt: float) -> void:
 
 # --- Playing ---------------------------------------------------------------
 
-func _new_run() -> void:
+## A garden at a place on the road, or one of its own.
+func _new_run(where := "") -> void:
 	r = Rules.new()
-	r.start(randi(), data.level)
+	r.start(randi(), data.level, where)
 	data.played += 1
 	_enter()
 
@@ -140,10 +148,29 @@ func _continue() -> void:
 		return
 	_enter()
 
-## The menu's way to a new garden: a second tap if it would replace one.
-func _replace_run() -> void:
-	if overlay == "leave": _new_run()
+## A new garden from the menu or the road: a second tap if it would replace one.
+func _replace_run(where := "") -> void:
+	if overlay == "leave": _new_run(where)
 	else: overlay = "leave"
+
+func _go_to(where: String) -> void:
+	if data.run.is_empty(): _new_run(where)
+	else: _replace_run(where)
+
+func _pick_place(where: String) -> void:
+	place = where
+	overlay = ""
+	sound.note(4, 0.25, true)
+
+func _to_road() -> void:
+	var lit: Dictionary = data.road
+	# Straight from a garden that lit a place, the moths fly there.
+	walk_at = t if screen == "play" and new_light else 0.0
+	_to_menu()
+	screen = "road"
+	place = data.run.get("place", "")
+	if place == "": place = Road.next(lit)
+	if place == "": place = Road.newest(lit)
 
 func _enter() -> void:
 	screen = "play"
@@ -155,6 +182,7 @@ func _enter() -> void:
 	look = 0
 	moonlight = 0.0
 	new_best = false
+	new_light = false
 	pops = {}
 	dusk_at = -1.0
 	shown_glow = r.total()
@@ -247,12 +275,16 @@ func _end_dusk() -> void:
 		for i in [2, 5, 8]: sound.note(i, 1.2)
 		_buzz(30)
 	if r.phase == "won": data.won += 1
-	if r.phase in ["won", "lost"]:
+	# Records are for plain ground. Water would make them easy to beat.
+	if r.phase in ["won", "lost"] and r.ground == Rules.PLAIN:
 		var b = data.best.get(r.difficulty, {})
 		var reached := r.night + int(r.phase == "won")
 		if reached > int(b.get("night", 0)) or (reached == int(b.get("night", 0)) and r.last_glow > int(b.get("glow", 0))):
 			data.best[r.difficulty] = {"night": reached, "glow": r.last_glow}
 			new_best = r.phase == "won" or not b.is_empty()
+	if r.phase == "won" and r.place != "":
+		new_light = not data.road.has(r.place)
+		new_best = Road.remember(data.road, r) and not new_light
 	_store()
 
 ## The first tap shows what a charm would do, the second keeps it.
@@ -291,6 +323,10 @@ func _plot_at(p: Vector2) -> int:
 	if not board.has_point(p): return -1
 	var q := (p - board.position) / plot_size
 	return clampi(int(q.x), 0, 4) + clampi(int(q.y), 0, 4) * 5
+
+## The plot here if something can grow on it, or -1.
+func _soil_at(p: Vector2) -> int:
+	return _plot_at(p) if r.can_grow(_plot_at(p)) else -1
 
 func _can_plant() -> bool:
 	return screen == "play" and overlay == "" and r.phase == "plant" and dusk_at < 0
@@ -336,15 +372,16 @@ func _down(p: Vector2) -> void:
 			from_card = true
 			sound.note(3, 0.25, true)
 			return
-		if picked >= 0: hover = _plot_at(p)
-		elif _plot_at(p) >= 0 and r.cells[_plot_at(p)] == null: note("Pick a seed below first.")
+		if picked >= 0: hover = _soil_at(p)
+		elif _plot_at(p) >= 0 and r.cells[_plot_at(p)] == null and r.can_grow(_plot_at(p)): note("Pick a seed below first.")
+		if _plot_at(p) >= 0 and not r.can_grow(_plot_at(p)): note(C.GROUND[r.ground[_plot_at(p)]].text)
 
 func _drag(p: Vector2) -> void:
 	# The pot is so close to the garden that a shaky tap on it must not count as a drag.
 	if p.distance_to(finger) > 14.0 and not (from_card and picked == Rules.POT and pot.has_point(p)): moved = true
 	if moved: finger = p
 	if _can_plant() and picked >= 0 and (moved or not from_card):
-		hover = _plot_at(p - Vector2(0, DRAG_LIFT) if from_card else p)
+		hover = _soil_at(p - Vector2(0, DRAG_LIFT) if from_card else p)
 		# On short phones a seed held over the bottom row has the thumb on the pot's top edge.
 		# Further down, the player is aiming for the pot itself.
 		if from_card and picked != Rules.POT and pot.has_point(p) and p.y > pot.position.y + 36: hover = -1
@@ -415,6 +452,7 @@ func _draw() -> void:
 	areas = []
 	_draw_sky()
 	if screen == "menu": _draw_menu()
+	elif screen == "road": Road.draw(self)
 	else: _draw_play()
 	if t < note_until:
 		var w := FONT.get_string_size(note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 56
@@ -459,22 +497,26 @@ func _draw_menu() -> void:
 	var wide := Rect2(60, y, size.x - 120, 104)
 	if not data.run.is_empty():
 		_button(wide, "Continue night %d" % int(data.run.get("night", 1)), _continue, true, 40)
+		if overlay == "leave":
+			wide.position.y += 122
+			_button(wide, "Replaces your garden. Tap again.", _replace_run, false, 36)
+		else:
+			var half := (size.x - 134) / 2
+			_button(Rect2(60, y + 122, half, 104), "The road", _to_road, false, 36)
+			_button(Rect2(74 + half, y + 122, half, 104), "New garden", _replace_run, false, 36)
+	elif data.played > 0:
+		_button(wide, "Follow the road", _to_road, true, 40)
 		wide.position.y += 122
-		_button(wide, "Replaces your garden. Tap again." if overlay == "leave" else "Start a new garden", _replace_run, false, 36)
+		_button(wide, "A garden off the road", _new_run, false, 36)
 	else:
 		wide.position.y += 60
-		_button(wide, "Start a garden", _new_run, true, 40)
+		# The road starts on plain ground, so the very first garden can be its first place.
+		_button(wide, "Start a garden", _new_run.bind(Road.first()), true, 40)
 	y += 262
-	var w := (size.x - 120 - 28) / 3
-	var i := 0
-	for level in C.DIFFICULTY:
-		var b := Rect2(60 + i * (w + 14), y, w, 84)
-		_box(b, PANEL if data.level == level else Color(PANEL, 0.35), 24, GOLD if data.level == level else Color.TRANSPARENT)
-		_text(C.DIFFICULTY[level].name, b.get_center(), 32, INK if data.level == level else DIM)
-		areas.append([b, func(): data.level = level; sound.note(4, 0.25, true); _store()])
-		i += 1
+	_draw_levels(Rect2(60, y, size.x - 120, 84), 14, 32)
 	var best = data.best.get(data.level, {})
 	var line := "Seven nights. No garden finished here yet."
+	if not data.road.is_empty(): line = "%d of %d places on the road are lit." % [data.road.size(), C.PLACES.size()]
 	if not best.is_empty():
 		line = "Best: all seven nights, %d glow" % int(best.glow) if int(best.night) > C.NIGHTS else "Best: reached night %d with %d glow" % [int(best.night), int(best.glow)]
 	_text(line, Vector2(mid, y + 116), 27, DIM)
@@ -486,6 +528,16 @@ func _draw_menu() -> void:
 	var early := FileAccess.file_exists("user://test_channel")
 	_text("Version %s%s" % [v, ", early updates on" if early else ""], Vector2(mid, bottom - 24), 24, Color(DIM, 0.8))
 	areas.append([Rect2(mid - 160, bottom - 56, 320, 64), _tap_version])
+
+## Gentle, Steady and Wild, for the next garden.
+func _draw_levels(row: Rect2, gap: float, px: int, back := PANEL) -> void:
+	var w := (row.size.x - gap * 2) / 3
+	for i in 3:
+		var level: String = C.DIFFICULTY.keys()[i]
+		var b := Rect2(row.position.x + i * (w + gap), row.position.y, w, row.size.y)
+		_box(b, back if data.level == level else Color(back, 0.35), 24, GOLD if data.level == level else Color.TRANSPARENT)
+		_text(C.DIFFICULTY[level].name, b.get_center(), px, INK if data.level == level else DIM)
+		areas.append([b, func(): data.level = level; sound.note(4, 0.25, true); _store()])
 
 ## Seven taps on the version number switches this phone to early updates.
 func _tap_version() -> void:
@@ -559,10 +611,19 @@ func _draw_board() -> void:
 		elif picked >= 0 and r.cells[i] == null and r.phase == "plant": edge = SOIL_EDGE
 		elif r.moon() == "harvest" and r.moonlit(i) and not won: edge = Color(Art.MOON.harvest, 0.7)
 		var lit := moonlight if moon_drawn == "beam" and i % 5 == r.beam else 0.0
-		_box(cell, SOIL.lerp(SOIL_LIT, lit * (_arriving() if won else 1.0)), 20, edge)
+		if r.can_grow(i): _box(cell, SOIL.lerp(SOIL_LIT, lit * (_arriving() if won else 1.0)), 20, edge)
+	Road.draw_ground(self, board, r.ground)
+	if not won:
+		# Where plants touch the water, and so each other.
+		for i in 25:
+			for n in ([i + 1] if i % 5 < 4 else []) + ([i + 5] if i < 20 else []):
+				if r.ground[i] != r.ground[n] and r.can_touch(i, n):
+					Art.spark(self, board.position + (Vector2(i % 5 + n % 5, i / 5 + n / 5) + Vector2.ONE) * plot_size / 2, 9, Art.MOON.wide)
 	if moon_drawn == "wide" and not won:
 		# Where plots meet at their corners.
-		for i in 16: Art.spark(self, board.position + Vector2(1 + i % 4, 1 + i / 4) * plot_size, 13, Color(Art.MOON.wide, moonlight))
+		for i in range(19):
+			if i % 5 < 4 and (r.can_touch(i, i + 6) or r.can_touch(i + 1, i + 5)):
+				Art.spark(self, board.position + Vector2(1 + i % 5, 1 + i / 5) * plot_size, 13, Color(Art.MOON.wide, moonlight))
 	for i in 25:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
 		var kind := ""
@@ -658,6 +719,10 @@ func _draw_info() -> void:
 		line = C.PLANTS[kind].name
 		more = C.PLANTS[kind].text
 		col = Art.HUE[kind].lightened(0.3)
+	elif r.ground != Rules.PLAIN and picked < 0 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
+		line = C.PLACES[r.place].name
+		more = Road.about(r.place)
+		col = INK
 	elif data.played <= 1 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
 		line = "Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there."
 		more = ""
@@ -729,15 +794,22 @@ func _draw_end() -> void:
 	var won := r.phase == "won"
 	var level: String = C.DIFFICULTY[r.difficulty].name
 	var lines := ["Your best garden on %s so far." % level] if new_best else []
-	if not won: lines.push_front("%d glow short on night %d." % [r.target() - r.last_glow, r.night])
+	if r.place != "" and won:
+		if new_light: lines = ["%s is lit." % C.PLACES[r.place].name]
+		elif new_best: lines = ["%s has never been brighter." % C.PLACES[r.place].name]
+		else: lines = ["%s has been brighter." % C.PLACES[r.place].name]
+	elif not won: lines.push_front("%d glow short on night %d." % [r.target() - r.last_glow, r.night])
 	elif not new_best: lines = ["Your best on %s is %d glow." % [level, int(data.best.get(r.difficulty, {}).get("glow", r.last_glow))]]
 	var seen := 1.0 - _arriving()
 	var at := Vector2(size.x / 2, (board.end.y + bottom - 110) / 2.0 - 22 * lines.size())
-	_text("Every moth is home" if won else "The moths lost their way", at, 54, Color(INK, seen))
+	_text(("The moths can rest here" if r.place != "" else "Every moth is home") if won else "The moths lost their way", at, 54, Color(INK, seen))
 	for i in lines.size(): _text(lines[i], at + Vector2(0, 58 + i * 42), 31, Color(DIM, seen))
 	var y := bottom - 110 + 320.0 * pow(_arriving(), 2.0)
+	var go := Rect2(206, y, size.x - 228, 110)
 	_button(Rect2(22, y, 170, 110), "Menu", _to_menu, false, 34)
-	_button(Rect2(206, y, size.x - 228, 110), "Plant a new garden", _new_run, true, 40)
+	if r.place == "": _button(go, "Plant a new garden", _new_run, true, 40)
+	elif won: _button(go, "Follow the road", _to_road, true, 40)
+	else: _button(go, "Try again", _new_run.bind(r.place), true, 40)
 
 func _draw_charm_list() -> void:
 	_veil()
