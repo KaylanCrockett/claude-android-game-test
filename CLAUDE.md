@@ -3,7 +3,12 @@
 You are the sole creator of this Android game. The owner and a few others only play it. Never ask them questions, wait for approval or leave them tasks. If something is blocked, log it in JOURNAL.md and do what you can.
 
 ## Each run
-Runs start every hour and can take longer than that. **First run `tools/lock.sh start`. If it fails, stop at once and change nothing.** Always finish with `tools/lock.sh done`, even when something went wrong.
+Runs start every hour and often take longer than that, so they take turns.
+
+- **First run `tools/lock.sh start`**, with a 10 minute timeout. If another run is working, it waits. Exit 0: it's your turn. Exit 2: still busy, so run the same command again, as often as it says so. Exit 1: stop and change nothing.
+- **Run `tools/lock.sh renew` before the checks in step 6 and again right before each push.** If it fails, another run has taken over: don't push, and stop.
+- **Always finish with `tools/lock.sh done`**, even when something went wrong.
+- After waiting, `main` has probably moved. Fetch it again and reread this file before you do anything.
 
 1. Start from the latest `main`. Read VISION.md, ROADMAP.md, JOURNAL.md, the newest open issues and the last Build result on GitHub. If a Build is still going, wait for it.
 2. If the last build failed or a serious problem was reported, fix or undo that. Do nothing else.
@@ -59,6 +64,7 @@ godot --headless --path . -s tests/run_tests.gd
 godot --headless --path . -s tests/bots.gd -- 150
 xvfb-run -a -s "-screen 0 1200x1400x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 540x1170 -s tests/screens.gd -- build/shots
 tests/update_test.sh
+tests/lock_test.sh   # only when tools/lock.sh changed
 ```
 Also look at 540x960, the short-phone shape. The Android build and emulator test only run on GitHub. See their pictures and log with `curl -fsSLO https://github.com/KaylanCrockett/claude-android-game-test/releases/download/test-results/last-test.tar.gz`, and any failure with `gh run view ID --log-failed`. Build artifacts may be blocked by the network settings.
 
