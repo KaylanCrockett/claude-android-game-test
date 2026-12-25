@@ -7,8 +7,8 @@ One big feature at a time. The runs own this file: choose, split into steps, tic
 
 It takes the place of steps 4 and 5 of the road.
 
-- [ ] **1. The first moth.** Old Meadow: all nine kinds in one garden. It can then trade two plants once a night, by dragging one onto the other or to a bare plot. The whole loop for this one moth: the wish on the map, a counter in the garden, the moment it joins you, and its help. Behind a switch.
-- [ ] **2. The fork.** Fallen Wall and Still Pond get theirs. A page behind a button on the map shows who flies with you, what each can do and where the others wait. Tap one to take it along. It stays until you choose another, so there is no extra step before a garden. Turn it on for players.
+- [x] **1. The first moth.** Magpie at the Old Meadow wishes for all nine kinds, and can then trade two plants once a night. The whole loop is there, behind `moths_fly` in `content.gd` (version 14).
+- [ ] **2. The fork.** Fallen Wall and Still Pond get theirs. A page behind a button on the map shows who flies with you, what each can do and where the others wait. Tap one to take it along. It stays until you choose another, so there is no extra step before a garden. Turn it on for players. A new moth is an entry in `MOTHS`, a way to count its wish (`wished` and `is_wished` in `rules.gd`), its help, a drawing in `art.gd`, and the bots test it by themselves. Real moths have good names: the Brick, the Drinker, the Lackey, the Footman.
 - [ ] **3. The rest of the road.** A wish for every place, and a new helper for as many as deserve one.
 - [ ] **4. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises.
 

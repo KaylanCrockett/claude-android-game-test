@@ -8,6 +8,7 @@ const HUE := {
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
 }
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
+const MOTH := {"magpie": Color("ffd89a")}
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
 const ROCK := Color("707a9c")
@@ -167,6 +168,12 @@ static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> vo
 	_show(c, "wings", at, r, Color(1, 1, 1, a), 0.0, 0.55 + 0.45 * absf(sin(t * 14.0)))
 	_show(c, "body", at, r, Color(1, 1, 1, a))
 
+## A moth with a name, large enough to know it by. Asleep, it holds its wings still and hardly glows.
+static func friend(c: CanvasItem, who: String, at: Vector2, r: float, t: float, a := 1.0, awake := true) -> void:
+	glow(c, at, r * 2.0, MOTH[who], (0.6 if awake else 0.15) * a)
+	_show(c, "moth " + who, at, r, Color(1, 1, 1, a) if awake else Color(0.55, 0.58, 0.78, a), 0.0, 0.8 + 0.2 * sin(t * 5.0) if awake else 0.42)
+	_show(c, "feelers", at, r, Color(1, 1, 1, a) if awake else Color(0.55, 0.58, 0.78, a))
+
 static func moon(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
 	var col: Color = MOON[kind]
 	glow(c, at, r * 2.6, col, 0.8)
@@ -196,6 +203,25 @@ static func _draw(p: Pen, name: String) -> void:
 			for s in [-1.0, 1.0]:
 				p.oval(Vector2(s * 0.55, -0.2), Vector2(0.6, 0.5), s * 0.5, Color(1, 0.96, 0.85))
 				p.oval(Vector2(s * 0.4, 0.35), Vector2(0.4, 0.32), -s * 0.4, Color(0.93, 0.86, 0.74))
+		"moth magpie":
+			# Cream wings with an orange band and dark spots, like the real one.
+			var cream := Color("fdf3dc")
+			var ink := Color("3a3350")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.02], [0.4, 0.08], [0.66, 0.3], [0.68, 0.56], [0.5, 0.78], [0.3, 0.74], [0.14, 0.46]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.2], [0.3, -0.52], [0.66, -0.74], [0.95, -0.72], [0.96, -0.46], [0.84, -0.12], [0.58, 0.14], [0.26, 0.18], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, cream.darkened(0.12), 1.0)
+				for q in [[0.5, 0.62, 0.075], [0.58, 0.42, 0.07], [0.34, 0.6, 0.06], [0.36, 0.32, 0.055]]: p.dot(Vector2(q[0] * s, q[1]), q[2], ink)
+				p.shape(up, cream, 1.0)
+				p.stroke([Vector2(0.4 * s, -0.56), Vector2(0.5 * s, -0.22), Vector2(0.44 * s, 0.14)], 0.12, HUE.candle)
+				for q in [[0.84, -0.6, 0.09], [0.84, -0.36, 0.085], [0.72, -0.12, 0.075], [0.62, -0.56, 0.07], [0.64, -0.3, 0.055], [0.26, -0.22, 0.075], [0.24, 0.04, 0.05]]: p.dot(Vector2(q[0] * s, q[1]), q[2], ink)
+		"feelers":
+			for s in [-1.0, 1.0]: p.stroke([Vector2(0.03 * s, -0.36), Vector2(0.14 * s, -0.62), Vector2(0.32 * s, -0.84)], 0.05, Color("d8c7a8"))
+			p.oval(Vector2(0, 0.08), Vector2(0.11, 0.46), 0, HUE.candle.darkened(0.12))
+			for y in [0.06, 0.22, 0.38]: p.stroke([Vector2(-0.09, y), Vector2(0.09, y)], 0.05, Color("3a3350"))
+			p.dot(Vector2(0, -0.32), 0.13, Color("3a3350"))
 		"stones", "stones2":
 			var s := 1.0 if name == "stones" else -1.0
 			for q in [[Vector2(-0.3, 0.02), Vector2(0.52, 0.6), 0.0], [Vector2(0.42, 0.24), Vector2(0.42, 0.42), 0.08], [Vector2(-0.02, 0.56), Vector2(0.34, 0.22), 0.16]]:

@@ -62,6 +62,15 @@ const DIFFICULTY := {
 ## "glow" is what it adds to each plant of its kind, itself included, for as long as it grows.
 const TRAVELER := {"text": "While it lives, each %s glows %d more.", "glow": 2}
 
+## Moths with a wish, step 1 of 4 in ROADMAP.md. While this is off, players see nothing of them.
+static var moths_fly := false
+## Each waits at its place for a certain garden. Finish one there that has "count" of what it wishes for,
+## and it flies along from then on. One moth at a time helps, each in its own way: see Rules.trade.
+const MOTHS := {
+	"magpie": {"name": "Magpie", "place": "meadow", "wish": "kinds", "count": 9, "wants": "all nine kinds",
+		"help": "trade", "text": "Once a night, drag a plant to another plot."},
+}
+
 ## Ground that isn't soil, by its letter in PLACES.
 const GROUND := {
 	"#": {"name": "Stones", "text": "Stones count as an edge."},

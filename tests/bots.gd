@@ -4,12 +4,18 @@ const Rules := preload("res://game/rules.gd")
 const C := preload("res://game/content.gd")
 ## How much more often a bot that loves one kind may win on Steady than the greedy one, in percent.
 const LOVE := 15
+## Of all games on Steady at a moth's place, how many end won and with its wish granted: at least the first for
+## a bot that wants it, at most the second for the greedy one. And how much more often a moth's help may win.
+const WISH := [30, 10]
+const HELP := [5, 30]
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
-## Best seed and plot right now: [glow, slot, plot]. "loves" is a kind it likes better than it should.
-static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "") -> Array:
+## Best seed and plot right now: [glow, slot, plot]. "loves" is a kind it likes better than it should,
+## and "wants" a moth whose wish it tries to grant, more so toward the end.
+static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "", wants := "") -> Array:
 	var b := [-1.0, 0, 0]
+	var eager: float = 6.0 * (3.0 if r.night == C.NIGHTS else 0.4 + 0.1 * r.night)
 	for s in slots:
 		for p in 25:
 			if not r.can_grow(p): continue
@@ -18,6 +24,7 @@ static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves :=
 			# A plant that came along is worth more the sooner it grows.
 			if r.comes_along(s): v += 4
 			if r.seed_in(s) == loves: v += 8
+			if wants != "": v += eager * r.if_put(r.seed_in(s), p, r.comes_along(s), r.wished.bind(wants))
 			if v > b[0]: b = [v, s, p]
 	return b
 
@@ -38,11 +45,25 @@ static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
 			now[1] = r.offer.find(kind)
 	r.plant(now[1], now[2])
 
+## Lets the moth that flies along do what adds the most glow, if anything does.
+static func _get_help(r: Object) -> void:
+	var b := [r.total(), 0, 0]
+	for i in 25:
+		for k in 25:
+			if not r.can_trade(i, k): continue
+			var v: int = r.if_traded(i, k, r.total)
+			if v > b[0]: b = [v, i, k]
+	if b[1] != b[2]: r.trade(b[1], b[2])
+
+## The moth a kind of bot is about, as in "wants magpie" and "with magpie", or "".
+static func _moth(kind: String) -> String:
+	return kind.get_slice(" ", 1) if " " in kind else ""
+
 ## At a place on the road, every kind of plant comes along in turn. The road starts without one.
 static func play(seed_value: int, level: String, kind: String, place := "") -> Object:
 	var r := Rules.new()
 	var along: String = C.PLANTS.keys()[seed_value % C.PLANTS.size()] if place != "" and place != C.PLACES.keys()[0] else ""
-	r.start(seed_value, level, place, along)
+	r.start(seed_value, level, place, along, _moth(kind) if kind.begins_with("with") else "")
 	var dice := RandomNumberGenerator.new()
 	dice.seed = seed_value * 7 + 3
 	var steps := 0
@@ -58,24 +79,28 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 		elif kind == "saver":
 			_save_and_plant(r, dice)
 		else:
+			# Before the last seed of the night there is the most to choose from.
+			if r.seeds_left == 1: _get_help(r)
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
 			if kind != "random":
-				var b := _best(r, range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) else []), dice, "choir" if kind == "bells" else "")
+				var b := _best(r, range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) else []), dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
 				slot = b[1]
 				plot = b[2]
 			r.plant(slot, plot)
 	return r
 
-## Every level with every bot, and then every place on the road: about as hard as plain ground.
-## The first place is plain ground.
+## Every level with every bot, then every place on the road: about as hard as plain ground.
+## The first place is plain ground. Then the moths: a bot that wants the wish, and bots with the help.
 static func _groups() -> Array:
 	var out := []
 	for level in C.DIFFICULTY:
 		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]): out.append([level, kind, ""])
 	out.append(["steady", "bells", ""])
 	for place in C.PLACES.keys().slice(1): out.append(["steady", "greedy", place])
+	for m in C.MOTHS:
+		out.append_array([["steady", "wants " + m, C.MOTHS[m].place], ["steady", "with " + m, ""], ["wild", "with " + m, ""]])
 	return out
 
 ## Plays every nth game and writes down how each one ended.
@@ -83,7 +108,7 @@ func _play_share(games: int, first: int, n: int, path: String) -> void:
 	var out := _groups().map(func(g):
 		return range(first, games, n).map(func(i):
 			var r := play(i + 1, g[0], g[1], g[2])
-			return {"phase": r.phase, "night": r.night, "charms": r.charms}))
+			return {"phase": r.phase, "night": r.night, "charms": r.charms, "granted": C.MOTHS.keys().filter(func(m): return r.phase == "won" and r.grants(m))}))
 	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(out))
 
 ## Shares the games out over the processor, and returns the ends of all games for each group.
@@ -118,6 +143,8 @@ func _init() -> void:
 	var bad := false
 	var hard_wins := {}
 	var steady := {}
+	var wild := {}
+	var by_accident := {}
 	for i in all.size():
 		var level: String = _groups()[i][0]
 		var kind: String = _groups()[i][1]
@@ -133,19 +160,35 @@ func _init() -> void:
 				var w = with.get(c, [0, 0])
 				with[c] = [w[0] + int(won), w[1] + 1]
 		var rate := 100 * wins / games
+		var moth := _moth(kind)
 		print("%s %s%s: %d%% won, lost on night %s" % [level, kind, " at " + C.PLACES[place].name if place != "" else "", rate, ends])
-		if level == "steady" and place == "": steady[kind] = rate
+		if place == "": (steady if level == "steady" else wild)[kind] = rate
+		if level == "steady" and kind == "greedy":
+			# The first place is plain ground.
+			for m in C.MOTHS:
+				if C.MOTHS[m].place == (place if place != "" else C.PLACES.keys()[0]): by_accident[m] = 100 * all[i].filter(func(r): return m in r.granted).size() / games
 		if kind == "bells" and rate > steady.greedy + LOVE:
 			print("FAIL bells alone should not beat every other garden")
 			bad = true
 		if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
 			print("FAIL this should be won %s%% of the time" % [FAIR[level]])
 			bad = true
+		if kind.begins_with("wants"):
+			var granted: int = 100 * all[i].filter(func(r): return moth in r.granted).size() / games
+			print("   %d%% won and granted %s, and by accident %d%%" % [granted, C.MOTHS[moth].wants, by_accident[moth]])
+			if granted < WISH[0] or by_accident[moth] > WISH[1]:
+				print("FAIL a wish should come true for those who want it, and only for them")
+				bad = true
+		if kind.begins_with("with"):
+			var more: int = rate - (steady if level == "steady" else wild).greedy
+			if more < HELP[0] or more > HELP[1]:
+				print("FAIL a moth should help by %s%%, but this is %d%%" % [HELP, more])
+				bad = true
 		if kind == "random" and rate > 10:
 			print("FAIL random play should not win")
 			bad = true
 		if place != "": continue
-		if level != "gentle" and kind != "bells": hard_wins[kind] = hard_wins.get(kind, 0) + wins
+		if level != "gentle" and kind in ["random", "greedy", "saver"]: hard_wins[kind] = hard_wins.get(kind, 0) + wins
 		if kind == "greedy" and level == "steady":
 			var names := with.keys()
 			names.sort_custom(func(a, b): return float(with[a][0]) / with[a][1] > float(with[b][0]) / with[b][1])

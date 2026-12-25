@@ -22,6 +22,8 @@ var offer: Array = []
 var saved := ""                # One seed kept in the pot for later, or "".
 var traveler := ""             # The kind of the plant that came along from another garden, or "".
 var home := NOWHERE            # The plot where it grows, IN_POT at first, or NOWHERE once it is dug up.
+var helper := ""               # The moth that flies along: a key of C.MOTHS, or "".
+var helped := 0                # The last night it did something.
 var charms: Array = []
 var charm_offer: Array = []
 var phase := "plant"           # plant, dusk, charm, won, lost
@@ -35,7 +37,7 @@ var _near_lists := _plain_near # For this ground: the plots each plot touches, a
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
-func start(seed_value: int, level := "steady", where := "", along := "") -> void:
+func start(seed_value: int, level := "steady", where := "", along := "", moth := "") -> void:
 	rng.seed = seed_value
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
 	place = where if C.PLACES.has(where) else ""
@@ -45,6 +47,8 @@ func start(seed_value: int, level := "steady", where := "", along := "") -> void
 	traveler = along if C.PLANTS.has(along) else ""
 	saved = traveler
 	home = IN_POT if traveler != "" else NOWHERE
+	helper = moth if C.MOTHS.has(moth) else ""
+	helped = 0
 	charms = []
 	charm_offer = []
 	last_glow = 0
@@ -238,12 +242,15 @@ func garden_bonus() -> int:
 		for y in SIZE:
 			var row := range(y * SIZE, y * SIZE + SIZE).filter(func(i): return can_grow(i) or is_old(i))
 			if not row.is_empty() and row.all(func(i): return cells[i] != null): b += 5
-	if has("wild_mix"):
-		var kinds := {}
-		for c in cells:
-			if c != null: kinds[c.k] = true
-		b += 2 * kinds.size()
+	if has("wild_mix"): b += 2 * kinds()
 	return b
+
+## How many different kinds grow here.
+func kinds() -> int:
+	var seen := {}
+	for c in cells:
+		if c != null: seen[c.k] = true
+	return seen.size()
 
 func total() -> int:
 	var t := garden_bonus()
@@ -272,7 +279,7 @@ func _put(kind: String, plot: int, came: bool) -> void:
 	elif home == plot: home = NOWHERE
 
 ## What something would be if this seed were planted here. Changes nothing.
-func _if_put(kind: String, plot: int, came: bool, what: Callable) -> Variant:
+func if_put(kind: String, plot: int, came: bool, what: Callable) -> Variant:
 	var old = cells[plot]
 	var was := home
 	_put(kind, plot, came)
@@ -283,11 +290,53 @@ func _if_put(kind: String, plot: int, came: bool, what: Callable) -> Variant:
 
 ## Total if this seed were planted here. "came" is for the traveler itself, see comes_along.
 func preview(kind: String, plot: int, came := false) -> int:
-	return _if_put(kind, plot, came, total)
+	return if_put(kind, plot, came, total)
 
 ## Glow of every plot if this seed were planted here.
 func glows_after(kind: String, plot: int, came := false) -> Array:
-	return _if_put(kind, plot, came, glows)
+	return if_put(kind, plot, came, glows)
+
+## How much this garden has of what a moth wishes for.
+func wished(moth: String) -> int:
+	match C.MOTHS[moth].wish:
+		"kinds": return kinds()
+	return 0
+
+func grants(moth: String) -> bool:
+	return wished(moth) >= C.MOTHS[moth].count
+
+## Would another plant of this kind bring that wish closer?
+func is_wished(moth: String, kind: String) -> bool:
+	match C.MOTHS[moth].wish:
+		"kinds": return not cells.any(func(c): return c != null and c.k == kind)
+	return false
+
+## Can the moth that flies along still do something tonight?
+func can_help() -> bool:
+	return phase == "plant" and helper != "" and helped < night
+
+## Can it take the plant in the first plot to the second? If something grows there, the two trade places.
+func can_trade(a: int, b: int) -> bool:
+	return can_help() and C.MOTHS[helper].help == "trade" and a != b and can_grow(a) and can_grow(b) and cells[a] != null
+
+func _swap(a: int, b: int) -> void:
+	var plant = cells[a]
+	cells[a] = cells[b]
+	cells[b] = plant
+	if home == a or home == b: home = a + b - home
+
+## What something would be after that. Changes nothing.
+func if_traded(a: int, b: int, what: Callable) -> Variant:
+	_swap(a, b)
+	var v = what.call()
+	_swap(a, b)
+	return v
+
+func trade(a: int, b: int) -> bool:
+	if not can_trade(a, b): return false
+	_swap(a, b)
+	helped = night
+	return true
 
 ## Is the seed in this slot the traveler?
 func comes_along(slot: int) -> bool:
@@ -357,7 +406,7 @@ func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
-		"traveler": traveler, "home": home,
+		"traveler": traveler, "home": home, "helper": helper, "helped": helped,
 		# As text: JSON numbers cannot hold 64 bits.
 		"seed": str(rng.seed), "rng": str(rng.state)}
 
@@ -382,6 +431,8 @@ func from_dict(d: Dictionary) -> bool:
 	traveler = d.get("traveler", "") if C.PLANTS.has(d.get("traveler")) else ""
 	home = clampi(int(d.get("home", NOWHERE)), IN_POT, CELLS - 1) if traveler != "" else NOWHERE
 	if (home == IN_POT and saved != traveler) or (home >= 0 and (cells[home] == null or cells[home].k != traveler)): home = NOWHERE
+	helper = d.get("helper", "") if C.MOTHS.has(d.get("helper")) else ""
+	helped = int(d.get("helped", 0))
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))
