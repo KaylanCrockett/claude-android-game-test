@@ -5,6 +5,18 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 5. Stray touches (version 4, tidy run)
+- **What:** four fixes, all for touches that did something the player didn't mean.
+  - Fast taps to hurry dusk picked a charm nobody had seen: at five taps a second, the third one did it. The charm and end screens now ignore touches for 0.8 seconds while they fade in.
+  - "Start a new garden" sits right under "Continue" and threw away a garden in one tap. It now asks for a second tap, in the same words as replacing a plant.
+  - When Android cancels a touch, for a swipe home for example, the game took it as letting go and planted the seed.
+  - A tap during dusk in the first seconds after opening the app stopped dusk from ever ending. Going to the menu and back freed it.
+- **Why:** found by reading the touch code and then making each one happen. Nobody reported them. Nothing about the rules or balance changed, and the bots win exactly as often as before.
+- **Tested:** each fix has a check in `tests/screens.gd` that fails without it. The cancelled touch is sent through the engine, but it hasn't been tried on a phone.
+- **Tidied:** removed an unused function and a drawing that showed nothing. A script error in the screen test used to hang the Build. It now fails after 5 minutes.
+- **Promoted nothing:** version 3 was less than an hour old.
+- **Check next:** does the 0.8 second wait feel gentle or slow? Notes are made the first time they play: 8 ms here for a long one, so maybe a visible hitch at the end of dusk on an old phone. Not measured on one.
+
 ## 4. The pot (version 3)
 - **What:** a pot beside the garden saves one seed for later. Tap or drag a seed into it, and plant it from there any time, even on another night. Saving costs no turn.
 - **Why:** taking the best move each turn needed no planning, the weak spot noted under version 1. Now "not yet" is a real choice. The pot can't be swapped, because then refilling it would always pay and become a chore every turn.

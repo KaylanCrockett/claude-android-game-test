@@ -19,11 +19,12 @@ const GOLD := Color("ffd27a")
 const ROSE := Color("ff8f9a")
 const LEAF := Color("8fe3a4")
 const DRAG_LIFT := 90.0        # The seed floats above the thumb so you can see it.
+const SETTLE := 0.8            # Seconds before a screen that appears by itself takes touches.
 
 var data := {}
 var r := Rules.new()
 var screen := "menu"           # menu, play
-var overlay := ""              # "", charms, leave
+var overlay := ""              # "", charms, leave (the menu asks before a garden is replaced)
 var sound: Node
 var t := 0.0
 var top := 0.0
@@ -43,6 +44,7 @@ var pops := {}                 # plot -> time planted
 var dusk_at := -1.0
 var dusk_order: Array = []
 var dusk_lit := 0
+var ready_at := 0.0            # Touches before this were meant for the last screen.
 var shown_glow := 0.0
 var preview_cache := {}
 var stars: Array = []
@@ -120,6 +122,11 @@ func _continue() -> void:
 		return
 	_enter()
 
+## The menu's way to a new garden: a second tap if it would replace one.
+func _replace_run() -> void:
+	if overlay == "leave": _new_run()
+	else: overlay = "leave"
+
 func _enter() -> void:
 	screen = "play"
 	overlay = ""
@@ -136,6 +143,7 @@ func _enter() -> void:
 func _to_menu() -> void:
 	_store()
 	dusk_at = -1.0
+	ready_at = 0.0
 	screen = "menu"
 	overlay = ""
 
@@ -202,6 +210,9 @@ func _run_dusk() -> void:
 
 func _end_dusk() -> void:
 	dusk_at = -1.0
+	if overlay == "":
+		ready_at = t + SETTLE
+		touching = false
 	r.resolve_dusk()
 	shown_glow = r.total()
 	if r.phase == "lost":
@@ -238,6 +249,10 @@ func _can_plant() -> bool:
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed: _down(e.position)
+		elif e.canceled:
+			# Android took the touch away, for a swipe home for example. Nothing was let go here.
+			touching = false
+			hover = -1
 		else: _up(e.position)
 	elif e is InputEventMouseMotion and touching: _drag(e.position)
 
@@ -247,6 +262,7 @@ func _over_pot(p: Vector2) -> bool:
 	return pot.has_point(p) or (from_card and moved and pot.has_point(p - Vector2(0, DRAG_LIFT)))
 
 func _down(p: Vector2) -> void:
+	if t < ready_at: return
 	touching = true
 	moved = false
 	from_card = false
@@ -303,7 +319,8 @@ func _up(p: Vector2) -> void:
 	if from_card: return
 	armed = -1
 	if dusk_at >= 0:
-		dusk_at = minf(dusk_at, t - dusk_order.size() * 0.13 - 0.8)
+		# Never below 0, which would mean there is no dusk.
+		dusk_at = minf(dusk_at, maxf(0.0, t - dusk_order.size() * 0.13 - 0.8))
 	for i in range(areas.size() - 1, -1, -1):
 		if areas[i][0].has_point(p):
 			areas[i][1].call()
@@ -376,7 +393,7 @@ func _draw_menu() -> void:
 	if not data.run.is_empty():
 		_button(wide, "Continue night %d" % int(data.run.get("night", 1)), _continue, true, 40)
 		wide.position.y += 122
-		_button(wide, "Start a new garden", _new_run, false, 36)
+		_button(wide, "Replaces your garden. Tap again." if overlay == "leave" else "Start a new garden", _replace_run, false, 36)
 	else:
 		wide.position.y += 60
 		_button(wide, "Start a garden", _new_run, true, 40)
@@ -437,6 +454,7 @@ func _draw_play() -> void:
 	elif r.phase == "charm": _draw_charm_choice()
 	elif r.phase in ["won", "lost"]: _draw_end()
 	if overlay == "charms": _draw_charm_list()
+	elif t < ready_at: draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, (ready_at - t) / SETTLE))
 
 func _draw_meter() -> void:
 	var need := r.target()
@@ -484,7 +502,6 @@ func _draw_board() -> void:
 			draw_circle(tag, 20, Color(SKY, 0.85), true, -1.0, true)
 			_text(str(g[i]), tag, 25, INK)
 	if dark:
-		draw_rect(board, Color(SKY, 0.0))
 		for k in dusk_order.size():
 			var f := t - dusk_at - k * 0.13 + 0.35
 			if f <= 0: continue

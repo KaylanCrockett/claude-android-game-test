@@ -43,7 +43,30 @@ func press(label_index: int) -> void:
 	await process_frame
 	await touch(game.areas[label_index][0].get_center())
 
+## Taps fast through dusk, where a charm card is about to appear, and for a moment after.
+func hurry(clock: float, when: String) -> void:
+	game._to_menu()
+	game.t = clock
+	game._new_run()
+	game.r.start(5, "gentle")
+	for i in 6: game.r.cells[i] = {"k": "candle", "age": 0, "bonus": 5}
+	game.r.seeds_left = 1
+	game.picked = 0
+	game._plant(12)
+	var card := Vector2(360, game.bottom - 460)
+	var stop := clock + 8.0
+	while game.t < stop:
+		await touch(card)
+		await create_timer(0.1).timeout
+		if game.r.phase != "dusk": stop = minf(stop, game.t + 0.4)
+	ensure(game.r.phase == "charm", "impatient taps end dusk but pick no charm, " + when)
+	await create_timer(game.SETTLE).timeout
+	await touch(card)
+	ensure(game.r.charms.size() == 1, "a tap after that does pick one")
+
 func _go() -> void:
+	# A script error stops this function without ending the program, so never wait for ever.
+	create_timer(300.0).timeout.connect(func(): print("FAIL the screen test never finished"); quit(1))
 	game = load("res://game/main.tscn").instantiate()
 	root.add_child(game)
 	await create_timer(0.3).timeout
@@ -67,10 +90,23 @@ func _go() -> void:
 	await shot("3_replace_check")
 	await touch(plot(12))
 	ensure(game.r.seeds_left == left - 1, "a second tap replaces it")
+	# Android takes a touch away when it becomes a swipe home. Sent through the engine, as on a phone.
+	var scale: Vector2 = Vector2(root.size) / game.size
+	left = game.r.seeds_left
+	for step in 3:
+		var e: InputEvent = InputEventScreenDrag.new() if step == 1 else InputEventScreenTouch.new()
+		e.position = (game._card(0).get_center() if step == 0 else plot(8) + Vector2(0, game.DRAG_LIFT)) * scale
+		if step != 1:
+			e.pressed = step == 0
+			e.canceled = step == 2
+		Input.parse_input_event(e)
+		for i in 2: await process_frame
+		if step == 1: ensure(game.hover == 8, "a real drag shows where the seed will go")
+	ensure(game.r.seeds_left == left and not game.touching, "a touch that Android cancels plants nothing")
 	await touch(game._card(0).get_center())
 	game._down(plot(7))
 	await shot("4_preview")
-	game._up(Vector2(5, 5) if false else plot(7))
+	game._up(plot(7))
 	# The pot: save by tapping, look at it, plant from it, then save by dragging.
 	game.r.seeds_left = 4
 	left = 4
@@ -116,6 +152,19 @@ func _go() -> void:
 	await shot("5_dusk")
 	await create_timer(3.0).timeout
 	ensure(game.r.phase in ["charm", "lost"], "dusk resolves by itself")
+	await hurry(0.5, "just after opening the app")
+	await hurry(60.0, "later")
+	# A garden in progress is only replaced after a second tap.
+	var night: int = game.r.night
+	game._to_menu()
+	await press(1)
+	ensure(game.screen == "menu" and int(game.data.run.night) == night, "one tap on the menu keeps the garden")
+	await shot("12_replace_garden")
+	game._back()
+	ensure(game.overlay == "", "back cancels it")
+	await press(1)
+	await press(1)
+	ensure(game.screen == "play" and game.r.night == 1, "a second tap starts a new one")
 	var bots = load("res://tests/bots.gd")
 	# Jump to a full late garden for the busiest screens.
 	for seed_value in range(1, 60):

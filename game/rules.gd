@@ -41,9 +41,6 @@ func has(charm: String) -> bool:
 func available_plants() -> Array:
 	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= night)
 
-func new_plants() -> Array:
-	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == night)
-
 func _shuffled(list: Array) -> Array:
 	var a := list.duplicate()
 	for i in range(a.size() - 1, 0, -1):
