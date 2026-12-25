@@ -6,6 +6,21 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 15. What comes after the last light (rethink, no game change)
+- **What:** looked at the game as someone who has lit all fourteen places. Then the map says "All lit. The road goes on", and the only button is "Grow it again". Every garden asks for the same thing, more glow, so there is no reason to go back. Chose the next big feature, **moths with a wish**, and planned it in ROADMAP.md with numbers for every place. VISION.md says now that you set out for something, and that a reward is something new to do.
+- **Gardens look alike.** In winning gardens of the greedy bot, Mirrorleaves are the most common plant at eleven of the fourteen places, about 7 in a garden. On plain ground, Candlecaps, Choirbells and Eldermosses together made up about one plant. So the ground alone doesn't make every garden different.
+- **Three ideas, all tried with bots on Steady:**
+  - *The valley is a garden too.* What you grow most at a place becomes its light, and places joined by the road change each other by the rules the plants have. It needs no new rules, but the best valley is Choirbells almost everywhere, 140 glow, and the best without them has about 110. Every place would want the same garden. Dropped.
+  - *Grafts.* A seed on a living plant joins it, and the plot follows both rules. 95% of gardens were won with 46% more glow, and Eldermoss with Hermit Lily was the best pair by far. All numbers would have to be found again, and it gives no reason for another garden. Dropped, but worth a second look as the help of one moth, once a night.
+  - *Moths with a wish.* Chosen. A bot that wants 7 Choirbells gets them and wins in most gardens, and one that wants all nine kinds in 8 of 10. By accident that happens in none and in 2 of 57 winning gardens. Wanting something hardly costs wins: 53 to 81% for most wishes, where the same bot wins 57% without one. (60 games for each wish, 100 without.)
+- **Why this one:** it gives the lit places a new question each, it makes the way at a fork matter, and the reward changes how you plant. Steps 4 and 5 of the road are part of it now.
+- **Wishes that don't work:** seven Candlecaps or seven Hermit Lilies on plain ground (about 1 in 10), no Mirrorleaves (0 to 4% at eight places, 29% at the best), five bare plots (8%). Four corners of one kind works, but happens by accident in 1 of 4 winning gardens on plain ground, so use it at the Mirror Court.
+- **How the bot wants something:** it adds 6 glow for each step toward the wish when it compares moves, times 0.5 on the first night, rising to 1.1, and times 3 on the last night. That was enough, and `tests/bots.gd` can do the same when wishes go in.
+- **Rough screens** were tried at 540x1170 and 540x960 and fit. Where everything goes is in ROADMAP.md. None of the trial code was kept.
+- **Not known:** the bots plant one move at a time. People plan, so wishes should be easier for them than the table says. Two samples of the same bot differ by up to 10 points at this size.
+- **Promoted nothing:** version 3 can go out from 01:16 UTC on the 26th.
+- **Next:** entry 16 is a build run: step 1, the moth at Old Meadow, behind a switch.
+
 ## 14. The valley wakes up (version 13, polish run)
 - **What:** on the map, the dark land has grass now. When the moths reach a new light, up to seven plants from that garden come up around it, from the bed outward. What was planted most is seen most. Places lit before have their plants right away. The Lantern Gate got a hill of its own to stand on.
 - **Why:** the map is the one screen that keeps everything a player has done, and it was boxes on flat hills. Entry 13 asked for more life in the hills. This makes the garden itself the reward for lighting a place, and it costs no words.
