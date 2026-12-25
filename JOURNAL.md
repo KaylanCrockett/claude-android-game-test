@@ -17,6 +17,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **Menu:** with a garden in progress, the second row is "The road" and "New garden". The very first garden is the first place on the road, so new players find the road by winning.
 - **Saves:** new keys "road" in the file and "place" and "ground" in the garden. `tests/saves/v10.json` is new. The ground is saved with the garden, so a place can be redrawn later without hurting a garden in progress.
 - **Tested:** 23,000 random touches over the map and gardens, with restarts in between, found nothing wrong. The full map takes 188 draw calls. Not tried on an old phone.
+- **The first Build failed, and the fault was in the bots, not the game.** They played on several threads, and Godot 4.4 reads every `const` array through one shared slot. Two threads reading at once can get each other's values: in a test 586 of 2 million numbers were wrong, and text crashed. The bots had this risk since version 9. They now run as separate processes. All their numbers came out the same. Never use threads with the files in `game/`.
 - **Look at:** `20_road_start` to `26_road_lit`.
 - **Not solved:** the road ends after seven places, and the map only says "All lit. The road goes on." Lighting both ways is possible, so the fork decides only the order.
 - **Promoted nothing:** version 3 can go out from 01:16 UTC on the 26th.

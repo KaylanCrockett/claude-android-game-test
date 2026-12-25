@@ -61,59 +61,82 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 			r.plant(slot, plot)
 	return r
 
+## Every level with every bot, and then every place on the road: about as hard as plain ground.
+## The first place is plain ground.
+static func _groups() -> Array:
+	var out := []
+	for level in C.DIFFICULTY:
+		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]): out.append([level, kind, ""])
+	for place in C.PLACES.keys().slice(1): out.append(["steady", "greedy", place])
+	return out
+
+## Plays every nth game and writes down how each one ended.
+func _play_share(games: int, first: int, n: int, path: String) -> void:
+	var out := _groups().map(func(g):
+		return range(first, games, n).map(func(i):
+			var r := play(i + 1, g[0], g[1], g[2])
+			return {"phase": r.phase, "night": r.night, "charms": r.charms}))
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(out))
+
+## Shares the games out over the processor, and returns the ends of all games for each group.
+## Never use threads here: Godot 4.4 reads every const array through one shared slot, so threads
+## get each other's numbers and can crash.
+func _play_all(games: int) -> Array:
+	var n := OS.get_processor_count()
+	var paths := range(n).map(func(i): return ProjectSettings.globalize_path("user://bots_%d.json" % i))
+	for p in paths:
+		if FileAccess.file_exists(p): DirAccess.remove_absolute(p)
+	var jobs := range(n).map(func(i):
+		return OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "tests/bots.gd", "--", str(games), str(i), str(n), paths[i]]))
+	while jobs.any(func(j): return OS.is_process_running(j)): OS.delay_msec(100)
+	var all := _groups().map(func(_g): return [])
+	for p in paths:
+		var share = JSON.parse_string(FileAccess.get_file_as_string(p)) if FileAccess.file_exists(p) else null
+		if not share is Array: return []
+		for g in all.size(): all[g].append_array(share[g])
+	return all
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var games := int(args[0]) if args.size() > 0 else 300
+	quit(1)  # Holds if an error stops this function before its end. Otherwise it would hang.
+	if args.size() == 4:
+		_play_share(games, int(args[1]), int(args[2]), args[3])
+		return
+	var all := _play_all(games)
+	if all.is_empty() or all.any(func(played): return played.size() != games or played.any(func(r): return not (r is Dictionary and r.phase in ["won", "lost"]))):
+		print("FAIL some games were never finished")
+		return
 	var bad := false
 	var hard_wins := {}
-	for level in C.DIFFICULTY:
-		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]):
-			var wins := 0
-			var ends := {}
-			var glow := []
-			glow.resize(8); glow.fill(0)
-			var with := {}
-			# Every game has its own dice, so sharing them out over the processor changes nothing.
-			var played := []
-			played.resize(games)
-			var all := WorkerThreadPool.add_group_task(func(g): played[g] = play(g + 1, level, kind), games, -1, true)
-			WorkerThreadPool.wait_for_group_task_completion(all)
-			for r in played:
-				if r.phase == "stuck": bad = true
-				var won: bool = r.phase == "won"
-				wins += int(won)
-				if not won: ends[r.night] = ends.get(r.night, 0) + 1
-				for c in r.charms:
-					var w = with.get(c, [0, 0])
-					with[c] = [w[0] + int(won), w[1] + 1]
-			print("%s %s: %d%% won, lost on night %s" % [level, kind, 100 * wins / games, ends])
-			var rate := 100 * wins / games
-			if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
-				print("FAIL %s should be won %s%% of the time" % [level, FAIR[level]])
-				bad = true
-			if level != "gentle": hard_wins[kind] = hard_wins.get(kind, 0) + wins
-			if kind == "random" and rate > 10:
-				print("FAIL random play should not win")
-				bad = true
-			if kind == "greedy" and level == "steady":
-				var names := with.keys()
-				names.sort_custom(func(a, b): return float(with[a][0]) / with[a][1] > float(with[b][0]) / with[b][1])
-				for c in names: print("   with %-13s %3d%% of %d" % [c, 100 * with[c][0] / with[c][1], with[c][1]])
-	# Every place on the road should be about as hard as plain ground. The first one is plain ground.
-	for place in C.PLACES.keys().slice(1):
-		var played := []
-		played.resize(games)
-		var all := WorkerThreadPool.add_group_task(func(g): played[g] = play(g + 1, "steady", "greedy", place), games, -1, true)
-		WorkerThreadPool.wait_for_group_task_completion(all)
+	for i in all.size():
+		var level: String = _groups()[i][0]
+		var kind: String = _groups()[i][1]
+		var place: String = _groups()[i][2]
+		var wins := 0
 		var ends := {}
-		for r in played:
-			if r.phase != "won": ends[r.night] = ends.get(r.night, 0) + 1
-			if r.phase == "stuck": bad = true
-		var rate := 100 * played.filter(func(r): return r.phase == "won").size() / games
-		print("steady greedy at %s: %d%% won, lost on night %s" % [C.PLACES[place].name, rate, ends])
-		if rate < FAIR.steady[0] or rate > FAIR.steady[1]:
-			print("FAIL it should be won %s%% of the time" % [FAIR.steady])
+		var with := {}
+		for r in all[i]:
+			var won: bool = r.phase == "won"
+			wins += int(won)
+			if not won: ends[int(r.night)] = ends.get(int(r.night), 0) + 1
+			for c in r.charms:
+				var w = with.get(c, [0, 0])
+				with[c] = [w[0] + int(won), w[1] + 1]
+		var rate := 100 * wins / games
+		print("%s %s%s: %d%% won, lost on night %s" % [level, kind, " at " + C.PLACES[place].name if place != "" else "", rate, ends])
+		if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
+			print("FAIL this should be won %s%% of the time" % [FAIR[level]])
 			bad = true
+		if kind == "random" and rate > 10:
+			print("FAIL random play should not win")
+			bad = true
+		if place != "": continue
+		if level != "gentle": hard_wins[kind] = hard_wins.get(kind, 0) + wins
+		if kind == "greedy" and level == "steady":
+			var names := with.keys()
+			names.sort_custom(func(a, b): return float(with[a][0]) / with[a][1] > float(with[b][0]) / with[b][1])
+			for c in names: print("   with %-13s %3d%% of %d" % [c, 100 * with[c][0] / with[c][1], with[c][1]])
 	print("Steady and Wild together: %s" % hard_wins)
 	if hard_wins.saver <= hard_wins.greedy:
 		print("FAIL saving a seed should win more often than never saving")
