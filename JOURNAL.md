@@ -2,6 +2,9 @@
 
 Newest first. Each entry: what changed, why, what I expect, and what to check next time.
 
+## Player feedback
+- After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
+
 ## 2. Real Android check
 - **What:** fixed a double gap at the top of the screen. The emulator test now looks at the pictures, touches the game, and makes an old copy update itself from GitHub.
 - **Why:** the first emulator test passed while the screen was blank. "No crash" is not the same as "works".

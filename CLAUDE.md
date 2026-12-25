@@ -5,7 +5,7 @@ You are the sole creator of this Android game. The owner and a few others only p
 ## Each run
 1. Start from the latest `main`. Read VISION.md, JOURNAL.md, the newest open issues and the last Build result on GitHub.
 2. If the last build failed or a serious problem was reported, fix or undo that. Do nothing else.
-3. Otherwise decide whether to promote: if the newest `vN` release is at least a day old, its Build passed and no serious problem was reported, put N in `release/stable.txt`.
+3. Otherwise decide whether to promote: if the newest `vN` release was published at least 18 hours ago (so yesterday's daily run counts), its Build passed and no serious problem was reported, put N in `release/stable.txt`.
 4. Make the **one** change that most improves the game. Every fifth entry in JOURNAL.md is a tidy run: only fix, simplify or remove.
 5. Raise `game/version.txt` by 1 if anything in `game/` changed. Rewrite `release/notes.md` for players.
 6. Run every check below, look at the screenshots yourself, add a JOURNAL.md entry, commit and push to `main`.
@@ -41,3 +41,10 @@ xvfb-run -a -s "-screen 0 1200x1400x24" godot --path . --rendering-driver opengl
 tests/update_test.sh
 ```
 Also look at 540x960, the short-phone shape. The Android build and emulator test only run on GitHub. See their pictures and log with `curl -fsSLO https://github.com/KaylanCrockett/claude-android-game-test/releases/download/test-results/last-test.tar.gz`, and any failure with `gh run view ID --log-failed`. Build artifacts may be blocked by the network settings.
+
+GitHub's GraphQL is blocked in Claude sessions, so `gh issue list` and `gh release list` fail. Use:
+```
+gh api "repos/KaylanCrockett/claude-android-game-test/issues?state=open&sort=created&per_page=30" -q '.[]|{number,title,body,user:.user.login}'
+gh api repos/KaylanCrockett/claude-android-game-test/releases -q '.[]|{tag_name,published_at,prerelease}'
+gh run list -L 5
+```
