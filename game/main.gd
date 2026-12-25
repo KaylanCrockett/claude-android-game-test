@@ -40,6 +40,7 @@ var touching := false
 var from_card := false
 var moved := false
 var armed := -1                # Occupied plot waiting for a second tap.
+var charm_aim := -1            # Charm waiting for a second tap. The garden shows what it would do.
 var pops := {}                 # plot -> time planted
 var dusk_at := -1.0
 var dusk_order: Array = []
@@ -133,6 +134,7 @@ func _enter() -> void:
 	picked = -1
 	armed = -1
 	hover = -1
+	charm_aim = -1
 	pops = {}
 	dusk_at = -1.0
 	shown_glow = r.total()
@@ -210,6 +212,7 @@ func _run_dusk() -> void:
 
 func _end_dusk() -> void:
 	dusk_at = -1.0
+	charm_aim = -1
 	if overlay == "":
 		ready_at = t + SETTLE
 		touching = false
@@ -229,8 +232,12 @@ func _end_dusk() -> void:
 			data.best[r.difficulty] = {"night": reached, "glow": r.last_glow}
 	_store()
 
-func _pick_charm(slot: int) -> void:
-	if r.pick_charm(slot):
+## The first tap shows what a charm would do, the second keeps it.
+func _tap_charm(slot: int) -> void:
+	if charm_aim != slot:
+		charm_aim = slot
+		sound.note(3 + slot, 0.25, true)
+	elif r.pick_charm(slot):
 		preview_cache = {}
 		sound.note(7)
 		_buzz(18)
@@ -255,6 +262,9 @@ func _input(e: InputEvent) -> void:
 			hover = -1
 		else: _up(e.position)
 	elif e is InputEventMouseMotion and touching: _drag(e.position)
+
+func _aimed_charm() -> String:
+	return r.charm_offer[charm_aim] if r.phase == "charm" and charm_aim >= 0 and charm_aim < r.charm_offer.size() else ""
 
 ## Is the picked card being put in the pot?
 func _over_pot(p: Vector2) -> bool:
@@ -353,7 +363,7 @@ func _button(rect: Rect2, label: String, act: Callable, main := false, px := 34)
 	areas.append([rect, act])
 
 func _card(i: int) -> Rect2:
-	var n := maxi(1, r.offer.size())
+	var n := maxi(1, r.charm_offer.size() if r.phase == "charm" else r.offer.size())
 	var gap := 14.0
 	var w := (size.x - 44.0 - gap * (n - 1)) / n
 	return Rect2(22 + i * (w + gap), bottom - 262, w, 262)
@@ -454,26 +464,30 @@ func _draw_play() -> void:
 	elif r.phase == "charm": _draw_charm_choice()
 	elif r.phase in ["won", "lost"]: _draw_end()
 	if overlay == "charms": _draw_charm_list()
-	elif t < ready_at: draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, (ready_at - t) / SETTLE))
+	elif t < ready_at and r.phase != "charm": draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, (ready_at - t) / SETTLE))
 
 func _draw_meter() -> void:
-	var need := r.target()
+	# While choosing a charm, tonight is done and tomorrow is what matters.
+	var ahead := r.phase == "charm"
+	var need := r.target(r.night + 1) if ahead else r.target()
 	var bar := Rect2(22, top + 146, size.x - 44, 26)
 	var now := int(round(shown_glow))
 	_text(str(now), Vector2(22, top + 110), 58, LEAF if now >= need else INK, HORIZONTAL_ALIGNMENT_LEFT)
 	var w := FONT.get_string_size(str(now), HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
 	_text("glow", Vector2(34 + w, top + 118), 28, DIM, HORIZONTAL_ALIGNMENT_LEFT)
-	_text("Night %d needs %d" % [r.night, need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text("Tomorrow needs %d" % need if ahead else "Night %d needs %d" % [r.night, need], Vector2(size.x - 22, top + 118), 30, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_box(bar, SOIL, 13)
 	var plan := -1
 	if picked >= 0 and hover >= 0: plan = _preview(picked, hover)
 	elif picked >= 0 and armed >= 0: plan = _preview(picked, armed)
+	elif _aimed_charm() != "": plan = r.total_with(_aimed_charm())
 	if plan > now: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, float(plan) / need)), 26)), Color(GOLD, 0.35), 13)
 	if now > 0: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, shown_glow / need)), 26)), LEAF if now >= need else GOLD, 13)
 
 func _draw_board() -> void:
 	var dark := r.phase == "dusk"
 	var g := r.glows()
+	var then := g if _aimed_charm() == "" else r.glows_with(_aimed_charm())
 	var aim := hover if hover >= 0 else armed
 	for i in 25:
 		var cell := Rect2(board.position + Vector2(i % 5, i / 5) * plot_size, Vector2(plot_size, plot_size)).grow(-5)
@@ -500,7 +514,7 @@ func _draw_board() -> void:
 		if i != hover:
 			var tag := at + Vector2(plot_size * 0.3, plot_size * 0.32)
 			draw_circle(tag, 20, Color(SKY, 0.85), true, -1.0, true)
-			_text(str(g[i]), tag, 25, INK)
+			_text(str(then[i]), tag, 25, LEAF if then[i] > g[i] else INK)
 	if dark:
 		for k in dusk_order.size():
 			var f := t - dusk_at - k * 0.13 + 0.35
@@ -510,6 +524,12 @@ func _draw_board() -> void:
 			var start := Vector2(size.x * (0.1 + 0.8 * fmod(k * 0.618, 1.0)), -40)
 			var q := 1.0 - pow(1.0 - clampf(f / 0.75, 0, 1), 2.0)
 			Art.moth(self, start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0)
+	elif r.phase == "charm":
+		# The moths stay, and move aside so the plants can be seen.
+		var spot := Vector2(0.2, 0.2).lerp(Vector2(0.5, 0.28), clampf((ready_at - t) / SETTLE, 0, 1))
+		for i in 25:
+			if r.cells[i] != null:
+				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + spot) * plot_size + Vector2(0, sin(t * 1.4 + i) * 3), 12, t * 0.12 + i, 1.0)
 
 func _info_room() -> Rect2:
 	return Rect2(22, pot.position.y, pot.position.x - 36, pot.size.y)
@@ -537,9 +557,13 @@ func _draw_info() -> void:
 		line = "Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there."
 		more = ""
 		col = INK
+	_say(line, more, col)
+
+## One line beside the pot, with smaller text under it.
+func _say(line: String, more: String, col: Color) -> void:
 	var room := _info_room()
-	_text(line, Vector2(room.get_center().x, room.get_center().y - (22 if more != "" else 0)), 32, col)
-	if more != "": _para(more, Rect2(room.position + Vector2(0, 50), Vector2(room.size.x, 50)), 25)
+	_text(line, Vector2(room.get_center().x, room.get_center().y - (28 if more != "" else 0)), 32, col)
+	if more != "": _para(more, Rect2(room.position + Vector2(0, 43), Vector2(room.size.x, 50)), 25)
 
 func _draw_pot() -> void:
 	var mid := pot.get_center().x
@@ -573,26 +597,21 @@ func _veil() -> void:
 	areas = [[Rect2(Vector2.ZERO, size), func(): pass]]
 
 func _draw_charm_choice() -> void:
-	_veil()
-	var mid := size.x / 2
-	var y := bottom - 780.0
-	for i in 3: Art.moth(self, Vector2(mid + (i - 1) * 90, y - 130 + sin(t * 2 + i) * 14), 20, t + i, 1.0)
-	_text("The moths found you", Vector2(mid, y - 50), 54)
-	_text("%d glow, %d needed. Keep one charm." % [r.last_glow, r.target()], Vector2(mid, y + 6), 29, DIM)
-	y += 52
-	for i in r.charm_offer.size():
-		var c = C.CHARMS[r.charm_offer[i]]
-		var b := Rect2(40, y + i * 182, size.x - 80, 164)
-		_box(b, PANEL, 28, SOIL_EDGE)
-		_text(c.name, Vector2(mid, b.position.y + 46), 38, GOLD)
-		_para(c.text, Rect2(b.position + Vector2(28, 74), Vector2(b.size.x - 56, 84)), 28, INK)
-		areas.append([b, _pick_charm.bind(i)])
-	var fresh := C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == r.night + 1)
-	if not fresh.is_empty():
-		var names := fresh.map(func(k): return C.PLANTS[k].name)
-		_text("New seeds tomorrow: " + ", ".join(names), Vector2(mid, y + 578), 25, DIM)
+	var aimed := _aimed_charm()
+	if aimed != "":
+		var gain := r.total_with(aimed) - r.total()
+		_say("%+d glow" % gain if gain > 0 else "Helps later", "Tap again to keep %s." % C.CHARMS[aimed].name, LEAF if gain > 0 else INK)
 	else:
-		_text("Tomorrow needs %d glow." % r.target(r.night + 1), Vector2(mid, y + 578), 27, DIM)
+		var fresh := C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == r.night + 1).map(func(k): return C.PLANTS[k].name)
+		_say("The moths found you", "Keep one charm." + ("" if fresh.is_empty() else " New seeds tomorrow: %s." % ", ".join(fresh)), INK)
+	_draw_pot()
+	for i in r.charm_offer.size():
+		var c := _card(i)
+		areas.append([c, _tap_charm.bind(i)])
+		c.position.y += 320.0 * pow(clampf((ready_at - t) / SETTLE, 0, 1), 2.0) - (12 if charm_aim == i else 0)
+		_box(c, PANEL, 26, GOLD if charm_aim == i else SOIL_EDGE)
+		_text(C.CHARMS[r.charm_offer[i]].name, c.position + Vector2(c.size.x / 2, 48), 30, GOLD)
+		_para(C.CHARMS[r.charm_offer[i]].text, Rect2(c.position + Vector2(12, 84), Vector2(c.size.x - 24, 170)), 26, INK)
 
 func _draw_end() -> void:
 	_veil()

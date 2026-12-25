@@ -39,6 +39,11 @@ func _init() -> void:
 	check(garden(["cw"], ["wild_mix"]).total(), 4 + 5 + 4, "wild mix")
 	check(garden(["c"], ["cornerstone", "warm_soil"]).total(), 11, "charms add up")
 
+	var look := garden(["", "", " wc"], ["cornerstone"])
+	check([look.total_with("heartwood"), look.glows_with("heartwood")[12]], [1 + 8, 8], "a charm can be tried on the garden")
+	check(look.total_with("wild_mix"), look.total() + 4, "also one that lifts the whole garden")
+	check([look.charms, look.total()], [["cornerstone"], 5], "trying a charm changes nothing")
+
 	var r := Rules.new()
 	r.start(42)
 	r.offer = ["candle"]

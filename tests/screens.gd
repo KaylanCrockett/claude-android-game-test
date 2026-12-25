@@ -53,16 +53,25 @@ func hurry(clock: float, when: String) -> void:
 	game.r.seeds_left = 1
 	game.picked = 0
 	game._plant(12)
-	var card := Vector2(360, game.bottom - 460)
+	var card := Vector2(360, game.bottom - 131)
 	var stop := clock + 8.0
 	while game.t < stop:
 		await touch(card)
 		await create_timer(0.1).timeout
 		if game.r.phase != "dusk": stop = minf(stop, game.t + 0.4)
-	ensure(game.r.phase == "charm", "impatient taps end dusk but pick no charm, " + when)
+	ensure(game.r.phase == "charm" and game.charm_aim < 0, "impatient taps end dusk but pick no charm, " + when)
 	await create_timer(game.SETTLE).timeout
+	var want: String = game.r.charm_offer[1]
 	await touch(card)
-	ensure(game.r.charms.size() == 1, "a tap after that does pick one")
+	ensure(game._card(1).has_point(card), "those taps were on the middle charm")
+	ensure(game.r.charms.is_empty() and game._aimed_charm() == want, "a tap after that shows what a charm would do")
+	await touch(plot(3))
+	ensure(game.r.charms.is_empty(), "touching the garden meanwhile keeps nothing")
+	await touch(game._card(2).get_center())
+	await touch(card)
+	ensure(game.r.charms.is_empty() and game._aimed_charm() == want, "looking at another charm keeps nothing")
+	await touch(card)
+	ensure(game.r.charms == [want] and game.r.night == 2 and game._aimed_charm() == "", "a second tap keeps it")
 
 func _go() -> void:
 	# A script error stops this function without ending the program, so never wait for ever.
@@ -176,6 +185,11 @@ func _go() -> void:
 	await shot("6_late_garden")
 	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
 	await shot("7_charm")
+	await touch(game._card(1).get_center())
+	await shot("13_charm_shown")
+	await press(1)
+	ensure(game.overlay == "charms", "the charms you have can be looked up while choosing")
+	game._back()
 	game.r.phase = "lost"; game.r.last_glow = 41
 	await shot("9_lost")
 	quit(1 if bad else 0)

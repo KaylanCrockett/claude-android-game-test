@@ -1,5 +1,5 @@
-Fixed: taps that land by accident.
-- Tapping to hurry dusk along no longer picks a charm before you have seen it. The charms now fade in first.
-- Starting a new garden from the menu asks for a second tap if you still have one growing.
-- Swiping home while touching a seed no longer plants it.
-- Tapping during dusk right after opening the game no longer leaves it stuck.
+Your garden stays in view while you choose a charm.
+- Tap a charm to see what it would do: the numbers on your plants change before you decide. Tap it again to keep it.
+- The top bar shows how much glow tomorrow needs, so you can choose for that.
+- You can look up the charms you already have while choosing the next one.
+- The moths stay and rest beside your plants for a while.

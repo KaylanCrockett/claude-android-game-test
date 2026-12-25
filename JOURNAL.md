@@ -5,6 +5,17 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 6. See a charm before you keep it (version 5)
+- **What:** choosing a charm no longer covers the garden. The three charms come up where the seeds were. Tapping one shows its result: the plants it changes get green numbers, and the total is shown beside the pot. A second tap keeps it. The bar at the top shows what tomorrow needs, and the moths rest beside the plants.
+- **Why:** the charm is the biggest choice of the night, and it was made blind, with the garden hidden and no result shown. That broke the first rule in VISION.md. It works like the seeds now: tap, look, decide.
+- **Measured first:** 300 bot games each, planting greedily. Keeping the charm that adds the most glow right now won 87% on Steady and 63% on Wild. Random charms won 63% and 32%, and the worst one 48% and 21%. So the number is good advice, and charms matter more than the pot does.
+- **Watch the difficulty:** nothing about the rules changed, and the bots in `tests/bots.gd` still keep random charms, so their win rates did not move. People will win more often than those bots, now that good charms are easier to spot. If Wild gets too easy, raise its scale, don't hide the number again.
+- **Words:** more than half of all offers add nothing at that moment (Compost, Long Dusk). They say "Helps later" instead of "+0", because Compost is the strongest of all.
+- **Cost:** one more tap a night. In return a stray tap can't keep a charm any more.
+- **Tested:** the check for impatient taps had to move to where the charms are now. It still fails if the 0.8 second wait is taken out.
+- **Promoted nothing:** versions 3 and 4 were both about an hour old.
+- **Next idea:** do the same for seeds. Holding one over a plot shows only the total, not which neighbors gain or lose. And the end screen still hides the finished garden, which deserves to be seen.
+
 ## 5. Stray touches (version 4, tidy run)
 - **What:** four fixes, all for touches that did something the player didn't mean.
   - Fast taps to hurry dusk picked a charm nobody had seen: at five taps a second, the third one did it. The charm and end screens now ignore touches for 0.8 seconds while they fade in.

@@ -144,6 +144,19 @@ func total() -> int:
 	for v in glows(): t += v
 	return t
 
+## Glow of every plot, and then of the whole garden, if this charm were kept. Changes nothing.
+func glows_with(charm: String) -> Array:
+	charms.append(charm)
+	var g := glows()
+	charms.pop_back()
+	return g
+
+func total_with(charm: String) -> int:
+	charms.append(charm)
+	var t := total()
+	charms.pop_back()
+	return t
+
 func _make(kind: String, plot: int) -> Dictionary:
 	return {"k": kind, "age": 0, "bonus": 4 if cells[plot] != null and has("compost") else 0}
 
