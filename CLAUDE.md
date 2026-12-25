@@ -40,4 +40,4 @@ godot --headless --path . -s tests/bots.gd -- 150
 xvfb-run -a -s "-screen 0 1200x1400x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 540x1170 -s tests/screens.gd -- build/shots
 tests/update_test.sh
 ```
-Also look at 540x960, the short-phone shape. The Android build and emulator test only run on GitHub.
+Also look at 540x960, the short-phone shape. The Android build and emulator test only run on GitHub. See their pictures and log with `gh release download test-results -p last-test.tar.gz`, and any failure with `gh run view ID --log-failed`. Build artifacts may be blocked by the network settings.

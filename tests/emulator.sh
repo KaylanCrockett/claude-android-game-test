@@ -12,7 +12,9 @@ adb shell input tap $((w/2)) $((h*68/100)); sleep 4; adb exec-out screencap -p >
 adb shell input swipe $((w/6)) $((h*88/100)) $((w/2)) $((h*50/100)) 700; sleep 3; adb exec-out screencap -p > $out/3_planted.png
 adb logcat -d > $out/log.txt
 grep "GLOAM" $out/log.txt
+alive() { adb shell pidof $app >/dev/null; }
+alive || { echo "--- why it closed"; grep -nE "godot|gloamgarden|AndroidRuntime|DEBUG  *:|libc  *:|lowmemorykiller|SCRIPT" $out/log.txt | cut -c1-260 | tail -120; }
 grep -q "GLOAM healthy" $out/log.txt || { echo "FAIL the app never became healthy"; exit 1; }
-adb shell pidof $app >/dev/null || { echo "FAIL the app is no longer running"; exit 1; }
+alive || { echo "FAIL the app is no longer running"; exit 1; }
 if grep -E "SCRIPT ERROR|FATAL EXCEPTION" $out/log.txt; then echo "FAIL errors in the log"; exit 1; fi
 echo "ok   runs on Android"

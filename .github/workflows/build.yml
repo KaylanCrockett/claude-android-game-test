@@ -89,6 +89,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: emulator, path: build/emulator }
+      - name: Share pictures and log where Claude can read them
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls build/emulator build/shots
+          tar czf last-test.tar.gz -C build emulator shots
+          gh release view test-results >/dev/null 2>&1 || gh release create test-results --prerelease --title "Test pictures" --notes "Screenshots and log from the newest build. Not a download."
+          gh release upload test-results last-test.tar.gz --clobber
   publish:
     if: github.ref == 'refs/heads/main'
     needs: [build, emulator]
