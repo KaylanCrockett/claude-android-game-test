@@ -122,6 +122,14 @@ static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.
 				c.draw_line(at + Vector2(p.x * 0.7, 0.24) * r, q, col, r * 0.06, true)
 				_dot(c, q, r * 0.12, pale)
 
+static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
+	var clay := Color("b9775a")
+	var body := PackedVector2Array([at + Vector2(-0.8, -0.3) * r, at + Vector2(0.8, -0.3) * r, at + Vector2(0.55, 0.75) * r, at + Vector2(-0.55, 0.75) * r])
+	c.draw_colored_polygon(body, clay.darkened(0.2))
+	body.append(body[0])
+	c.draw_polyline(body, clay.darkened(0.2), 2.0, true)
+	c.draw_line(at + Vector2(-0.95, -0.4) * r, at + Vector2(0.95, -0.4) * r, clay, r * 0.36, true)
+
 static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> void:
 	var flap := 0.55 + 0.45 * absf(sin(t * 14.0))
 	glow(c, at, r * 3.0, Color("fff3cf"), 0.35 * a)

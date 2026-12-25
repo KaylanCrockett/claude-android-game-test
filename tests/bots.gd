@@ -5,6 +5,33 @@ const C := preload("res://game/content.gd")
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
+## Best seed and plot right now: [glow, slot, plot].
+static func _best(r: Object, slots: Array, dice: RandomNumberGenerator) -> Array:
+	var b := [-1.0, 0, 0]
+	for s in slots:
+		for p in 25:
+			# Prefer empty plots a little, as a person would.
+			var v: float = r.preview(r.seed_in(s), p) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
+			if v > b[0]: b = [v, s, p]
+	return b
+
+## The greedy move, but another seed goes in the pot first if it would be worth a lot next turn.
+static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
+	var slots := range(r.offer.size())
+	if r.saved != "": slots.append(Rules.POT)
+	var now := _best(r, slots, dice)
+	if r.saved == "" and r.offer.size() > 1:
+		var kind: String = r.offer[now[1]]
+		var old = r.cells[now[2]]
+		r.cells[now[2]] = r._make(kind, now[2])
+		slots.erase(now[1])
+		var next := _best(r, slots, dice)
+		r.cells[now[2]] = old
+		if next[0] - now[0] >= 10:
+			r.save_seed(next[1])
+			now[1] = r.offer.find(kind)
+	r.plant(now[1], now[2])
+
 static func play(seed_value: int, level: String, kind: String) -> Object:
 	var r := Rules.new()
 	r.start(seed_value, level)
@@ -20,19 +47,15 @@ static func play(seed_value: int, level: String, kind: String) -> Object:
 			r.resolve_dusk()
 		elif r.phase == "charm":
 			r.pick_charm(dice.randi_range(0, r.charm_offer.size() - 1))
+		elif kind == "saver":
+			_save_and_plant(r, dice)
 		else:
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
 			if kind == "greedy":
-				var best := -1.0
-				for s in r.offer.size():
-					for p in 25:
-						# Prefer empty plots a little, as a person would.
-						var v := r.preview(r.offer[s], p) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
-						if v > best:
-							best = v
-							slot = s
-							plot = p
+				var b := _best(r, range(r.offer.size()), dice)
+				slot = b[1]
+				plot = b[2]
 			r.plant(slot, plot)
 	return r
 
@@ -40,8 +63,9 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var games := int(args[0]) if args.size() > 0 else 300
 	var bad := false
+	var hard_wins := {}
 	for level in C.DIFFICULTY:
-		for kind in ["random", "greedy"]:
+		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]):
 			var wins := 0
 			var ends := {}
 			var glow := []
@@ -61,6 +85,7 @@ func _init() -> void:
 			if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
 				print("FAIL %s should be won %s%% of the time" % [level, FAIR[level]])
 				bad = true
+			if level != "gentle": hard_wins[kind] = hard_wins.get(kind, 0) + wins
 			if kind == "random" and rate > 10:
 				print("FAIL random play should not win")
 				bad = true
@@ -68,4 +93,8 @@ func _init() -> void:
 				var names := with.keys()
 				names.sort_custom(func(a, b): return float(with[a][0]) / with[a][1] > float(with[b][0]) / with[b][1])
 				for c in names: print("   with %-13s %3d%% of %d" % [c, 100 * with[c][0] / with[c][1], with[c][1]])
+	print("Steady and Wild together: %s" % hard_wins)
+	if hard_wins.saver <= hard_wins.greedy:
+		print("FAIL saving a seed should win more often than never saving")
+		bad = true
 	quit(1 if bad else 0)

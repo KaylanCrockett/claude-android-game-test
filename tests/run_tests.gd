@@ -56,6 +56,33 @@ func _init() -> void:
 	r.pick_charm(0)
 	check(r.glows()[7], 5, "eldermoss grows overnight")
 
+	# The pot.
+	var q := Rules.new()
+	q.start(7)
+	q.offer = ["hermit", "candle", "wall"]
+	check(q.save_seed(Rules.POT), false, "the pot can't be saved into itself")
+	check(q.save_seed(0), true, "a seed goes in the pot")
+	check([q.saved, q.offer, q.seeds_left], ["hermit", ["candle", "wall"], C.SEEDS_PER_NIGHT], "saving costs no turn")
+	check(q.save_seed(0), false, "the pot holds only one")
+	check(q.preview(q.seed_in(Rules.POT), 3), 9, "a saved seed can be previewed")
+	q.plant(0, 0)
+	check([q.saved, q.offer.size()], ["hermit", 3], "it stays while other seeds are planted")
+	var q2 := Rules.new()
+	q2.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	check(q2.saved, "hermit", "it survives closing the game")
+	check(q.plant(Rules.POT, 24), true, "it can be planted")
+	check([q.cells[24].k, q.saved, q.seeds_left], ["hermit", "", C.SEEDS_PER_NIGHT - 2], "then the pot is empty")
+	check(q.plant(Rules.POT, 23), false, "an empty pot plants nothing")
+	q.saved = "wall"
+	q.seeds_left = 1
+	q.plant(0, 1)
+	q.phase = "charm"
+	q.charm_offer = ["harmony"]
+	q.pick_charm(0)
+	check(q.saved, "wall", "it keeps overnight")
+	q.start(8)
+	check(q.saved, "", "a new garden starts with an empty pot")
+
 	# A saved game must carry on exactly as if it had never been closed.
 	var a := Rules.new()
 	a.start(99)
@@ -75,6 +102,7 @@ func _init() -> void:
 		if not d.get("run", {}).is_empty():
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
+			if name == "v3.json": check(g.saved, "hermit", "the pot keeps its seed: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
 	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")

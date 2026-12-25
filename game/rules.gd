@@ -5,11 +5,13 @@ const C := preload("res://game/content.gd")
 const SIZE := 5
 const CELLS := SIZE * SIZE
 const MIDDLE := 12
+const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
 
 var cells: Array = _bare()          # null, or {"k": kind, "age": nights lived, "bonus": int}
 var night := 1
 var seeds_left := 0
 var offer: Array = []
+var saved := ""                # One seed kept in the pot for later, or "".
 var charms: Array = []
 var charm_offer: Array = []
 var phase := "plant"           # plant, dusk, charm, won, lost
@@ -22,6 +24,7 @@ func start(seed_value: int, level := "steady") -> void:
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
 	cells = _bare()
 	night = 1
+	saved = ""
 	charms = []
 	charm_offer = []
 	last_glow = 0
@@ -155,10 +158,22 @@ func preview(kind: String, plot: int) -> int:
 	cells[plot] = old
 	return t
 
+## The kind in this slot, or "" if there is none.
+func seed_in(slot: int) -> String:
+	if slot == POT: return saved
+	return offer[slot] if slot >= 0 and slot < offer.size() else ""
+
+## Saving is free, but the pot holds one seed until that seed is planted.
+func save_seed(slot: int) -> bool:
+	if phase != "plant" or saved != "" or slot < 0 or slot >= offer.size() or offer.size() < 2: return false
+	saved = offer.pop_at(slot)
+	return true
+
 func plant(slot: int, plot: int) -> bool:
-	if phase != "plant" or slot < 0 or slot >= offer.size() or plot < 0 or plot >= CELLS:
+	if phase != "plant" or seed_in(slot) == "" or plot < 0 or plot >= CELLS:
 		return false
-	cells[plot] = _make(offer[slot], plot)
+	cells[plot] = _make(seed_in(slot), plot)
+	if slot == POT: saved = ""
 	seeds_left -= 1
 	if seeds_left <= 0:
 		offer = []
@@ -191,7 +206,7 @@ func pick_charm(slot: int) -> bool:
 	return true
 
 func to_dict() -> Dictionary:
-	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(),
+	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow,
 		# As text: JSON numbers cannot hold 64 bits.
@@ -199,9 +214,9 @@ func to_dict() -> Dictionary:
 
 ## False when the data cannot be a real game. Unknown plants and charms are dropped.
 func from_dict(d: Dictionary) -> bool:
-	var saved = d.get("cells")
-	if not (saved is Array) or saved.size() != CELLS: return false
-	cells = saved.map(func(c):
+	var plots = d.get("cells")
+	if not (plots is Array) or plots.size() != CELLS: return false
+	cells = plots.map(func(c):
 		if c is Dictionary and C.PLANTS.has(c.get("k")):
 			return {"k": c.k, "age": int(c.get("age", 0)), "bonus": int(c.get("bonus", 0))}
 		return null)
@@ -210,6 +225,7 @@ func from_dict(d: Dictionary) -> bool:
 	charms = d.get("charms", []).filter(func(c): return C.CHARMS.has(c))
 	charm_offer = d.get("charm_offer", []).filter(func(c): return C.CHARMS.has(c))
 	offer = d.get("offer", []).filter(func(k): return C.PLANTS.has(k))
+	saved = d.get("saved", "") if C.PLANTS.has(d.get("saved")) else ""
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))

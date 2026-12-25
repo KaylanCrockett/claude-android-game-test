@@ -15,7 +15,7 @@ Every turn is one small, clear choice: which of three seeds, and where. The dept
 - Moths with tastes: some come only for certain colors or shapes
 - Garden shapes other than a 5 by 5 square
 - A record of gardens you've finished, to look back at
-- Planning ahead: seeing the next seeds, or saving one for later
+- Planning ahead: seeing the next seeds (saving one came in version 3)
 
 ## Not this game
 Reflexes, waiting, daily chores, collecting for its own sake, or long text.

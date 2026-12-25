@@ -30,6 +30,7 @@ var top := 0.0
 var bottom := 0.0
 var board := Rect2()
 var plot_size := 0.0
+var pot := Rect2()             # Between the garden and the cards. Keeps one seed for later.
 var areas: Array = []          # [Rect2, Callable]
 var picked := -1
 var hover := -1
@@ -85,11 +86,12 @@ func _layout() -> void:
 			var k := size.y / full.y
 			top += maxf(0, safe.position.y) * k
 			bottom -= maxf(0, full.y - safe.end.y) * k
-	var side := minf(size.x - 44.0, (bottom - top) - 560.0)
+	var side := minf(size.x - 44.0, (bottom - top) - 576.0)
 	plot_size = side / 5.0
-	var room_top := top + 210.0
-	var room_bottom := bottom - 350.0
+	var room_top := top + 192.0
+	var room_bottom := bottom - 384.0
 	board = Rect2((size.x - side) / 2.0, room_top + maxf(0, (room_bottom - room_top - side) / 2.0), side, side)
+	pot = Rect2(size.x - 22 - 128, (board.end.y + bottom - 274) / 2.0 - 50, 128, 100)
 
 func _process(dt: float) -> void:
 	t += dt
@@ -150,7 +152,7 @@ func _buzz(ms: int) -> void:
 
 func _preview(slot: int, plot: int) -> int:
 	var key := slot * 100 + plot
-	if not preview_cache.has(key): preview_cache[key] = r.preview(r.offer[slot], plot)
+	if not preview_cache.has(key): preview_cache[key] = r.preview(r.seed_in(slot), plot)
 	return preview_cache[key]
 
 func _plant(plot: int) -> void:
@@ -164,6 +166,18 @@ func _plant(plot: int) -> void:
 	sound.note(clampi((r.total() - before) / 2, 0, 10))
 	_store()
 	if r.phase == "dusk": _start_dusk()
+
+func _save_seed() -> void:
+	if not r.save_seed(picked):
+		note("The pot is full.")
+		return
+	preview_cache = {}
+	picked = -1
+	armed = -1
+	if not data.seen.has("pot"): data.seen.append("pot")
+	_buzz(18)
+	sound.note(5, 0.5, true)
+	_store()
 
 func _start_dusk() -> void:
 	dusk_at = t + 0.5
@@ -227,12 +241,18 @@ func _input(e: InputEvent) -> void:
 		else: _up(e.position)
 	elif e is InputEventMouseMotion and touching: _drag(e.position)
 
+## Is the picked card being put in the pot?
+func _over_pot(p: Vector2) -> bool:
+	if picked < 0 or picked == Rules.POT or hover >= 0: return false
+	return pot.has_point(p) or (from_card and moved and pot.has_point(p - Vector2(0, DRAG_LIFT)))
+
 func _down(p: Vector2) -> void:
 	touching = true
 	moved = false
 	from_card = false
 	finger = p
 	hover = -1
+	note_until = 0.0
 	if _can_plant():
 		for i in r.offer.size():
 			if _card(i).has_point(p):
@@ -241,14 +261,24 @@ func _down(p: Vector2) -> void:
 				from_card = true
 				sound.note(3 + i, 0.25, true)
 				return
+		if r.saved != "" and pot.has_point(p):
+			picked = Rules.POT
+			armed = -1
+			from_card = true
+			sound.note(3, 0.25, true)
+			return
 		if picked >= 0: hover = _plot_at(p)
 		elif _plot_at(p) >= 0 and r.cells[_plot_at(p)] == null: note("Pick a seed below first.")
 
 func _drag(p: Vector2) -> void:
-	if p.distance_to(finger) > 14.0: moved = true
+	# The pot is so close to the garden that a shaky tap on it must not count as a drag.
+	if p.distance_to(finger) > 14.0 and not (from_card and picked == Rules.POT and pot.has_point(p)): moved = true
 	if moved: finger = p
-	if _can_plant() and picked >= 0:
+	if _can_plant() and picked >= 0 and (moved or not from_card):
 		hover = _plot_at(p - Vector2(0, DRAG_LIFT) if from_card else p)
+		# On short phones a seed held over the bottom row has the thumb on the pot's top edge.
+		# Further down, the player is aiming for the pot itself.
+		if from_card and picked != Rules.POT and pot.has_point(p) and p.y > pot.position.y + 36: hover = -1
 
 func _up(p: Vector2) -> void:
 	if not touching: return
@@ -263,6 +293,10 @@ func _up(p: Vector2) -> void:
 		_plant(plot)
 		return
 	hover = -1
+	if _can_plant() and _over_pot(p):
+		_save_seed()
+		return
+	if _can_plant() and picked < 0 and pot.has_point(p): note("Pick a seed, then tap the pot to save it.")
 	if _can_plant() and not from_card and _plot_at(p) >= 0 and picked < 0 and r.cells[_plot_at(p)] != null:
 		armed = _plot_at(p)
 		return
@@ -314,9 +348,9 @@ func _draw() -> void:
 	else: _draw_play()
 	if t < note_until:
 		var w := FONT.get_string_size(note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 56
-		var y := board.end.y + 14 if screen == "play" else bottom - 160
-		_box(Rect2((size.x - w) / 2, y, w, 60), Color("3a4478"), 30)
-		_text(note_text, Vector2(size.x / 2, y + 30), 28)
+		var at := _info_room().get_center() if screen == "play" else Vector2(size.x / 2, bottom - 130)
+		_box(Rect2(at - Vector2(w / 2, 30), Vector2(w, 60)), Color("3a4478"), 30)
+		_text(note_text, at, 28)
 
 func _draw_sky() -> void:
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([SKY, SKY, LOW, LOW]))
@@ -390,13 +424,16 @@ func _draw_play() -> void:
 	_draw_meter()
 	_draw_board()
 	if r.phase == "plant" and dusk_at < 0:
-		_draw_info()
+		if t >= note_until: _draw_info()
+		_draw_pot()
 		for i in r.offer.size(): _draw_card(i)
 		if touching and from_card and moved and picked >= 0:
-			Art.plant(self, r.offer[picked], finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
+			Art.plant(self, r.seed_in(picked), finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
 	elif r.phase == "dusk":
-		_text("Dusk falls. The moths are looking.", Vector2(mid, board.end.y + 62), 34)
-		_text("Tap to hurry", Vector2(mid, board.end.y + 108), 26, DIM)
+		var at := _info_room().get_center()
+		_text("Dusk falls. The moths are looking.", at - Vector2(0, 22), 32)
+		_text("Tap to hurry", at + Vector2(0, 22), 26, DIM)
+		_draw_pot()
 	elif r.phase == "charm": _draw_charm_choice()
 	elif r.phase in ["won", "lost"]: _draw_end()
 	if overlay == "charms": _draw_charm_list()
@@ -431,7 +468,7 @@ func _draw_board() -> void:
 		var kind := ""
 		var a := 1.0
 		if i == hover and picked >= 0:
-			kind = r.offer[picked]
+			kind = r.seed_in(picked)
 			a = 0.6
 		elif r.cells[i] != null: kind = r.cells[i].k
 		if kind == "": continue
@@ -457,23 +494,49 @@ func _draw_board() -> void:
 			var q := 1.0 - pow(1.0 - clampf(f / 0.75, 0, 1), 2.0)
 			Art.moth(self, start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0)
 
+func _info_room() -> Rect2:
+	return Rect2(22, pot.position.y, pot.position.x - 36, pot.size.y)
+
 func _draw_info() -> void:
-	var at := Vector2(size.x / 2, board.end.y + 44)
 	var plot := hover if hover >= 0 else armed
+	var line := "%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"]
+	var more := "" if data.seen.has("pot") else "The pot can save one for later."
+	var col := DIM
 	if picked >= 0 and plot >= 0:
 		var change := _preview(picked, plot) - r.total()
-		var s := "%+d glow" % change
-		if r.cells[plot] != null:
-			s += ", replaces %s" % C.PLANTS[r.cells[plot].k].name
-			if armed >= 0: s += ". Tap again."
-		_text(s, at, 32, LEAF if change > 0 else ROSE)
-	elif armed >= 0 and r.cells[armed] != null:
-		var p = C.PLANTS[r.cells[armed].k]
-		_text("%s: %s" % [p.name, p.text], at, 27)
+		line = "%+d glow" % change
+		col = LEAF if change > 0 else ROSE
+		more = "" if r.cells[plot] == null else "Replaces %s.%s" % [C.PLANTS[r.cells[plot].k].name, " Tap again." if armed >= 0 else ""]
+	elif touching and _over_pot(finger):
+		line = "Save for later" if r.saved == "" else "The pot is full."
+		more = ""
+		col = INK if r.saved == "" else ROSE
+	elif picked == Rules.POT or (armed >= 0 and r.cells[armed] != null):
+		var kind: String = r.saved if picked == Rules.POT else r.cells[armed].k
+		line = C.PLANTS[kind].name
+		more = C.PLANTS[kind].text
+		col = Art.HUE[kind].lightened(0.3)
 	elif data.played <= 1 and r.night == 1 and r.seeds_left == C.SEEDS_PER_NIGHT:
-		_text("Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there.", at, 32)
+		line = "Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there."
+		more = ""
+		col = INK
+	var room := _info_room()
+	_text(line, Vector2(room.get_center().x, room.get_center().y - (22 if more != "" else 0)), 32, col)
+	if more != "": _para(more, Rect2(room.position + Vector2(0, 50), Vector2(room.size.x, 50)), 25)
+
+func _draw_pot() -> void:
+	var mid := pot.get_center().x
+	var edge := SOIL_EDGE
+	if picked == Rules.POT: edge = GOLD
+	elif touching and _over_pot(finger): edge = GOLD if r.saved == "" else ROSE
+	elif picked >= 0 and r.saved == "": edge = DIM
+	_box(pot, PANEL if picked == Rules.POT else SOIL, 22, edge)
+	if r.saved != "":
+		Art.plant(self, r.saved, Vector2(mid, pot.position.y + 38), 34, sin(t))
+		Art.pot(self, Vector2(mid, pot.position.y + 73), 23)
 	else:
-		_text("%d seed%s left tonight" % [r.seeds_left, "" if r.seeds_left == 1 else "s"], at, 30, DIM)
+		Art.pot(self, Vector2(mid, pot.position.y + 38), 28)
+		_text("Save one", Vector2(mid, pot.position.y + 80), 23, INK if edge != SOIL_EDGE else DIM)
 
 func _draw_card(i: int) -> void:
 	var c := _card(i)
@@ -485,7 +548,8 @@ func _draw_card(i: int) -> void:
 	var four := r.offer.size() > 3
 	Art.plant(self, kind, c.position + Vector2(c.size.x / 2, 66), 46, sin(t + i))
 	_text(p.name, c.position + Vector2(c.size.x / 2, 132), 24 if four else 30, Art.HUE[kind].lightened(0.3))
-	_para(p.text, Rect2(c.position + Vector2(10, 152), Vector2(c.size.x - 20, 104)), 22 if four else 24, Color("c9cfe8"))
+	var side := maxf(10, (c.size.x - 270) / 2)
+	_para(p.text, Rect2(c.position + Vector2(side, 152), Vector2(c.size.x - side * 2, 104)), 22 if four else 24, Color("c9cfe8"))
 
 func _veil() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(SKY, 0.9))

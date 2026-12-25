@@ -71,6 +71,36 @@ func _go() -> void:
 	game._down(plot(7))
 	await shot("4_preview")
 	game._up(Vector2(5, 5) if false else plot(7))
+	# The pot: save by tapping, look at it, plant from it, then save by dragging.
+	game.r.seeds_left = 4
+	left = 4
+	var kept: String = game.r.offer[1]
+	await touch(game._card(1).get_center())
+	await touch(game.pot.get_center())
+	ensure(game.r.saved == kept and game.r.offer.size() == 2, "tapping the pot saves the picked seed")
+	ensure(game.r.seeds_left == left, "saving a seed costs nothing")
+	await touch(game.pot.get_center() - Vector2(16, 10), game.pot.get_center() + Vector2(16, 10))
+	ensure(game.picked == 9 and game.r.seeds_left == left, "a shaky tap on the pot only picks its seed")
+	await shot("10_pot")
+	await touch(plot(24))
+	ensure(game.r.cells[24] != null and game.r.cells[24].k == kept and game.r.saved == "", "the saved seed can be planted")
+	kept = game.r.offer[0]
+	await touch(game._card(0).get_center(), game.pot.get_center() + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.saved == kept, "dragging a seed to the pot saves it")
+	game._down(game._card(0).get_center())
+	game._drag(game.pot.get_center() + Vector2(0, game.DRAG_LIFT))
+	await shot("11_full_pot")
+	game._up(game.pot.get_center() + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.saved == kept and game.r.offer.size() == 2, "a full pot refuses another seed")
+	await touch(game.pot.get_center(), plot(23) + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.cells[23] != null and game.r.cells[23].k == kept and game.r.saved == "", "the saved seed can be dragged out")
+	# On short phones the pot and the bottom row are close enough to mix up.
+	kept = game.r.offer[0]
+	await touch(game._card(0).get_center(), game.pot.get_center())
+	ensure(game.r.saved == kept, "a thumb on the pot saves, even below the bottom row")
+	kept = game.r.offer[0]
+	await touch(game._card(0).get_center(), plot(24) + Vector2(0, game.DRAG_LIFT))
+	ensure(game.r.cells[24].k == kept and game.r.offer.size() == 3, "a seed held over the bottom corner is planted there")
 	while game.r.phase == "plant":
 		var best := -1
 		var bs := 0
@@ -93,7 +123,7 @@ func _go() -> void:
 		if game.r.phase == "won": break
 	await shot("8_won")
 	game.r.phase = "plant"; game.r.seeds_left = 3; game.r.charms = ["deep_pockets", "heartwood", "compost"]
-	game.r._deal(); game.preview_cache = {}
+	game.r._deal(); game.r.saved = "mirror"; game.preview_cache = {}
 	await shot("6_late_garden")
 	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
 	await shot("7_charm")

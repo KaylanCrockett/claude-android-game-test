@@ -5,15 +5,20 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 ## Player feedback
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 4. The pot (version 3)
+- **What:** a pot beside the garden saves one seed for later. Tap or drag a seed into it, and plant it from there any time, even on another night. Saving costs no turn.
+- **Why:** taking the best move each turn needed no planning, the weak spot noted under version 1. Now "not yet" is a real choice. The pot can't be swapped, because then refilling it would always pay and become a chore every turn.
+- **Balance:** a new bot saves a seed when it would be worth much more next turn. Over 150 games each it won 70% against 66% on Steady, and 46% against 36% on Wild. An earlier run of 600 games, which includes the same 150, gave 72 against 69 and 42 against 38, so expect a small gain that could still be partly luck. The greedy bot's own numbers did not move. The bots check now fails if saving stops being worth it.
+- **Fixed while looking at pictures:** a full pot lit up gold under a second seed as if it would take it. It now turns red. `11_full_pot` shows this.
+- **Learned:** on short phones the pot and the bottom row are close, and a thumb on the pot once planted in the bottom row. Keep checking 540x960.
+- **Also:** promoted nothing, because version 2 is already the stable one. The bots take about twice as long now, 4 minutes here.
+- **Check next:** people plan better than this bot, so watch whether Wild gets too easy. Entry 5 is a tidy run.
+
 ## 3. Fix the update test (no game change)
 - **What:** the emulator test now also waits for Android to settle before it starts the old copy of the app, and it keeps that part's log as `emulator/log_update.txt` in the test pictures.
 - **And:** it hides Android's "isn't responding" pop-ups, and fails if our own app is the one not responding.
 - **Why:** the last Build failed with "never saw: GLOAM installed version", on a commit that only changed text. The log shows Godot starting twice in one process: Android restarted the app window just after an install, the crash noted under version 1. The first start already waited for this, the second did not. The first try at a fix then failed earlier: a "Pixel Launcher isn't responding" pop-up from the emulator covered the game. Look at the pictures before the log, they showed it at once.
 - **Not proven:** the emulator only runs on GitHub, so this rests on the log and one passing Build at best. If it happens again, read `log_update.txt` for what triggered the restart. Don't just wait longer.
-- **Ready for the next run:** a pot that saves one seed for later, version 3. It was held back because a run that fixes a Build does nothing else. If it is still the best change: `git apply tools/pot.patch`, delete the patch file, run the checks, log it, push.
-  - Aimed at the known weak spot, that greedy play needs no planning. The pot holds one seed and can't be swapped, because with swapping it would always pay to refill it, a chore every turn.
-  - Over 600 bot games each, saving for a good spot won 72% against 69% on Steady and 42% against 38% on Wild. That is a small gain and could be partly luck. People plan better than this bot, so watch whether Wild gets too easy.
-  - All checks passed on it at both screen shapes. The 540x960 run caught a thumb on the pot planting in the bottom row, so keep checking that shape.
 
 ## 2. Real Android check
 - **What:** fixed a double gap at the top of the screen. The emulator test now looks at the pictures, touches the game, and makes an old copy update itself from GitHub.
