@@ -47,6 +47,7 @@ var difficulty := "steady"
 var last_glow := 0
 var moons: Array = []          # One for each night: a key of C.MOONS, or "". Empty in gardens from before version 8.
 var beam := 0                  # The column the moonbeam falls on.
+var instead := {}              # Kinds that stayed behind, and the one from the road that is dealt in place of each, see choices.
 var place := ""                # A key of C.PLACES, or "" for a garden that isn't on the road.
 var ground := PLAIN            # One letter for each plot. Kept in the save, so a place can change later.
 var _near_lists: Array = _known(PLAIN)[0]   # These two are for this ground.
@@ -54,8 +55,9 @@ var _edges: Array = _known(PLAIN)[1]
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
-func start(seed_value: int, level := "steady", where := "", along := "", moths := []) -> void:
+func start(seed_value: int, level := "steady", where := "", along := "", moths := [], swaps := {}) -> void:
 	rng.seed = seed_value
+	_choose_nine(swaps)
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
 	place = where if C.PLACES.has(where) else ""
 	var land := "".join(C.PLACES[place].ground) if place != "" else PLAIN
@@ -113,8 +115,16 @@ func _begin_night() -> void:
 func has(charm: String) -> bool:
 	return charms.has(charm)
 
-func available_plants() -> Array:
-	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= night)
+## Leaves behind what can be, for what was found on the road. Whatever isn't a fair swap is left out.
+func _choose_nine(swaps: Dictionary) -> void:
+	instead = {}
+	for k in swaps:
+		if C.PLANTS.has(k) and C.PLANTS[k].night < C.NEVER and swaps[k] in C.FOUND and not swaps[k] in instead.values(): instead[k] = swaps[k]
+
+## The nine kinds that are dealt in this garden, sooner or later, or only those that are by this night.
+## One from the road comes on the same night as the one that stayed behind for it.
+func choices(by := C.NIGHTS) -> Array:
+	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= by).map(func(k): return instead.get(k, k))
 
 func _shuffled(list: Array) -> Array:
 	var a := list.duplicate()
@@ -126,7 +136,7 @@ func _shuffled(list: Array) -> Array:
 	return a
 
 func _deal() -> void:
-	offer = _shuffled(available_plants()).slice(0, 4 if has("deep_pockets") else 3)
+	offer = _shuffled(choices(night)).slice(0, 4 if has("deep_pockets") else 3)
 
 ## The seeds that will be dealt after the next one is planted, if a moth tells. What is planted doesn't change them.
 ## At the end of a night there are none to tell: they depend on the charm.
@@ -290,12 +300,31 @@ func _own_glow(k: String, c: Dictionary, i: int, near: Array) -> int:
 	if k == "elder": return 3 + int(c.age) * (3 if has("deep_time") else 2)
 	if k == "stray": return 4
 	if k == C.WEED: return C.WEED_GLOW
-	return 0  # A Mirrorleaf only copies, see glows.
+	if k == "shade": return 13
+	if k == "arch": return 2 if not _between(i) else 16 if has("keystone") else 12
+	if k == "bean": return 2 * _in_row(i / SIZE) + (3 if has("bean_poles") and _is_full(i / SIZE) else 0)
+	if k == "echo": return 3 if has("long_echo") else 0
+	return 0  # A Mirrorleaf only copies, and so does an Echo, see glows.
 
 func _beside(i: int, near: Array) -> int:
 	var count := 0
 	for n: int in near[i]:
 		if cells[n] != null: count += 1
+	return count
+
+## Do two of a kind stand left and right of this plot, or above and below it? They needn't touch it.
+func _between(i: int) -> bool:
+	var x := i % SIZE
+	return (x > 0 and x < SIZE - 1 and _alike(i - 1, i + 1)) or (i >= SIZE and i < CELLS - SIZE and _alike(i - SIZE, i + SIZE))
+
+func _alike(a: int, b: int) -> bool:
+	return plants_in(a).any(func(c): return grows(c.k, b))
+
+## How many plots in this row have a plant.
+func _in_row(y: int) -> int:
+	var count := 0
+	for i in range(y * SIZE, y * SIZE + SIZE):
+		if cells[i] != null: count += 1
 	return count
 
 ## How many different kinds grow in these plots.
@@ -309,7 +338,7 @@ func _kinds_in(plots: Array) -> int:
 			c = c.get("with")
 	return seen.size()
 
-## Glow of every plot. Order: own rule with bonuses and lanterns, mirrors, middle plot, moonlight, ghosts.
+## Glow of every plot. Order: own rule with bonuses, lanterns and nightshades, what copies, middle plot, moonlight, ghosts.
 ## So nothing ever copies or doubles the glow of a ghost.
 func glows() -> Array:
 	var g := []
@@ -319,7 +348,9 @@ func glows() -> Array:
 	var lift := 3 if has("long_wick") else 2
 	var stones := has("cornerstone")
 	var rich := ground.contains(RICH)
+	var dim := 2 if has("soft_dark") else 3
 	var mirrors := []
+	var echoes := []
 	for i in CELLS:
 		var c = cells[i]
 		if c == null: continue
@@ -331,14 +362,22 @@ func glows() -> Array:
 			elif k == "lantern":
 				for n: int in near[i]:
 					if cells[n] != null: g[n] += lift
+			elif k == "shade":
+				for n: int in near[i]:
+					if cells[n] != null: g[n] -= dim
+			elif k == "echo": echoes.append(i)
 			c = c.get("with")
 		if stones and _edges[i] == 2: g[i] += 4
 		if rich and ground[i] == RICH: g[i] += C.RICH_GLOW
+	# Nothing copies a plot where something else copies.
 	for i in mirrors:
 		var best := 0
 		for n: int in near[i]:
-			if cells[n] != null and not mirrors.has(n): best = maxi(best, g[n])
+			if cells[n] != null and not mirrors.has(n) and not echoes.has(n): best = maxi(best, g[n])
 		g[i] += best
+	for i in echoes:
+		var across: int = CELLS - 1 - i
+		if not mirrors.has(across) and not echoes.has(across): g[i] += g[across]
 	if has("heartwood"): g[MIDDLE] *= 2
 	for i in moonlit(): g[i] *= 2
 	for left in ghosts: g[left[0]] += left[2]
@@ -349,14 +388,17 @@ func garden_bonus() -> int:
 	var b := 0
 	if has("tidy_rows"):
 		for y in SIZE:
-			var bare := 0
-			var grown := 0
-			for i in range(y * SIZE, y * SIZE + SIZE):
-				if cells[i] != null: grown += 1
-				elif can_grow(i): bare += 1
-			if grown > 0 and bare == 0: b += 5
+			if _is_full(y): b += 5
 	if has("wild_mix"): b += 2 * kinds()
 	return b
+
+## Does something grow in this row, and no plot in it is bare?
+func _is_full(y: int) -> bool:
+	var grown := 0
+	for i in range(y * SIZE, y * SIZE + SIZE):
+		if cells[i] != null: grown += 1
+		elif can_grow(i): return false
+	return grown > 0
 
 ## How many different kinds grow here.
 func kinds() -> int:
@@ -616,10 +658,6 @@ func brought(kind := "") -> String:
 	if help() == "bring": return C.MOTHS[helper].brings
 	return kind if help() == "choose" and kind in choices() else ""
 
-## Every kind that is dealt sooner or later.
-static func choices() -> Array:
-	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night < C.NEVER)
-
 ## What something would be if it were. Changes nothing.
 func if_sent(i: int, what: Callable, kind := "") -> Variant:
 	return _if_done(_send.bind(i, kind), what) if _can_send(i, kind) else what.call()
@@ -639,7 +677,7 @@ func _send(i: int, kind: String) -> void:
 		"shine": shines = i % SIZE
 		"bring", "choose": _put(_make(brought(kind), i), i, false)
 		"haunt":
-			ghosts = ghosts + [[i, cells[i].k, ceili((glows()[i] - haunting(i)) / 2.0)]]
+			ghosts = ghosts + [[i, cells[i].k, maxi(0, ceili((glows()[i] - haunting(i)) / 2.0))]]
 			_clear(i)
 		"dig":
 			_lay(ground.left(i) + POND + ground.substr(i + 1))
@@ -719,8 +757,12 @@ func resolve_dusk() -> void:
 	else:
 		phase = "charm"
 		var pool := C.CHARMS.keys().filter(func(c):
-			return not has(c) and (c != "heartwood" or can_grow(MIDDLE) or is_old(MIDDLE)) and (not C.CHARM_NEEDS.has(c) or C.PLANTS[C.CHARM_NEEDS[c]].night <= night + 1))
+			return not has(c) and (c != "heartwood" or can_grow(MIDDLE) or is_old(MIDDLE)) and (not C.CHARM_NEEDS.has(c) or _may_be_there(C.CHARM_NEEDS[c])))
 		charm_offer = _shuffled(pool).slice(0, 3)
+
+## Does this kind grow here, or can it be planted tomorrow? One that stayed behind may have come along, or have been here before.
+func _may_be_there(kind: String) -> bool:
+	return kind == saved or kind in choices(night + 1) or range(CELLS).any(func(i): return grows(kind, i))
 
 ## Can two charms be kept this time?
 func can_reign() -> bool:
@@ -801,7 +843,7 @@ func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
-		"traveler": traveler, "home": home, "helper": helper, "helpers": helpers.duplicate(), "rests": rests, "shines": shines, "ripe": ripe,
+		"traveler": traveler, "home": home, "instead": instead.duplicate(), "helper": helper, "helpers": helpers.duplicate(), "rests": rests, "shines": shines, "ripe": ripe,
 		"ties": ties.duplicate(true), "ghosts": ghosts.duplicate(true),
 		"helped": helpers.get(helper, 0),  # Only for versions before 21.
 		# As text: JSON numbers cannot hold 64 bits.
@@ -822,6 +864,7 @@ func from_dict(d: Dictionary) -> bool:
 		if not other.is_empty(): real["with"] = other
 		return real)
 	night = clampi(int(d.get("night", 1)), 1, C.NIGHTS)
+	_choose_nine(d.get("instead", {}))
 	seeds_left = int(d.get("seeds_left", 0))
 	charms = d.get("charms", []).filter(func(c): return C.CHARMS.has(c))
 	charm_offer = d.get("charm_offer", []).filter(func(c): return C.CHARMS.has(c))

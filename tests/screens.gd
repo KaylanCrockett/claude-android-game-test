@@ -916,7 +916,7 @@ func choose() -> void:
 	await touch(at)
 	ensure(not game._choosing(), "and so does another tap on the moth")
 	await touch(at)
-	var last: int = game.Rules.choices().find("mirror")
+	var last: int = game.r.choices().find("mirror")
 	await touch(game._tile(last).get_center())
 	ensure(game._choosing() and game.chosen == "mirror", "a tap on a kind chooses it, even if its seeds only come later")
 	game._down(plot(8))
@@ -1247,7 +1247,7 @@ func swarm() -> void:
 	await touch(game._tile(9).get_center())
 	ensure(game._gathering() and not game._choosing(), "from there the way back leads to the others")
 	await touch(tile_of("oldlady"))
-	await touch(game._tile(game.Rules.choices().find("mirror")).get_center())
+	await touch(game._tile(game.r.choices().find("mirror")).get_center())
 	await touch(plot(2))
 	ensure(g.cells[2].k == "mirror" and g.seeds_left == tonight - 1 and not game._gathering() and not game._choosing(), "and one of them can be planted")
 	await turn_to("truelove")
@@ -2090,6 +2090,72 @@ func whats_new() -> void:
 	await reopen(save)
 	ensure(game.news.is_empty() and not game.news_ahead and game.data.news == now, "for someone who never played nothing is new")
 
+## Plants from the road, in a garden that has all four. No garden starts with them yet.
+func found() -> void:
+	var g := with_moth("oldlady")
+	game.data.seen.append("oldlady")
+	g.start(5, "steady", "", "", ["oldlady"], {"candle": "shade", "choir": "bean", "gossip": "echo", "elder": "arch"})
+	game._enter()
+	for k in [[0, "huddle"], [1, "shade"], [6, "wall"], [7, "arch"], [8, "wall"], [10, "bean"], [11, "lantern"], [13, "mirror"], [18, "huddle"]]:
+		g.cells[k[0]] = {"k": k[1], "age": 0, "bonus": 0}
+	g.night = 3
+	g.offer = ["echo", "shade", "bean"]
+	await shot("220_plants_from_the_road")
+	ensure([1, 7, 10].map(func(i): return g.glows()[i]) == [13, 12, 2 * 3 + 2], "each of them glows by its own rule")
+	await touch(game._card(0).get_center())
+	game._down(plot(14))
+	await process_frame
+	var said: Array = game._glows_ahead()
+	ensure(said[10] == 8 + 2 and said[14] == said[10] and game.said[0] == "+12 glow", "an Echo across from a bean shows beforehand that both gain")
+	await shot("221_echo_shown")
+	game._up(plot(14))
+	ensure(g.cells[14].k == "echo" and g.glows() == said, "and then they do")
+	for i in [1, 7, 10, 14]:
+		await touch(plot(i))
+		var p: Dictionary = game.C.PLANTS[g.cells[i].k]
+		ensure(game.said == [p.name, p.text], "a tap says what it does: " + p.name)
+		if i == 10: await shot("222_what_a_bean_does")
+	g.charms = ["deep_pockets"]
+	g.offer = game.C.FOUND.duplicate()
+	game.armed = -1
+	await shot("223_four_of_them")
+	for i in 4:
+		var room: float = game._card(i).size.x - 20
+		ensure(game._split(game.C.PLANTS[g.offer[i]].text, 22, room).size() <= 4, "its rule fits on a small card: " + g.offer[i])
+	var at: Vector2 = game._perch().get_center()
+	await touch(at)
+	await shot("224_nine_with_them")
+	ensure(color(game._tile(6).get_center() + Vector2(-4.8, -21.8)).get_luminance() > 0.95, "a tile shows what is dealt, and not what stayed behind")
+	var side: Rect2 = game._tile(4)
+	ensure(range(94, 108, 2).all(func(y): return apart(color(Vector2(side.end.x - 5, side.position.y + y)), color(Vector2(side.end.x - 5, side.position.y + 70))) < 0.05), "and a long name stays inside of it")
+	await touch(game._tile(0).get_center())
+	ensure(game.chosen == "shade" and not "candle" in g.choices(), "the moth with every kind has them, and none that stayed behind")
+	await touch(game._tile(8).get_center())
+	ensure(game.chosen == "arch", "each in the place of another")
+	await touch(at)
+	# The next morning, and what a charm of their own does.
+	g.night = 1
+	g.charms = []
+	g.phase = "charm"
+	g.charm_offer = ["soft_dark", "keystone", "bean_poles"]
+	await create_timer(0.1).timeout
+	ensure(game.said[1] == "Keep one charm. New seeds tomorrow: Runner Bean, Lanternroot, Arch.", "the evening before, they are said to come instead of the others")
+	await shot("225_their_charms")
+	await touch(game._card(1).get_center())
+	ensure(game._glows_ahead()[7] == g.glows()[7] + 4, "a charm about one of them shows on it")
+	await touch(game._card(1).get_center())
+	ensure(g.charms == ["keystone"] and g.night == 2, "and can be kept")
+	ensure(g.offer.all(func(k): return k in g.choices(2)), "then they are dealt")
+	game._store()
+	await reopen(Save.read())
+	game._continue()
+	ensure(game.r.to_dict() == g.to_dict() and game.r.choices() == g.choices(), "closing the game keeps which nine they are")
+	game._to_menu()
+	game.data.run = {}
+	game._new_run()
+	ensure(game.r.instead.is_empty(), "and the next garden has the old nine")
+	game._to_menu()
+
 func _go() -> void:
 	game = load("res://game/main.tscn").instantiate()
 	root.add_child(game)
@@ -2237,6 +2303,7 @@ func _go() -> void:
 	await home()
 	await murk()
 	await whats_new()
+	await found()
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")

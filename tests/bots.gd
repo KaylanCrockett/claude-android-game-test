@@ -13,7 +13,14 @@ const HOME := {"with 5": [10, 40], "with 13": [75, 99]}
 ## Where weeds grow, how much more often a bot that closes them in has to win than one that doesn't care.
 const CARE := 15
 ## Bots with everyone take ten times as long as others, and don't need as many games to show that they nearly always win.
-const FEWER := {"with 13": 0.4}
+## Nor do those that only have to show that a trick doesn't work.
+const FEWER := {"with 13": 0.4, "loves": 0.5}
+## How much more often a bot may win with a plant from the road in place of its weakest one, at least and at most.
+## And how much more often with a Nightshade where little touches than where all does, because no plant should be best everywhere.
+const FOUND := [0, 30]
+const GROUND := 10
+## The kinds that bots leave behind for what they found on the road, in this order.
+const LEFT := ["candle", "choir", "elder"]
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
@@ -131,7 +138,7 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 			return r.send(best)
 		"choose":
 			var best := []
-			for k in Rules.choices():
+			for k in r.choices():
 				for i in 25:
 					if not r.can_send(i): continue
 					var v: int = r.if_sent(i, r.total, k)
@@ -181,6 +188,14 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 static func _moth(kind: String) -> String:
 	return kind.get_slice(" ", 1) if " " in kind else ""
 
+## What was found on the road and is dealt to a kind of bot: as in "found shade" and "loves shade", or many as in "found shade bean".
+## The first of them is dealt in place of the first in LEFT, and so on.
+static func _swaps(kind: String) -> Dictionary:
+	var out := {}
+	if kind.get_slice(" ", 0) in ["found", "loves"]:
+		for k in kind.split(" ").slice(1): out[LEFT[out.size()]] = k
+	return out
+
 ## The moths that help a kind of bot: as in "with magpie" or "with magpie luna", or as many as in "with 6", others in every game.
 static func _company(kind: String, seed_value: int) -> Array:
 	if not kind.begins_with("with"): return []
@@ -202,7 +217,8 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 	var r := Rules.new()
 	var kinds: Array = C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= C.NIGHTS)
 	var along: String = kinds[seed_value % kinds.size()] if place != "" and place != C.PLACES.keys()[0] else ""
-	r.start(seed_value, level, place, along, _company(kind, seed_value))
+	r.start(seed_value, level, place, along, _company(kind, seed_value), _swaps(kind))
+	var loves := "choir" if kind == "bells" else _moth(kind) if kind.begins_with("loves") else ""
 	var dice := RandomNumberGenerator.new()
 	dice.seed = seed_value * 7 + 3
 	var steps := 0
@@ -225,7 +241,7 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
 			if kind != "random":
 				var slots := range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) or (r.who("keep") != "" and r.saved != "") else [])
-				var b := _best_of_two(r, slots, dice) if r.who("tell") != "" else _best(r, slots, dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "", kind != "careless")
+				var b := _best_of_two(r, slots, dice) if r.who("tell") != "" else _best(r, slots, dice, loves, _moth(kind) if kind.begins_with("wants") else "", kind != "careless")
 				slot = _keep_one(r, b[1], dice)
 				plot = b[2]
 				if _get_helps(r, true, b[0]): continue
@@ -239,6 +255,8 @@ static func _groups() -> Array:
 	for level in C.DIFFICULTY:
 		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]): out.append([level, kind, ""])
 	out.append(["steady", "bells", ""])
+	for k in C.FOUND: out.append_array([["steady", "found " + k, ""], ["steady", "loves " + k, ""]])
+	for place in ["hill", "pools"]: out.append(["steady", "found shade", place])
 	for place in C.PLACES.keys().slice(1):
 		for kind in HOME if C.PLACES[place].has("moths") else ["greedy"]: out.append(["steady", kind, place])
 		if "".join(C.PLACES[place].ground).contains(Rules.WEEDY): out.append(["steady", "careless", place])
@@ -247,7 +265,7 @@ static func _groups() -> Array:
 	return out
 
 static func _games(kind: String, games: int) -> int:
-	return ceili(games * FEWER.get(kind, 1.0))
+	return ceili(games * FEWER.get(kind, FEWER.get(kind.get_slice(" ", 0), 1.0)))
 
 ## Plays every nth game and writes down how each one ended.
 func _play_share(games: int, first: int, n: int, path: String) -> void:
@@ -291,7 +309,7 @@ func _init() -> void:
 	var steady := {}
 	var wild := {}
 	var by_accident := {}
-	var cared := {}  # Place -> how often the bot before won there. The careless one comes right after the greedy one.
+	var before := {}  # Place -> how often the bot before won there. The careless one comes right after the greedy one.
 	for i in all.size():
 		var level: String = _groups()[i][0]
 		var kind: String = _groups()[i][1]
@@ -309,10 +327,13 @@ func _init() -> void:
 		var rate: int = 100 * wins / all[i].size()
 		var moth := _moth(kind)
 		print("%s %s%s: %d%% won, lost on night %s" % [level, kind, " at " + C.PLACES[place].name if place != "" else "", rate, ends])
-		if kind == "careless" and rate > cared[place] - CARE:
+		if kind == "careless" and rate > before[place] - CARE:
 			print("FAIL closing the weeds in should win more often than leaving them be")
 			bad = true
-		cared[place] = rate
+		before[place] = rate
+		if kind == "found shade" and place == "pools" and rate > before.hill - GROUND:
+			print("FAIL a Nightshade should be worth more where little touches")
+			bad = true
 		if place == "": (steady if level == "steady" else wild)[kind] = rate
 		if level == "steady" and kind == "greedy":
 			# The first place is plain ground.
@@ -320,6 +341,12 @@ func _init() -> void:
 				if C.MOTHS[m].place == (place if place != "" else C.PLACES.keys()[0]): by_accident[m] = 100 * all[i].filter(func(r): return m in r.granted).size() / games
 		if kind == "bells" and rate > steady.greedy + LOVE:
 			print("FAIL bells alone should not beat every other garden")
+			bad = true
+		if kind.begins_with("loves") and rate > steady["found " + moth] + LOVE:
+			print("FAIL one kind alone should not beat every other garden")
+			bad = true
+		if kind.begins_with("found") and place == "" and (rate < steady.greedy + FOUND[0] or rate > steady.greedy + FOUND[1]):
+			print("FAIL this should be won %s%% more often than without it" % [FOUND])
 			bad = true
 		if kind == "greedy" and (rate < FAIR[level][0] or rate > FAIR[level][1]):
 			print("FAIL this should be won %s%% of the time" % [FAIR[level]])

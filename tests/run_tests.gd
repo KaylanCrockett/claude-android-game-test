@@ -15,7 +15,8 @@ func check(got, want, what: String) -> void:
 
 ## Letters are plants. "#" is a stone and "~" is water. Add mounds and old plants with bed().
 func garden(rows: Array, charms := []) -> Object:
-	var key := {"c": "candle", "h": "huddle", "e": "hermit", "w": "wall", "b": "choir", "l": "lantern", "g": "gossip", "m": "mirror", "o": "elder"}
+	var key := {"c": "candle", "h": "huddle", "e": "hermit", "w": "wall", "b": "choir", "l": "lantern", "g": "gossip", "m": "mirror", "o": "elder",
+		"n": "shade", "x": "echo", "a": "arch", "r": "bean"}
 	var r := Rules.new()
 	r.start(1)
 	r.charms = charms
@@ -146,6 +147,108 @@ func _weeds() -> void:
 	check([Road.is_open("hollow", lit), Road.next(lit)], [true, "well"], "and one of two ways from there")
 	lit["well"] = {"n": 4}
 	check([Road.is_open("hollow", lit), Road.next(lit)], [true, "barrows"], "nobody has to go there")
+
+## Plants from the road: what each one does, and how they take the place of others.
+func _found() -> void:
+	check([garden(["ncn"]).glows().slice(0, 3), garden(["nn"]).total()], [[13, 4 - 6, 13], 2 * (13 - 3)], "a Nightshade takes 3 from each neighbor, also from its own kind and also below 0")
+	check([garden(["nm"]).glows()[1], garden(["nl"]).glows().slice(0, 2), bed(["nc"], [".^"]).total()], [13 - 3, [13 + 2, 1 - 3], 13 + 4], "that comes before a Mirrorleaf looks, and it needs to touch")
+	check([garden(["ncn"], ["soft_dark"]).glows().slice(0, 3), garden(["n#c", "n"], ["soft_dark"]).total()], [[13, 4 - 4, 13], 2 * (13 - 2) + 4], "Soft Dark spares them 1 each")
+	var r := garden(["x l", "", "", "", "   hc"])
+	check([r.glows()[0], r.glows()[2], r.glows()[24]], [4, 1, 4], "an Echo glows like the plant across the middle")
+	check([r.if_put("wall", 24, false, r.glows)[0], r.if_put("echo", 24, false, r.glows)[0], r.if_put("mirror", 24, false, r.glows).slice(23)], [7, 0, [3, 3]], "like none of its kind, and like no Mirrorleaf")
+	check([garden(["", "", "  x"]).total(), garden(["x"]).total(), garden(["", "", "x   c"]).total()], [0, 0, 8], "in the middle or across from nothing it doesn't glow")
+	check([garden(["xm", " c", "", "", "    w"]).glows().slice(0, 2), garden(["xl", "", "", "", "    w"]).glows()[0]], [[7, 4], 7 + 2], "no Mirrorleaf copies it, and light on it counts")
+	check([garden(["x", "", "", "", "    c"], ["long_echo", "cornerstone"]).total(), bed(["x", "", "", "", "    c"], ["^"]).total()], [(4 + 4) * 2 + 3 + 4, 8], "charms add up on it, and it needs to touch nothing")
+	check([garden(["xm"], ["long_echo"]).total(), garden(["x", "", "", "", "    x"], ["long_echo"]).total(), garden(["", "", "  x"], ["long_echo"]).total()], [3, 3 + 3, 3], "but even then nothing copies an Echo, not even itself")
+	r = garden(["x", "", "", "", "    c"])
+	r.moons = ["beam"]
+	r.beam = 4
+	r.ghosts = [[24, "candle", 5]]
+	check([r.glows()[0], r.glows()[24]], [4, 8 + 5], "it copies neither moonlight nor ghosts")
+	r.cells[24] = {"k": C.WEED, "age": 0, "bonus": 0}
+	check(r.glows()[0], C.WEED_GLOW, "but it copies a weed as well")
+	r.cells[24] = {"k": "candle", "age": 0, "bonus": 1, "with": {"k": "mirror", "age": 0, "bonus": 0}}
+	check(r.glows()[0], 0, "and nothing where a Mirrorleaf has moved in")
+	check([garden(["cac", "", " w", " a", " w"]).glows()[1], garden(["cac", "", " w", " a", " w"]).glows()[16], garden(["cae"]).glows()[1], garden(["ca"]).glows()[1]], [12, 12, 2, 2], "an Arch wants two of a kind left and right, or above and below")
+	check([garden(["c c", " a", "c c"]).glows()[6], garden(["    c", "acc"]).glows()[5], garden(["  c", " a", "c"]).glows()[6], garden(["   ca", "c"]).glows()[4], garden(["", "", "", " c", " a"]).glows()[21]], [2, 2, 2, 2, 2], "not at its corners, and not around the edge")
+	check([garden(["aaa"]).glows().slice(0, 3), bed(["cac"], [".^"]).glows()[1], garden(["c#c", " a"]).glows()[6]], [[2, 12, 2], 12, 2], "Arches are a kind too, and it needs to touch neither")
+	check(garden(["cac", "ca"], ["keystone"]).glows().slice(0, 7), [4, 16, 4, 0, 0, 4, 2], "Keystone only counts between two")
+	r = garden(["hac"])
+	r.cells[0]["with"] = {"k": "candle", "age": 0, "bonus": 0}
+	check([r.glows()[1], r.if_put("wall", 2, false, r.glows)[1]], [12, 2], "one of two that share a plot is enough")
+	check([garden(["r"]).total(), garden(["rcwrh", "c"]).glows()[0], garden(["r#c c"]).glows()[0], bed(["r c"], ["^.."]).glows()[0]], [2, 2 * 5, 2 * 3, 2 * 2], "a Runner Bean counts its row and itself, wherever that is")
+	r = garden(["rc"])
+	r.cells[1]["with"] = {"k": "candle", "age": 0, "bonus": 0}
+	check(r.glows()[0], 2 * 2, "and two that share a plot once")
+	check([garden(["rcccc"], ["bean_poles"]).glows()[0], garden(["rccc"], ["bean_poles"]).glows()[0], garden(["r#c~c"], ["bean_poles"]).glows()[0]], [2 * 5 + 3, 2 * 4, 2 * 3 + 3], "Bean Poles need a full row, but not on stones or water")
+	r = garden(["n", "c"])
+	r.cells[6] = {"k": "shade", "age": 0, "bonus": 0}
+	r.invite(["ghost"])
+	r.send(5)
+	check([r.ghosts, r.total()], [[[5, "candle", 0]], 26], "what is below 0 leaves nothing behind, and no debt")
+	# Which nine are dealt.
+	var nine: Array = C.PLANTS.keys().slice(0, 9)
+	r.start(5)
+	check([r.choices(), range(1, 8).map(func(n): return r.choices(n).size()), r.instead], [nine, [4, 7, 9, 9, 9, 9, 9], {}], "without anything from the road they are the nine of old")
+	check(C.FOUND.all(func(k): return C.PLANTS[k].night == C.NEVER) and C.FOUND.all(func(k): return C.CHARM_NEEDS.values().has(k)), true, "what is found isn't dealt by itself, and brings a charm")
+	r.start(5, "steady", "", "", [], {"candle": "shade", "mirror": "echo", "elder": "bean"})
+	check([r.choices(1), r.choices(2), r.choices()], [["shade", "huddle", "hermit", "wall"], ["shade", "huddle", "hermit", "wall", "choir", "lantern", "bean"], ["shade", "huddle", "hermit", "wall", "choir", "lantern", "gossip", "echo", "bean"]], "each comes on the night of the one that stayed behind")
+	r.start(5, "steady", "", "", [], {"candle": "shade", "wall": "shade", "stray": "arch", "elder": "choir", "choir": "murk", "bean": "echo", "nobody": "arch", "hermit": "nobody"})
+	check([r.instead, r.choices().size()], [{"candle": "shade"}, 9], "a swap that isn't fair is left out")
+	r.start(5)
+	check(r.instead, {}, "and the next garden starts anew")
+	r.start(5, "steady", "", "", [], {"choir": "echo", "mirror": "arch"})
+	check([r._may_be_there("echo"), r._may_be_there("arch")], [true, false], "a charm can come the evening before its plant, but not sooner")
+	# Whole gardens with others dealt: always three different ones out of the nine, never one that stayed behind,
+	# every one of them sooner or later, and charms only about what can be there.
+	var wrong := 0
+	var dealt := {}
+	var charms := {}
+	var later := Rules.new()
+	for seed_value in 60:
+		var s := Rules.new()
+		var swaps: Dictionary = [{"candle": "shade", "choir": "echo", "elder": "arch"}, {"huddle": "bean", "lantern": "arch"}, {"hermit": "echo", "wall": "bean", "mirror": "shade", "gossip": "arch"}][seed_value % 3]
+		s.start(seed_value, "gentle", "", "", ["oldlady"], swaps)
+		while s.phase != "won":
+			if s.phase == "plant":
+				wrong += int(s.offer.size() < 3 or s.offer.any(func(k): return s.offer.count(k) > 1 or not k in s.choices(s.night)))
+				for k in s.offer: dealt[k] = true
+				var kind: String = s.choices()[s.rng.randi_range(0, 8)]
+				var plot := s.rng.randi_range(0, 24)
+				var said: Array = s.if_sent(plot, s.glows, kind) if s.can_help() else s.glows_after(s.offer[0], plot)
+				if not (s.can_help() and s.send(plot, kind)): s.plant(0, plot)
+				wrong += int(said != s.glows())
+				for k in swaps: wrong += int(s.brought(k) != "" or s.cells.any(func(c): return c != null and c.k == k))
+				later.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+				wrong += int(later.to_dict() != s.to_dict() or later.choices() != s.choices())
+			elif s.phase == "charm":
+				wrong += int(s.charm_offer.size() != 3)
+				for c in s.charm_offer:
+					charms[c] = true
+					if C.CHARM_NEEDS.has(c): wrong += int(not C.CHARM_NEEDS[c] in s.choices(s.night + 1))
+				s.pick_charm(0)
+			else:
+				s.phase = "dusk"
+				s.resolve_dusk()
+				if s.phase == "lost":
+					# Go on anyway, as if it had been enough.
+					s.phase = "dusk"
+					s.cells[0] = {"k": "huddle" if not swaps.has("huddle") else "wall", "age": 0, "bonus": 500}
+	check([wrong, dealt.size(), charms.size()], [0, 13, C.CHARMS.size()], "gardens with plants from the road keep every promise")
+	wrong = 0
+	for seed_value in 60:
+		r.start(seed_value, "steady", "", "", [], {"candle": "shade"} if seed_value % 2 == 1 else {})
+		r.phase = "dusk"
+		r.cells[0] = {"k": "wall", "age": 0, "bonus": 99}
+		if seed_value % 4 == 3: r.cells[1] = {"k": "candle", "age": 0, "bonus": 0}
+		r.resolve_dusk()
+		wrong += int("soft_dark" in r.charm_offer and seed_value % 2 == 0) + int("warm_soil" in r.charm_offer and seed_value % 4 == 1) + int(["long_echo", "keystone", "bean_poles"].any(r.charm_offer.has))
+		dealt["warm"] = dealt.get("warm", 0) + int("warm_soil" in r.charm_offer and seed_value % 4 == 3)
+	check([wrong, dealt.warm > 0], [0, true], "a charm is about a plant that is dealt or grows here already, and about no other")
+	r.start(5, "steady", "wall", "candle", [], {"candle": "shade"})
+	check([r.seed_in(Rules.POT), r._may_be_there("candle"), r._may_be_there("echo"), r.plant(Rules.POT, 0), r.saved, r._may_be_there("candle")], ["candle", true, false, true, "", true], "one that stayed behind can still come along by itself")
+	r = garden(["nxar", "chewl"])
+	check([r.wished("magpie"), r.grants("magpie"), r.is_wished("magpie", "echo"), r.is_wished("magpie", "mirror")], [9, true, false, true], "any nine kinds are nine kinds")
 
 ## What the game sees of the shell's work, and when it asks for more. The shell here only counts and pretends to download.
 func _updates(body: PackedByteArray, sum: String) -> void:
@@ -962,7 +1065,7 @@ func _init() -> void:
 	# One that has every kind.
 	moved = garden(["c"])
 	moved.invite(["oldlady"])
-	check([Rules.choices().size(), Rules.choices().has("stray")], [9, false], "there are nine kinds to choose from")
+	check([moved.choices().size(), moved.choices().has("stray")], [9, false], "there are nine kinds to choose from")
 	before = moved.to_dict()
 	check([moved.if_sent(1, moved.glows, "mirror")[1], moved.if_sent(1, moved.total), moved.if_sent(1, moved.total, "stray")], [4, 4, 4], "any can be tried, also one that isn't dealt yet, but only once it is chosen")
 	check([moved.to_dict(), moved.send(1), moved.send(1, "stray"), moved.can_help()], [before, false, false, true], "without choosing, nothing is planted and nothing used up")
@@ -980,7 +1083,7 @@ func _init() -> void:
 				s.seeds_left = 9
 				s.plant(0, s.rng.randi_range(0, 24))
 				var to := s.rng.randi_range(0, 24)
-				var kind: String = Rules.choices()[i % 9]
+				var kind: String = s.choices()[i % 9]
 				var said: Array = [s.if_sent(to, s.glows, kind), s.if_sent(to, s.sprouts, kind)]
 				if s.send(to, kind):
 					sent[who] = sent.get(who, 0) + 1
@@ -994,6 +1097,7 @@ func _init() -> void:
 	moved.carry(0, 1)
 	check(moved.helpers, {"magpie": 0}, "a move that isn't possible uses nothing up")
 	_weeds()
+	_found()
 	# Many at once. What belongs to a plant goes with it, and what belongs to the plot stays.
 	moved.start(4, "steady", "", "", ["truelove", "nobody", "magpie", ""])
 	check([moved.helpers, moved.helper, moved.can_help(), moved.can_help("magpie"), moved.can_help("brick"), moved.can_help("")], [{"magpie": 0, "truelove": 0}, "", false, true, false, false], "with more than one, you turn to them first")
@@ -1088,7 +1192,7 @@ func _init() -> void:
 	for p in C.PLACES:
 		for seed_value in 3:
 			var s := Rules.new()
-			s.start(seed_value, "gentle", p, "huddle", C.MOTHS.keys())
+			s.start(seed_value, "gentle", p, "huddle", C.MOTHS.keys(), {"candle": "shade", "choir": "bean", "elder": "echo", "wall": "arch"} if seed_value == 2 else {})
 			while s.phase != "won":
 				if s.phase in ["dusk", "lost"]:
 					s.phase = "dusk"
@@ -1100,7 +1204,7 @@ func _init() -> void:
 				else:
 					var from: int = s.rng.randi_range(0, 24)
 					var to: int = s.rng.randi_range(0, 24)
-					var kind: String = Rules.choices()[s.rng.randi_range(0, 8)]
+					var kind: String = s.choices()[s.rng.randi_range(0, 8)]
 					s.helper = ([""] + s.helpers.keys())[s.rng.randi_range(0, 13)]
 					var all_of := func(): return [s.glows(), s.cells, s.ties, s.rests, s.ghosts, s.home, s.ground, s.helpers, s.sprouts()].duplicate(true)
 					var was: Dictionary = s.to_dict()
@@ -1157,8 +1261,8 @@ func _init() -> void:
 	for name in DirAccess.get_files_at("res://tests/saves"):
 		var d := Save.parse(FileAccess.get_file_as_string("res://tests/saves/" + name))
 		check(d.is_empty(), false, "old save opens: " + name)
-		check(d.version, int(name) if name in ["v22.json", "v25.json", "v26.json", "v27.json"] else 0, "it knows which version wrote it, since version 22: " + name)
-		check(d.news, 27 if name == "v27.json" else 0, "and which news were read, since version 27: " + name)
+		check(d.version, int(name) if name in ["v22.json", "v25.json", "v26.json", "v27.json", "v28.json"] else 0, "it knows which version wrote it, since version 22: " + name)
+		check(d.news, {"v27.json": 27, "v28.json": 28}.get(name, 0), "and which news were read, since version 27: " + name)
 		if not d.get("run", {}).is_empty():
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
@@ -1181,7 +1285,9 @@ func _init() -> void:
 			elif name == "v25.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.HOUSE), g.ground.count(Rules.POND), g.total()], ["hermit", 3, 15, [[17, 21]], 2, 1, 1, 241], "the house stands, and what many moths did around it: " + name)
 			elif name == "v26.json": check([g.traveler, g.home, g.ground.count(Rules.RICH), g.weeds().map(func(patch): return patch.size()), g.withering().size(), g.ghosts, g.total()], ["hermit", Rules.NOWHERE, 8, [5], 5, [[2, "hermit", 3]], 164], "the weeds are still closed in, and the soil is rich where others were: " + name)
 			elif name == "v27.json": check([g.traveler, g.home, g.saved, g.weeds().size(), g.withering(), g.total()], ["huddle", Rules.IN_POT, "huddle", 4, [0], 5 + 3 + 9 - 4 * 4], "one weed is closed in, and the other three spread: " + name)
+			elif name == "v28.json": check([g.traveler, g.home, g.instead, g.choices(), g.offer, g.charms, C.FOUND.map(func(k): return g.cells.filter(func(c): return c != null and c.k == k).size()), g.total()], ["candle", 2, {"candle": "shade", "choir": "bean", "gossip": "echo", "elder": "arch"}, ["shade", "huddle", "hermit", "wall", "bean", "lantern", "echo", "mirror", "arch"], ["huddle", "arch", "mirror"], ["ivy_brick", "bean_poles", "long_wick"], [7, 4, 2, 1], 253], "plants from the road still grow, and are still dealt: " + name)
 			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
+			if name != "v28.json": check(g.instead, {}, "it has the nine kinds of old: " + name)
 			if not name.left(3) in ["v19", "v21", "v25", "v26"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
 			if name == "v15.json": check([g.helper, g.rests, g.place, d.moths, d.helper], ["brick", 13, "pond", ["magpie", "brick"], "brick"], "the moth still rests on its plant: " + name)
 			elif name == "v16.json": check([g.helper, g.can_help(), g.place, d.moths], ["footman", true, "well", ["magpie", "brick", "lackey", "footman"]], "the moth still looks after the pot: " + name)
@@ -1190,6 +1296,7 @@ func _init() -> void:
 			elif name.begins_with("v21"): check([g.helpers, g.helper, g.can_help(), g.can_help("ghost"), g.place], [{"brick": 0, "footman": 0, "luna": 0, "ghost": 5, "truelove": 6, "alchymist": 5, "sallow": 1}, "truelove", false, true, "grove"] if "many" in name else [{"ghost": 5}, "ghost", true, true, "hill"], "each moth knows when it helped: " + name)
 			elif name == "v25.json": check([g.place, g.helpers.size(), g.can_help("magpie"), g.can_help("sallow"), Road.next(d.road), Road.newest(d.road), Road.homecoming(d), Road.rests_at("brick", d)], ["home", 9, true, false, "hollow", "home", "4 moths still wait on the road.", "home"], "nine moths live at home: " + name)
 			elif name == "v26.json": check([g.helper, g.can_help(), g.place, Road.ground_of("hollow", d.road).count(Rules.RICH), Road.next(d.road)], ["ghost", true, "hollow", 8, ""], "the moth can help, and the map knows the soil: " + name)
+			elif name == "v28.json": check([g.helper, g.can_help(), g.place, d.moths], ["ghost", true, "hill", ["magpie", "ghost"]], "the moth can help: " + name)
 			elif name != "v14.json": check([g.helper, d.moths, d.helper], ["", [], ""], "and without a moth: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	_news()
@@ -1221,5 +1328,7 @@ func _init() -> void:
 	_updates(body, sum)
 
 	for k in C.CHARM_NEEDS: check(C.CHARMS.has(k) and C.PLANTS.has(C.CHARM_NEEDS[k]), true, "charm data: " + k)
+	# Without its last letter, because it can be more than one: Hermit Lilies.
+	check(C.CHARMS.keys().filter(func(c): return C.PLANTS.keys().any(func(k): return C.CHARMS[c].text.contains(C.PLANTS[k].name.left(-1)) != (C.CHARM_NEEDS.get(c, "") == k))), [], "a charm that names a plant needs it, and no other does")
 	print("%d failed" % bad)
 	quit(1 if bad else 0)

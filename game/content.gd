@@ -14,9 +14,16 @@ const PLANTS := {
 	"elder": {"name": "Eldermoss", "text": "Glows 3, and 2 more every night it lives.", "night": 2},
 	"stray": {"name": "Strayberry", "text": "Glows 4. Every night one more grows beside it.", "night": NEVER},
 	"murk": {"name": "Murkweed", "text": "Takes 4 glow, and spreads every night. Closed in, it withers and leaves rich soil.", "night": NEVER},
+	"shade": {"name": "Nightshade", "text": "Glows 13. Neighbors lose 3.", "night": NEVER},
+	"echo": {"name": "Echo", "text": "Glows like the plant across the middle.", "night": NEVER},
+	"arch": {"name": "Arch", "text": "12 between two of a kind, else 2.", "night": NEVER},
+	"bean": {"name": "Runner Bean", "text": "Glows 2 for each plant in its row.", "night": NEVER},
 }
-## Not dealt with the other seeds: a moth brings it, or it was there before you. Keep these last in the list.
+## Not dealt with the other seeds: a moth brings it, it was there before you, or it is one of FOUND. Keep these last in the list.
 const NEVER := 99
+## Plants to find on the road. Each can be dealt in place of one of the nine, from the same night on: see Rules.instead.
+## No garden has them yet, see "Seeds from the road" in ROADMAP.md.
+const FOUND := ["shade", "echo", "arch", "bean"]
 ## This one can't be dug up, and no moth will move it. Every night one more grows beside each of them. A patch of them
 ## with no bare plot beside it is gone the next day, and whatever grows there from then on glows more.
 const WEED := "murk"
@@ -39,14 +46,21 @@ const CHARMS := {
 	"wild_mix": {"name": "Wild Mix", "text": "Each different kind in the garden adds 2 glow."},
 	"long_dusk": {"name": "Long Dusk", "text": "Plant 1 more seed each night."},
 	"deep_pockets": {"name": "Deep Pockets", "text": "Choose from 4 seeds instead of 3."},
+	"soft_dark": {"name": "Soft Dark", "text": "Neighbors of Nightshades lose 1 less."},
+	"long_echo": {"name": "Long Echo", "text": "Echoes glow 3 more."},
+	"keystone": {"name": "Keystone", "text": "Arches glow 4 more between two of a kind."},
+	"bean_poles": {"name": "Bean Poles", "text": "Runner Beans in a full row glow 3 more."},
 }
 
 ## More linked bells than this change nothing. Without an end, bells beat every other garden: see entry 12 in JOURNAL.md.
 const MOST_BELLS := 4
 
-## Which plant a charm is about, so it is only offered once that plant can appear.
+## Which plant a charm is about. It is only offered if that one can be there tomorrow. Every plant in FOUND needs a charm,
+## so that there are always enough to choose from.
 const CHARM_NEEDS := {
+	"warm_soil": "candle", "close_knit": "huddle", "solitude": "hermit", "ivy_brick": "wall",
 	"harmony": "choir", "long_wick": "lantern", "deep_time": "elder",
+	"soft_dark": "shade", "long_echo": "echo", "keystone": "arch", "bean_poles": "bean",
 }
 
 ## A moon bends one rule for one night. "needs" is how many times the usual glow that night asks for,

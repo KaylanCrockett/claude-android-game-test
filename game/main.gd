@@ -672,7 +672,7 @@ func _down(p: Vector2) -> void:
 	elif _choosing():
 		for i in 10:
 			if _tile(i).has_point(p):
-				chosen = Rules.choices()[i] if i < 9 else ""
+				chosen = r.choices()[i] if i < 9 else ""
 				picked = Rules.MOTH if i < 9 else -1  # The last one leads back to the cards, or to the other moths.
 				armed = -1
 				from_card = true
@@ -1533,14 +1533,16 @@ func _draw_gathered() -> void:
 func _draw_choice() -> void:
 	for i in 10:
 		var c := _tile(i)
-		var kind: String = Rules.choices()[i] if i < 9 else ""
+		var kind: String = r.choices()[i] if i < 9 else ""
 		var on := kind != "" and kind == chosen
 		_box(c, PANEL if on or kind == "" else SOIL, 22, GOLD if on else SOIL_EDGE)
 		if kind == "":
 			_text("Back", c.get_center(), 27)
 			continue
 		Art.plant(self, kind, c.position + Vector2(c.size.x / 2, 48), 34, sin(t + i))
-		_text(C.PLANTS[kind].name, c.position + Vector2(c.size.x / 2, 104), 21, Art.HUE[kind].lightened(0.3))
+		var name: String = C.PLANTS[kind].name
+		var fits := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x < c.size.x - 8
+		_text(name, c.position + Vector2(c.size.x / 2, 104), 21 if fits else 19, Art.HUE[kind].lightened(0.3))
 		if wisher != "" and r.is_wished(wisher, kind): Art.friend(self, wisher, c.position + Vector2(22, 24), 13, t)
 		if r.home >= 0 and kind == r.traveler: _text("+%d" % C.TRAVELER.glow, c.position + Vector2(c.size.x - 22, 22), 23, LEAF)
 
@@ -1558,7 +1560,7 @@ func _draw_charm_choice() -> void:
 	elif r.can_reign() and not data.seen.has(r.who("reign")): _say("Keep one charm", "Or tap %s and keep two,\nonce a garden." % C.MOTHS[r.who("reign")].name, INK)
 	elif _moon_line() != "": _say("Keep one charm", _moon_line(), INK)
 	else:
-		var fresh := C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == r.night + 1).map(func(k): return C.PLANTS[k].name)
+		var fresh := r.choices(r.night + 1).filter(func(k): return not k in r.choices(r.night)).map(func(k): return C.PLANTS[k].name)
 		_say("The moths found you", "Keep one charm." + ("" if fresh.is_empty() else " New seeds tomorrow: %s." % ", ".join(fresh)), INK)
 	_draw_pot()
 	if r.can_reign(): areas.append([_perch(), _reign])

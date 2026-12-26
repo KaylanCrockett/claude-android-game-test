@@ -19,13 +19,13 @@ The rules:
 |---|---|---|---|
 | Nightshade | Glows 13. Neighbors lose 3. | Twin Pools, the middle plot | 37/0 |
 | Echo | Glows like the plant across the middle. | Standing Stones, the middle plot, where it copies nothing | 51/0 |
-| Arch | Glows 12 between two of a kind, or else 2. | Murk Hollow, in a corner instead of the weed there, where it is never between two | 63/5 |
-| Runner Bean | 2, plus 2 for each other plant in its row. | Elder Grove, the plot above the middle | 51/0 |
+| Arch | 12 between two of a kind, else 2. | Murk Hollow, in a corner instead of the weed there, where it is never between two | 63/5 |
+| Runner Bean | Glows 2 for each plant in its row. | Elder Grove, the plot above the middle | 51/0 |
 
-- [ ] 1. The rules, the four plants with their drawings, and bots, behind a switch. "Between two" means left and right, or above and below. An Echo and a Mirrorleaf never copy each other or their own kind. What has to know about the nine: `available_plants`, `choices` (Old Lady), the text for new kinds in the morning, and charms about a plant that stayed behind, which must not be offered. Each new plant brings a charm of its own, so that there are always enough. Magpie's wish is for any nine kinds.
-- [ ] 2. Finding them: the wild plant when the garden starts, a sign on the map, and the moment at the end. A place that is lit already has one too. Four places, so that two come early and lie on different sides of the fork.
+- [x] 1. The rules, the four plants with their drawings, a charm for each, and bots (version 28, entry 31). `start` in `rules.gd` takes what stayed behind and what comes instead, as in `{"candle": "shade"}`, and a garden keeps that in its save. No garden starts with any of it yet, so there was nothing to switch off.
+- [ ] 2. Finding them, behind a switch in `content.gd`: the wild plant when the garden starts, a sign on the map, and the moment at the end. A place that is lit already has one too. Four places, so that two come early and lie on different sides of the fork.
 - [ ] 3. The page to choose your nine, tried roughly and it fits: nine tiles in three rows by night, those you found in one or two rows below, and the chosen one large above, with what it replaces. It is reached from the map and from "Which plant comes along?". A place whose moth wishes for a kind you left behind has to say so. Then the switch goes on, and a line goes in `NEWS`.
-- [ ] 4. A level past Wild, for those who have three of them or more. The bots win 81% on Wild then, 87 to 98 with a moth, so it is needed. Murkweed at every place: in two corners, or where the fewest plots touch if the corners aren't soil. About 1.3 times what Steady asks for, but half on the first night, or two weeds end most gardens right there. With three new plants and Magpie the greedy bot wins 29 to 78% like that, depending on the place, and with the old nine 28 instead of 78 on plain ground (90 games each, Nightshade still at 14).
+- [ ] 4. A level past Wild, for those who have three of them or more. The bots win 90% on Wild then, now that each has a charm of its own (81 before that), and more with a moth, so it is needed. The numbers here are from before the charms, so try them again. Murkweed at every place: in two corners, or where the fewest plots touch if the corners aren't soil. About 1.3 times what Steady asks for, but half on the first night, or two weeds end most gardens right there. With three new plants and Magpie the greedy bot wins 29 to 78% like that, depending on the place, and with the old nine 28 instead of 78 on plain ground (90 games each, Nightshade still at 14).
 - [ ] 5. More plants, one at a time. Something for rich soil would be a good one. The table under "About plants" has what was tried.
 
 ## Later
@@ -39,13 +39,27 @@ The rules:
 - A Wide Moon on the last night is harder than the others at the Standing Stones (17 of 46 won, about 32 of 52 for the others), because stones leave few corners to touch.
 
 ## About plants
-For whoever adds or changes one. Wins of the greedy bot on Steady, 135 to 150 games each. "In turn" means that the new plant takes the place of each of the nine in turn, and there the old nine win 64%.
+For whoever adds or changes one. A new one goes at the end of `PLANTS` with night `NEVER`, and in `FOUND`. It gets its rule in `_own_glow`, or in `glows` if it does something to others, a charm in `CHARMS` and `CHARM_NEEDS`, and a color and a drawing in `art.gd`. The bots and the tests then know it by themselves.
+
+**The four in the game,** each with its own charm in place of Candlecap. Wins of the greedy bot on Steady, 150 games each. Which one is best depends on the place:
+
+| Plant | Plain ground | Twin Pools | Hermit Hill | Causeway | Green Barrows |
+|---|---|---|---|---|---|
+| None, Candlecap stays | 64 | 62 | 57 | 62 | 60 |
+| Nightshade | 75 | 60 | **85** | 73 | 75 |
+| Echo | 80 | **75** | 69 | **76** | 74 |
+| Arch | 78 | 66 | 75 | 68 | 74 |
+| Runner Bean | **89** | 71 | 77 | **76** | **78** |
+
+Nightshade, Runner Bean and Echo for Candlecap, Choirbell and Eldermoss win 95% on Steady and 90 on Wild.
+
+**What was tried before that,** without charms of their own. Wins of the greedy bot on Steady, 135 to 150 games each. "In turn" means that the new plant takes the place of each of the nine in turn, and there the old nine win 64%.
 
 | Plant | On plain ground, in turn | For Candlecap: plain ground, Twin Pools, Hermit Hill, Causeway, Green Barrows |
 |---|---|---|
 | Chosen: Nightshade, 13, neighbors lose 3 | 56 | 70, 51, 83, 69, 75 |
 | Chosen: Echo, like the plant across the middle | 62 | 79, 71, 65, 70, 63 |
-| Chosen: Arch, 12 between two of a kind, or else 2 | 51 | 72, 61, 67, 60, 70 |
+| Chosen: Arch, 12 between two of a kind, else 2 | 51 | 72, 61, 67, 60, 70 |
 | Chosen: Runner Bean, 2, plus 2 for each other plant in its row | 67 | 79, 71, 73, 64, 74 |
 | Strong on mounds: Nightshade with 14 | 64 | 76, 49, 87, 71, 76 (90 games) |
 | Too strong: Runner Bean, 3 for each other plant in its row | 82 | 91 on plain ground |

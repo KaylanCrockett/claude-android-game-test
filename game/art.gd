@@ -7,6 +7,7 @@ const HUE := {
 	"wall": Color("7ddf8c"), "choir": Color("6cc7ff"), "lantern": Color("ffe27a"),
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
 	"stray": Color("c6e85c"), "murk": Color("a56f9c"),
+	"shade": Color("7f86ff"), "echo": Color("dc8cff"), "arch": Color("f3dfb4"), "bean": Color("ff6b45"),
 }
 const SHADE := Color("05060f")     # Around a weed it's dark, not light.
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
@@ -601,3 +602,54 @@ static func _draw(p: Pen, name: String) -> void:
 			for q in [[0.3, 0.12, 0.16], [-0.2, 0.4, 0.16], [0.02, -0.5, 0.13]]:
 				p.dot(Vector2(q[0], q[1]), q[2], col.darkened(0.3))
 				p.dot(Vector2(q[0] - 0.03, q[1] - 0.04), q[2] * 0.55, col.lightened(0.1))
+		"shade":
+			# A wide star with a golden tip over dark leaves, and berries that shine.
+			for turn in [-1.25, 1.25, -0.5, 0.5]: p.petal(FOOT - Vector2(0, 0.02), 0.84, 0.36, turn, STEM.darkened(0.35) if absf(turn) > 1 else STEM.darkened(0.15))
+			var star := PackedVector2Array()
+			for i in 10: star.append(Vector2(0, -0.16) + Vector2(0, -0.6 if i % 2 == 0 else -0.27).rotated(PI * i / 5.0))
+			p.shape(star, col, 1.5)
+			for i in 5: p.stroke([Vector2(0, -0.16), Vector2(0, -0.16) + Vector2(0, -0.48).rotated(TAU * i / 5.0)], 0.05, deep)
+			p.dot(Vector2(0, -0.16), 0.17, Color("ffd24f"))
+			p.dot(Vector2(0, -0.16), 0.08, Color("c98a1f"))
+			for q in [[-0.42, 0.44, 0.17], [0.4, 0.4, 0.18], [0.02, 0.52, 0.15]]:
+				p.dot(Vector2(q[0], q[1]), q[2], Color("2b2258"))
+				p.dot(Vector2(q[0] - 0.05, q[1] - 0.06), q[2] * 0.32, pale)
+		"echo":
+			# The same ringed flower three times, each fainter and smaller than the one before.
+			p.stroke([FOOT, Vector2(-0.02, 0.36), Vector2(0.02, 0.1), Vector2(-0.12, -0.14)], 0.08, STEM)
+			p.stroke([FOOT - Vector2(0, 0.14), Vector2(0.24, 0.3), Vector2(0.42, 0.1)], 0.07, STEM)
+			p.stroke([FOOT - Vector2(0, 0.06), Vector2(-0.24, 0.5), Vector2(-0.44, 0.42)], 0.06, STEM)
+			for q in [[-0.14, -0.2, 0.46], [0.42, 0.1, 0.28], [-0.46, 0.4, 0.18]]:
+				var at := Vector2(q[0], q[1])
+				p.dot(at, q[2], deep)
+				p.dot(at, q[2] * 0.84, col)
+				p.dot(at, q[2] * 0.62, deep)
+				p.dot(at, q[2] * 0.46, col.lightened(0.15))
+				p.dot(at, q[2] * 0.2, Color.WHITE)
+		"arch":
+			# Two stems that lean on each other, with blossoms all the way up and the largest at the top.
+			for s in [-1.0, 1.0]:
+				var bow := PackedVector2Array()
+				for i in 13: bow.append(Vector2(0, 0.14) + Vector2.from_angle(-PI / 2 + s * PI * 0.5 * i / 12.0) * Vector2(0.54, 0.62))
+				bow.append(Vector2(0.54 * s, 0.62))
+				p.stroke(bow, 0.13, STEM.lightened(0.05))
+				for i in 3: p.petal(Vector2(0, 0.14) + Vector2.from_angle(-PI / 2 + s * PI * (0.2 + 0.17 * i)) * Vector2(0.5, 0.58), 0.3, 0.16, s * (0.4 + 0.5 * i) - s * 2.0, STEM)
+				for i in 3:
+					var at := Vector2(0, 0.14) + Vector2.from_angle(-PI / 2 + s * PI * (0.14 + 0.17 * i)) * Vector2(0.56, 0.64)
+					for k in 5: p.dot(at + Vector2(0, -0.1).rotated(TAU * k / 5.0), 0.085, col.darkened(0.08 * i))
+					p.dot(at, 0.06, HUE.candle)
+			for k in 6: p.dot(Vector2(0, -0.5) + Vector2(0, -0.15).rotated(TAU * k / 6.0), 0.125, col)
+			p.dot(Vector2(0, -0.5), 0.1, HUE.candle)
+		"bean":
+			# Red flowers climb up two crossed poles, and long pods hang in between.
+			var pod := Color("a5dc6c")
+			for s in [-1.0, 1.0]: p.stroke([Vector2(0.58 * s, 0.62), Vector2(-0.16 * s, -0.7)], 0.085, CLAY.lightened(0.15))
+			for q in [[-0.3, 0.16, -1.5], [0.32, 0.2, 1.5], [-0.12, -0.3, -1.2], [0.14, -0.34, 1.2]]: p.petal(Vector2(q[0], q[1]), 0.36, 0.26, q[2], STEM.lightened(0.05))
+			for q in [[-0.16, 0.0, -0.5], [0.12, -0.06, 0.5]]:
+				for k in 2:
+					var line := PackedVector2Array()
+					for i in 9: line.append(Vector2(q[0] - 0.02 * k, q[1]) + Vector2(q[2] * 0.28 * pow(i / 8.0, 2.0), (0.62 - 0.05 * k) * i / 8.0))
+					p.stroke(line, 0.15 - 0.075 * k, pod.darkened(0.25) if k == 0 else pod)
+			for q in [[0.0, -0.46, 0.17], [-0.34, -0.02, 0.17], [0.36, -0.04, 0.17]]:
+				for s in [-1.0, 1.0]: p.oval(Vector2(q[0] + 0.12 * s, q[1] - 0.04), Vector2(q[2], q[2] * 0.8), 0.5 * s, col)
+				p.oval(Vector2(q[0], q[1] + 0.07), Vector2(0.09, 0.12), 0, pale)

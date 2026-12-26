@@ -7,6 +7,32 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 31. Four new plants in the rules, not to be found yet (version 28, nothing to see yet)
+- **What:** step 1 of "Seeds from the road" in ROADMAP.md. The game knows four new plants now: Nightshade, Echo, Arch and Runner Bean. Each has its rule, its drawing and a charm of its own. A garden can be started with any of them in place of one of the nine, and they are dealt from the same night on.
+- **For players:** nothing changed. Of the 186 old pictures on each screen shape only those with a version number differ, and the bots print the same 93 lines as in the last Build, but for the order of the nights.
+- **No switch in `content.gd` yet:** no garden starts with them, as with many moths in entries 23 and 26. A switch would have had nothing to switch. It comes with step 2.
+- **The same rules that were tried in entry 30:** without the new charms the bots win within 1% of the numbers written down there. What had to be decided for that:
+  - Between two, across the middle and in a row are about where a plant stands. Mounds, stones and water don't matter, so these three work where plants don't touch.
+  - What loses light to a Nightshade can go below 0. An Echo across from a weed takes 4 as well: it is like that plant, for better or worse.
+  - Nothing copies a plot with a Mirrorleaf or an Echo in it. An Echo in the middle plot glows 0.
+  - Ghost leaves nothing of a plant that is below 0, instead of a debt.
+- **The Runner Bean says "Glows 2 for each plant in its row" now.** That is the same number as "2, plus 2 for each other plant in its row", because it counts itself, and it is half as long.
+- **Their charms:** Soft Dark (neighbors of Nightshades lose 1 less), Long Echo (3 more), Keystone (4 more between two of a kind) and Bean Poles (3 more in a full row). A charm about a plant that is neither dealt nor growing is never offered. Bean Poles first gave 1 more for each plant in the row, and beans won 92% on plain ground. A full row is something to aim for, and gives a little less.
+- **Balance:** wins on Steady with each in place of Candlecap: 75, 80, 78 and 89, against 64 without. The table for five places is in ROADMAP.md. Nightshade is best at Hermit Hill and no better than a Candlecap at the Twin Pools. All old win ranges stay as they were. New ones in `bots.gd`:
+  - A plant from the road may win up to 30% more than the Candlecap it replaces, and never less.
+  - A bot that loves one of them may win at most 15% more than one that doesn't.
+  - Nightshade has to win at least 10% more on Hermit Hill than at the Twin Pools, so that the place goes on deciding.
+- **Watch the Runner Bean.** It is the strongest on plain ground, and the bot that loves it wins 93%. If people plant little else, make it weaker before the others.
+- **Stronger together than planned:** three of them win 90% on Wild with their charms, and not 81. Step 4 has to ask for more than its numbers say.
+- **Saves:** new key "instead" in a garden. `tests/saves/v28.json` is new, made by the real game: a garden on Hermit Hill where all four grow. Older gardens have the nine of old.
+- **Tested:** 30,000 random touches with restarts, in gardens with chance swaps, moths, places and plants that came along, on both screen shapes, found nothing wrong. Over 2,000 times the numbers shown before letting go came true. The new code was broken on purpose in 42 ways. Twelve went unnoticed at first, and ten have a check now. One left out a copy that nothing needs yet.
+- **For a tidy run:** the last of them made a script error, and `run_tests.gd` still said "0 failed", because an error inside a function only prints a line there. The screen test looks for such lines in the log. This one should too.
+- **Cost:** counting a garden takes 47 microseconds instead of 45, and the same with the new plants. The bots have ten more lines, about a tenth more work.
+- **Look at:** `220_plants_from_the_road` to `225_their_charms`.
+- **Not known:** whether people see at a glance which plot is "across the middle", or what an Arch stands between. The numbers show it before letting go, but a faint line from the held Echo to the plot it would copy could help. A good thing to try in a polish run, once players have it.
+- **Promoted version 15:** it is over 18 hours old since 18:34 UTC, its Build passed and nobody reported a serious problem in it. Everyone can win the first three moths now: Magpie, Brick and Drinker. Version 16 can go out from 20:37 UTC on the 26th, version 17 from 21:42.
+- **Next:** entry 32 is a build run: step 2 in ROADMAP.md, the wild plants on the road.
+
 ## 30. What is there to decide before a garden (rethink, no game change)
 - **What:** looked at the game as someone who has grown 20 gardens. Chose the next big feature, **seeds from the road**: new plants stand wild at places along the road, and you choose which nine kinds come along. The plan is in ROADMAP.md, with numbers for four plants and where to find each. VISION.md has a new line for it: no plant is best everywhere.
 - **After 20 gardens** the road is nearly walked and there are some moths. Every garden still deals the same nine kinds as the first one, and the player has never decided anything about that. For the bots, Mirrorleaf, Lanternroot, Huddlebud and Wallflower are 19 of the 24 plants in a winning garden on plain ground. The moths and the ground bend the rules, but the pieces never change.
