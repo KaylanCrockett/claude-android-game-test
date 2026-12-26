@@ -23,6 +23,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **Tested:** almost 500,000 random touches with restarts, in gardens with one to thirteen moths on both screen shapes, found nothing wrong. Nearly 100,000 times the numbers shown before letting go were compared with those after. The new code was broken on purpose in 45 ways. Twenty went unnoticed at first: 18 have a check now, one showed code that did nothing, now gone, and one only decides which of two moths is drawn in front.
 - **For breaking code on purpose:** compare the file with the original afterwards. A script that was cut off left one breakage behind here, and only the next run of the tests showed it.
 - **Look at:** `150_many_moths` to `168_one_more_pond`.
+- **The Build** passed the first time and took 9 minutes. Its pictures are the same as the ones made here, and version 12 is out for everyone.
 - **Not known:** whether a person finds thirteen tiles clear or too many. On a phone they are 44 dp wide and 63 high, and Android recommends 48. With eleven moths or fewer they are wider. Not tried on an old phone.
 - **Promoted version 12:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone gets the second stretch of the road now, with mounds and old plants. Version 13 can go out from 13:58 UTC on the 26th, version 14 from 16:37.
 - **Next:** entry 27 is a build run: step 5c in ROADMAP.md, the last garden itself. What it needs is written there.
