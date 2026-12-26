@@ -6,6 +6,26 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 22. Two in one plot, a pond of your own, and two charms (version 20)
+- **What:** step 4b of moths with a wish. The last three moths of the road, thirteen in all, so only the Elder Grove has none.
+  - *Alchymist* at the Mirror Court wishes for one kind in all four corners. Once a night you drag a plant onto one it touches, for one seed. They share that plot from then on, each glows by its own rule, and the number is both together. For the plants around them they are one neighbor of two kinds.
+  - *Sallow* on the Causeway wishes for 6 Lanternroots. Once in a garden it digs a pond in any plot, for one seed. Plants around it all touch, as at every pond.
+  - *Emperor* at the Lantern Gate wishes for 5 of one kind in a row or column. Once in a garden you keep two charms and not just one: tap the moth, then two charms.
+- **Why these:** Alchymist makes room in a full garden, Sallow is the first to change the ground itself, and Emperor the first that helps while you choose a charm. Each gives a new choice: which two belong together, where the water goes, and which night is worth two.
+- **Two new kinds of wish** are about where one kind grows. Small stars mark the plants that count, and a small moth the seeds that would bring them closer.
+- **Balance (150 games each, greedy bot, alone 64% on Steady and 34% on Wild):** Alchymist 82 and 52, Sallow 79 and 52, Emperor 80 and 54. A bot that wants the wish gets it in 39, 47 and 44% of gardens, by accident in 2, 6 and 7%. No win range changed, and all older bots play as before, number for number.
+- **Tried first:** the table in ROADMAP.md has it all. What a help costs matters most: without the seed, Alchymist wins 98% and Sallow 92%. A pond that takes a whole night to dig sounded good and helped nobody. A moth that slides a whole row along hardly helps the bot, and is too close to Magpie.
+- **No single trick:** with each of the three, bots that love one kind were tried on Steady, 60 games each. None did more than 2 points better than one without a favorite.
+- **A pond of your own is on the map too,** when that garden lights the place. Off the road, a garden with one is no record, for the reason in entry 11.
+- **Brick's wish** counts the plots there are, so a garden with a new pond is full with one plant less.
+- **Saves:** a plant in "cells" can have a second one under "with", and so can a garden on the map. "ground" was saved with each garden already. `tests/saves/v20.json` and `v20_pond.json` are new.
+- **Tested:** 160,000 random touches with restarts, on both screen shapes, found nothing wrong, and over 6,000 times the numbers shown before letting go were compared with those after. A moth helped about 1,100 times in them. 45 parts of the new code were broken on purpose. Nine went unnoticed: eight have a check now, and one showed a line that did nothing, now gone.
+- **Cost:** the map takes 255 draw calls at most, its limit is 300, and the busiest other screen 222 of 250. The map has three more moths on it. The bots take about 14 minutes here now, for three more moths.
+- **Look at:** `110_alchymist` to `135_row_wished`.
+- **Not known:** whether people understand "They grow as one" before they try it, and whether they find the way to keep two charms. The line beside Emperor says it until it was used once. Not tried on an old phone.
+- **Promoted version 9:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Version 10 can go out from 08:18 UTC on the 26th, version 11 from 10:21.
+- **Next:** entry 23 is a build run: step 5a in ROADMAP.md, many helpers in the rules, behind a switch. It is the biggest step so far, so start with the rules and the bots and leave the screen alone. Entry 24 is a polish run and 25 a tidy run, where the bots and the screen test could be made faster.
+
 ## 21. Ghosts, threads and any seed you like (version 19)
 - **What:** the first half of step 4 of moths with a wish. Three more places on the far road have a moth, ten in all.
   - *Ghost* at the Green Barrows wishes for 7 Eldermosses. Once a night it takes a plant away, and half of its glow stays in the plot for good. Something new can grow there and glows on top of it. The ghost floats at its shoulder.

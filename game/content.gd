@@ -89,6 +89,12 @@ const MOTHS := {
 		"help": "tie", "text": "Once a night, drag a plant to another, for one seed. They touch while both live."},
 	"oldlady": {"name": "Old Lady", "place": "hill", "wish": "kind", "kind": "wall", "count": 7, "wants": "7 Wallflowers",
 		"help": "choose", "text": "Once a night, plant any kind you like, for one seed.", "hint": "Tap Old Lady for a seed of any kind."},
+	"alchymist": {"name": "Alchymist", "place": "court", "wish": "corners", "count": 4, "wants": "one kind in all four corners",
+		"help": "join", "text": "Once a night, drag a plant onto one it touches, for one seed. They grow as one."},
+	"sallow": {"name": "Sallow", "place": "causeway", "wish": "kind", "kind": "lantern", "count": 6, "wants": "6 Lanternroots",
+		"help": "dig", "text": "Once a garden, drag it to a plot to dig a pond, for one seed."},
+	"emperor": {"name": "Emperor", "place": "gate", "wish": "line", "count": 5, "wants": "5 of one kind in a row or column",
+		"help": "reign", "text": "Once a garden, keep two charms of a night and not just one."},
 }
 
 ## Ground that isn't soil, by its letter in PLACES.

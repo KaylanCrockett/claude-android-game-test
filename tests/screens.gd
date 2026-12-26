@@ -83,14 +83,14 @@ func hurry(clock: float, when: String) -> void:
 	var want: String = game.r.charm_offer[1]
 	await touch(card)
 	ensure(game._card(1).has_point(card), "those taps were on the middle charm")
-	ensure(game.r.charms.is_empty() and game._aimed_charm() == want, "a tap after that shows what a charm would do")
+	ensure(game.r.charms.is_empty() and game._aimed_charms() == [want], "a tap after that shows what a charm would do")
 	await touch(plot(3))
 	ensure(game.r.charms.is_empty(), "touching the garden meanwhile keeps nothing")
 	await touch(game._card(2).get_center())
 	await touch(card)
-	ensure(game.r.charms.is_empty() and game._aimed_charm() == want, "looking at another charm keeps nothing")
+	ensure(game.r.charms.is_empty() and game._aimed_charms() == [want], "looking at another charm keeps nothing")
 	await touch(card)
-	ensure(game.r.charms == [want] and game.r.night == 2 and game._aimed_charm() == "", "a second tap keeps it")
+	ensure(game.r.charms == [want] and game.r.night == 2 and game._aimed_charms() == [], "a second tap keeps it")
 
 ## Moons: seen from afar, the night before, and on the night itself.
 func moons() -> void:
@@ -396,6 +396,7 @@ func moths() -> void:
 	await rest()
 	await sow()
 	await old_wishes()
+	await placed_wishes()
 	await tell()
 	await bring()
 	await keep()
@@ -403,6 +404,9 @@ func moths() -> void:
 	await haunt()
 	await tie()
 	await choose()
+	await join()
+	await dig()
+	await reign()
 	await overnight()
 	await company()
 	await choose_moth()
@@ -605,6 +609,58 @@ func old_wishes() -> void:
 		ensure(game.armed == 5 and game._planned(g.wished.bind(who)) == count - 1 + int(who == "luna") * 2, "the counter says what replacing one would do")
 	game.picked = -1
 	game.data.moths = []
+
+## Wishes for plants of one kind in certain plots mark those that count, and the seeds that would bring them closer.
+func placed_wishes() -> void:
+	game.data.moths = []
+	game.data.helper = ""
+	game._new_run("court")
+	var g: Object = game.r
+	g.moons = []
+	g.night = 4
+	for i in [0, 4, 20]: g.cells[i] = {"k": "wall", "age": 0, "bonus": 0}
+	for i in [1, 2, 3]: g.cells[i] = {"k": "candle", "age": 0, "bonus": 0}
+	g.cells[24] = {"k": "candle", "age": 0, "bonus": 0}
+	g.offer = ["wall", "candle", "elder"]
+	ensure(game.wisher == "alchymist" and g.wished("alchymist") == 3 and g.is_wished("alchymist", "wall") and not g.is_wished("alchymist", "candle"), "Alchymist counts the corners of one kind")
+	await touch(game._card(0).get_center())
+	await touch(plot(24))
+	ensure(game._planned(g.wished.bind("alchymist")) == 4, "and a seed for the last one is tried")
+	await shot("118_corners_wished")
+	await touch(plot(24))
+	ensure(g.grants("alchymist"), "all four grant the wish")
+	game._new_run("gate")
+	g = game.r
+	g.moons = []
+	g.night = 4
+	for i in [5, 6, 8]: g.cells[i] = {"k": "huddle", "age": 0, "bonus": 0}
+	for i in [11, 12]: g.cells[i] = {"k": "lantern", "age": 0, "bonus": 0}
+	for i in [7, 22]: g.cells[i] = {"k": "candle", "age": 0, "bonus": 0}
+	g.offer = ["lantern", "huddle", "elder"]
+	ensure(game.wisher == "emperor" and g.wished("emperor") == 4 and g.is_wished("emperor", "lantern") and not g.is_wished("emperor", "huddle"), "Emperor counts the best row or column, old plants too")
+	await touch(game._card(0).get_center())
+	game._down(plot(13))
+	await create_timer(0.2).timeout
+	ensure(game._planned(g.wished.bind("emperor")) == 5, "a seed that would fill it counts already")
+	await shot("135_row_wished")
+	game._up(plot(13))
+	ensure(g.grants("emperor"), "and then it does")
+	# An old plant can share its plot.
+	game.data.moths = ["alchymist"]
+	game.data.helper = "alchymist"
+	game._new_run("court")
+	g = game.r
+	g.moons = []
+	g.cells[6] = {"k": "elder", "age": 2, "bonus": 0}
+	await touch(plot(7), plot(6))
+	ensure(g.cells[7].k == "mirror" and game.note_text == game.C.OLD_TEXT, "an old plant doesn't move in with another")
+	game.note_until = 0.0
+	await touch(plot(6), plot(7))
+	ensure(g.cells[6] == null and game._name_at(7) == "Mirrorleaf and Eldermoss" and g.glows()[7] == 7, "but another one can move in with it")
+	await create_timer(1.6).timeout
+	await touch(plot(7))
+	await shot("119_joined_with_old")
+	game.armed = -1
 
 ## Herald: shows on the cards what comes next.
 func tell() -> void:
@@ -871,6 +927,174 @@ func choose() -> void:
 	ensure(g.phase == "dusk" and g.cells[20] != null, "with the last seed, dusk falls")
 	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
 	await create_timer(game.SETTLE + 0.2).timeout
+
+## Alchymist: two plants share a plot.
+func join() -> void:
+	var g := with_moth("alchymist")
+	g.traveler = "candle"
+	g.home = 11
+	g.cells[24] = {"k": "mirror", "age": 0, "bonus": 0}
+	await create_timer(0.4).timeout
+	await shot("110_alchymist")
+	await touch(plot(24), plot(12))
+	ensure(g.cells[24] != null and g.can_help() and game.note_text == "Those two don't touch.", "it says why two plants can't be joined")
+	game.note_text = ""
+	await touch(plot(11), plot(7))
+	ensure(g.cells[11] != null and g.can_help() and game.note_text == "Those two don't touch.", "also when the first one could be joined with another")
+	game.note_until = 0.0
+	var side: Vector2 = plot(12) + Vector2(0.28, -0.08) * game.plot_size
+	var alone: Color = await around(side)
+	game._down(plot(7))
+	for i in 5: game._drag(plot(7).lerp(plot(8), (i + 1) / 5.0))
+	await create_timer(0.2).timeout
+	ensure(game._lifting() and game.hover < 0, "a plant beside another can be lifted")
+	await shot("111_join_held")
+	for i in 5: game._drag(plot(8).lerp(plot(12), (i + 1) / 5.0))
+	await create_timer(0.2).timeout
+	var said: Array = game._glows_ahead()
+	ensure(said[7] == 0 and said[12] == 3 + 6 and g.glows()[12] == 5 and g.cells[7] != null, "held over the other one, the numbers show what they would be together")
+	await shot("112_join_shown")
+	ensure(apart(alone, await around(side)) > 0.1, "and both can be seen there already")
+	game._up(plot(12))
+	ensure(g.cells[7] == null and g.cells[12]["with"].k == "hermit" and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1, "letting go joins them, for one seed")
+	await create_timer(1.6).timeout
+	await shot("113_joined")
+	ensure(apart(alone, await around(side)) > 0.1, "and there they stay")
+	await touch(plot(11), plot(12))
+	ensure(g.cells[11] != null and game.note_text == "Only once a night.", "one pair a night has to be enough")
+	game.note_until = 0.0
+	g.helped = 0
+	await touch(plot(11), plot(12))
+	ensure(g.cells[11] != null and g.can_help(), "a third plant has no room there")
+	await touch(plot(12))
+	ensure(game.armed == 12 and game._name_at(12) == "Huddlebud and Hermit Lily", "a tap on them says what both do")
+	await shot("114_joined_asked")
+	g.cells[13] = {"k": "elder", "age": 2, "bonus": 0}
+	g.cells[10] = {"k": "candle", "age": 0, "bonus": 0}
+	await touch(plot(11), plot(10))
+	ensure(g.home == 10 and game._name_at(10) == "Candlecap and another", "one that came along can move in with another")
+	await create_timer(1.6).timeout
+	await shot("115_joined_twins")
+	g.offer = ["candle", "wall", "elder"]
+	await touch(game._card(1).get_center())
+	await touch(plot(12))
+	ensure(game.armed == 12 and g.cells[12].k == "huddle", "a seed asks before it replaces both")
+	await touch(plot(12))
+	ensure(g.cells[12] == {"k": "wall", "age": 0, "bonus": 0}, "and then both are gone")
+	g.cells[12] = {"k": "huddle", "age": 0, "bonus": 0, "with": {"k": "hermit", "age": 1, "bonus": 0}}
+	game._to_menu()
+	game._continue()
+	g = game.r
+	ensure(game._name_at(12) == "Huddlebud and Hermit Lily", "closing the game keeps two together")
+	game.data.road = {}
+	await end_garden(true)
+	ensure(g.phase == "won" and game.data.road.meadow["with"][12] == "hermit" and game.data.road.meadow["with"][13] == "", "a garden can be finished with them, and the map remembers both")
+	await shot("116_joined_at_the_end")
+	await press_go()
+	await create_timer(3.2).timeout
+	await touch(game.Road.spot(game, "meadow"))
+	await shot("117_joined_on_the_map")
+	var bed: float = game.Road.LOOK - 72
+	var there: Vector2 = Vector2(40, game.bottom - 134 - game.Road.LOOK + 36) + Vector2(0.5, 0.5) * bed
+	var both: Color = await around(there)
+	game.data.road.meadow.erase("with")
+	await process_frame
+	ensure(apart(both, await around(there)) > 0.1, "the closer look at a place shows both")
+
+## Sallow: digs a pond.
+func dig() -> void:
+	var g := with_moth("sallow")
+	g.cells[17] = {"k": "huddle", "age": 0, "bonus": 0}
+	g.cells[8] = {"k": "huddle", "age": 0, "bonus": 0}
+	await create_timer(0.4).timeout
+	await shot("120_sallow")
+	var at: Vector2 = game._perch().get_center()
+	var soil: Color = await around(plot(13))
+	await hold(at, 13)
+	var said: Array = game._glows_ahead()
+	ensure(said[12] == 7 + 2 and said[8] == 3 + 2 and g.ground == game.Rules.PLAIN, "held over a plot, the numbers show who would touch across the water")
+	await shot("121_pond_shown")
+	ensure((await around(plot(13))).b > soil.b + 0.1, "and the water is there already")
+	game._drag(at)
+	game._up(at)
+	ensure(g.can_help() and g.ground == game.Rules.PLAIN and game.picked == 8, "put back beside the pot, it has dug nothing")
+	await touch(plot(13))
+	ensure(game.armed == 13 and g.can_help() and game._glows_ahead() == said, "a tap on a plot asks first, because it works only once")
+	await touch(plot(12))
+	ensure(game.armed == 12 and g.can_help() and game._glows_ahead()[12] == 0, "a tap on another asks again, and shows that a plant would go")
+	await shot("122_pond_asks")
+	await touch(plot(13))
+	await touch(plot(13))
+	ensure(g.ground[13] == game.Rules.POND and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1 and not g.can_help(), "a second tap digs the pond, for one seed")
+	await create_timer(1.6).timeout
+	await shot("123_pond_dug")
+	ensure((await around(plot(13))).b > soil.b + 0.1, "and it can be seen")
+	await touch(at)
+	ensure(game.asking and game.picked < 0, "then the moth rests")
+	await touch(plot(13))
+	ensure(game.note_text == game.C.GROUND.o.text, "a tap on the water says what it does")
+	game.note_until = 0.0
+	game._to_menu()
+	game._continue()
+	g = game.r
+	ensure(g.ground[13] == game.Rules.POND and g.glows() == said, "closing the game keeps it")
+	game.data.road = {}
+	await end_garden(true)
+	ensure(g.phase == "won" and game.data.road.meadow.ground[13] == game.Rules.POND, "the map remembers the pond too")
+	await shot("124_pond_at_the_end")
+	# Off the road, a pond of one's own is no way to a record.
+	game.data.best = {}
+	g = with_moth("sallow", "")
+	g._lay("............o............")
+	g.cells[12] = null
+	await end_garden(true)
+	ensure(g.phase == "won" and game.data.best.is_empty() and not game.new_best, "a garden with a pond is no record")
+	await shot("125_pond_off_the_road")
+
+## Emperor: two charms at once.
+func reign() -> void:
+	var g := with_moth("emperor")
+	await create_timer(0.4).timeout
+	await shot("130_emperor")
+	var at: Vector2 = game._perch().get_center()
+	await touch(at)
+	ensure(game.asking and game.picked < 0 and g.can_help(), "while planting, a tap on the moth only says what it does")
+	g.charms = []
+	g.phase = "charm"
+	g.charm_offer = ["cornerstone", "warm_soil", "solitude"]
+	for i in 2: await process_frame
+	await shot("131_two_charms_offered")
+	await touch(game._card(1).get_center())
+	await touch(game._card(2).get_center())
+	ensure(game._aimed_charms() == ["solitude"], "without asking the moth, one charm is looked at after the other")
+	await touch(at)
+	ensure(game.reigning and game._aimed_charms() == ["solitude"], "a tap on the moth asks for two")
+	await touch(game._card(2).get_center())
+	ensure(g.phase == "charm" and g.charms.is_empty(), "then one alone isn't kept")
+	game.note_until = 0.0
+	await shot("132_one_of_two")
+	await touch(game._card(1).get_center())
+	ensure(game._aimed_charms() == ["solitude", "warm_soil"] and game._glows_ahead()[11] == 4 + 3 and game._glows_ahead()[7] == 9 - 2, "the garden shows what both would do")
+	await shot("133_both_shown")
+	await touch(game._card(0).get_center())
+	ensure(game._aimed_charms() == ["warm_soil", "cornerstone"], "a third one takes the place of the first")
+	await touch(at)
+	ensure(not game.reigning and game._aimed_charms() == ["warm_soil"], "another tap on the moth, and it's one again")
+	await touch(at)
+	await touch(game._card(2).get_center())
+	await touch(game._card(1).get_center())
+	ensure(g.charms == ["warm_soil", "solitude"] and g.night == 3 and g.phase == "plant" and not g.can_help(), "a tap on either keeps both")
+	await touch(at)
+	ensure(game.asking, "then the moth rests")
+	await shot("134_emperor_rests")
+	g.phase = "charm"
+	g.charm_offer = ["cornerstone", "compost", "ivy_brick"]
+	for i in 2: await process_frame
+	await touch(at)
+	ensure(not game.reigning, "the next time there is only one again")
+	await touch(game._card(0).get_center())
+	await touch(game._card(0).get_center())
+	ensure(g.charms.size() == 3 and g.night == 4, "and that one is kept as always")
 
 ## Keeps the middle charm at the end of a night, with two taps.
 func next_night() -> void:

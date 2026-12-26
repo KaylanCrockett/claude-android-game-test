@@ -54,6 +54,8 @@ var from_card := false
 var moved := false
 var armed := -1                # Occupied plot waiting for a second tap.
 var charm_aim := -1            # Charm waiting for a second tap. The garden shows what it would do.
+var reigning := false          # Is the player choosing two charms at once? One moth allows that.
+var charm_also := -1           # Then this is the other one.
 var look := 0                  # Night whose moon is tried on the garden, after a tap on it. 0 is none.
 var moon_drawn := ""           # Moons rise and set slowly, so this can lag behind the rules.
 var moonlight := 0.0           # How far that moon has risen, from 0 to 1.
@@ -233,7 +235,7 @@ func _enter() -> void:
 	picked = -1
 	armed = -1
 	hover = -1
-	charm_aim = -1
+	_aim_at_nothing()
 	look = 0
 	moonlight = 0.0
 	new_best = false
@@ -304,7 +306,7 @@ func _choosing() -> bool:
 ## Glow of every plot if the player goes on with what they are looking at, be it a seed, a plant, a charm or a moon.
 func _glows_ahead() -> Array:
 	if look > 0: return r.glows_on(look)
-	if _aimed_charm() != "": return r.glows_with(_aimed_charm())
+	if not _aimed_charms().is_empty(): return r.glows_with.callv(_aimed_charms())
 	return _planned(r.glows)
 
 ## The moth that flies along to every garden, or "".
@@ -336,9 +338,9 @@ func _help(a: int, b: int) -> void:
 	asking = false
 	dawn_was = []
 	helped_at = t
-	helped_on = [b if r.help() in ["bring", "choose", "haunt"] else a, b]
+	helped_on = [b if r.help() in ["bring", "choose", "haunt", "dig"] else a, b]
 	if r.help() == "trade": pops[a] = t
-	if r.help() in ["trade", "sow", "bring", "choose"]: pops[b] = t
+	if r.help() in ["trade", "sow", "join", "bring", "choose"]: pops[b] = t
 	if not data.seen.has(r.helper): data.seen.append(r.helper)
 	_buzz(18)
 	sound.note(clampi((r.total() - before) / 2, 0, 10))
@@ -382,7 +384,7 @@ func _run_dusk() -> void:
 
 func _end_dusk() -> void:
 	dusk_at = -1.0
-	charm_aim = -1
+	_aim_at_nothing()
 	if overlay == "":
 		ready_at = t + SETTLE
 		touching = false
@@ -413,18 +415,39 @@ func _end_dusk() -> void:
 			data.helper = new_friend
 	_store()
 
-## The first tap shows what a charm would do, the second keeps it.
+func _aim_at_nothing() -> void:
+	charm_aim = -1
+	charm_also = -1
+	reigning = false
+
+## A tap on the moth that lets you keep two charms, and another one if you'd rather not.
+func _reign() -> void:
+	reigning = not reigning
+	charm_also = -1
+	sound.note(9, 0.25, true)
+
+## The first tap shows what a charm would do, the second keeps it. Two at once are looked at together,
+## and a tap on either keeps both.
 func _tap_charm(slot: int) -> void:
-	if charm_aim != slot:
-		charm_aim = slot
+	if r.phase != "charm": return  # Tapped again in the very moment it was kept.
+	if not slot in [charm_aim, charm_also]:
+		if reigning and charm_aim >= 0:
+			# A third one takes the place of the first.
+			if charm_also >= 0: charm_aim = charm_also
+			charm_also = slot
+		else: charm_aim = slot
 		sound.note(3 + slot, 0.25, true)
 		return
-	var kept := _aimed_charm()
-	if kept == "": return  # Tapped again in the very moment it was kept.
-	var was := r.glows_with(kept)
-	var total := r.total_with(kept)
+	if reigning and charm_also < 0:
+		note("Tap a second charm too.")
+		return
+	var kept := _aimed_charms()
+	var was: Array = r.glows_with.callv(kept)
+	var total: int = r.total_with.callv(kept)
 	var runs := r.runners()
-	if r.pick_charm(slot):
+	if r.pick_charm(charm_aim, charm_also):
+		if reigning and not data.seen.has(r.helper): data.seen.append(r.helper)
+		_aim_at_nothing()
 		dawn_at = t
 		dawn_was = was
 		dawn_gain = r.total() - total
@@ -454,7 +477,7 @@ func _dawning() -> bool:
 ## Shows what the garden would give under the moon of that night, until the next touch.
 func _look_at_moon(n: int) -> void:
 	look = n
-	charm_aim = -1
+	_aim_at_nothing()
 	sound.note(9, 0.5, true)
 
 ## What the moon does tonight, or tomorrow. "" when there is nothing to say yet.
@@ -502,8 +525,9 @@ func _input(e: InputEvent) -> void:
 		else: _up(e.position)
 	elif e is InputEventMouseMotion and touching: _drag(e.position)
 
-func _aimed_charm() -> String:
-	return r.charm_offer[charm_aim] if r.phase == "charm" and charm_aim >= 0 and charm_aim < r.charm_offer.size() else ""
+## The charm the garden shows, or both. [] if there is none.
+func _aimed_charms() -> Array:
+	return [charm_aim, charm_also].filter(func(i): return r.phase == "charm" and i >= 0 and i < r.charm_offer.size()).map(func(i): return r.charm_offer[i])
 
 ## Is the picked card being put in the pot?
 func _over_pot(p: Vector2) -> bool:
@@ -605,7 +629,7 @@ func _up(p: Vector2) -> void:
 		var plot := hover
 		hover = -1
 		# A plain tap on a living plant asks once before digging it up, and so does what can be done only once.
-		var once := picked == Rules.MOTH and r.help() in ["shine", "haunt"]
+		var once := picked == Rules.MOTH and r.help() in ["shine", "haunt", "dig"]
 		var sure := armed == plot or (r.help() == "shine" and once and armed >= 0 and armed % 5 == plot % 5)
 		if not from_card and not sure and (once or (r.cells[plot] != null and _new_kind() != "")):
 			armed = plot
@@ -617,7 +641,7 @@ func _up(p: Vector2) -> void:
 		_save_seed()
 		return
 	if _can_plant() and picked < 0 and pot.has_point(p): note("Pick a seed, then tap the pot to save it.")
-	if _can_plant() and picked < 0 and r.help() == "tie" and _not_tied(_plot_at(lifted), _plot_at(p)): return
+	if _can_plant() and picked < 0 and r.help() in ["tie", "join"] and _refused(_plot_at(lifted), _plot_at(p)): return
 	if _can_plant() and not from_card and _plot_at(p) >= 0 and picked < 0 and r.cells[_plot_at(p)] != null:
 		armed = _plot_at(p)
 		return
@@ -631,10 +655,11 @@ func _up(p: Vector2) -> void:
 			areas[i][1].call()
 			return
 
-## Was one plant dragged to another, but they can't be tied together? Then it says why.
-func _not_tied(a: int, b: int) -> bool:
+## Was one plant dragged to another, but they can't be tied together or joined? Then it says why.
+func _refused(a: int, b: int) -> bool:
 	if a < 0 or b < 0 or a == b or r.cells[a] == null or r.cells[b] == null or r.can_carry(a, b): return false
-	note("One thread a night." if not r.can_help() else "A plant can be tied only once." if r.tied(a) >= 0 or r.tied(b) >= 0 else "Those two touch already.")
+	if r.help() == "tie": note("One thread a night." if not r.can_help() else "A plant can be tied only once." if r.tied(a) >= 0 or r.tied(b) >= 0 else "Those two touch already.")
+	else: note("Only once a night." if not r.can_help() else C.OLD_TEXT if r.is_old(a) else "Two in one plot are enough." if [a, b].any(func(i): return r.plants_in(i).size() > 1) else "Those two don't touch.")
 	return true
 
 # --- Drawing ---------------------------------------------------------------
@@ -826,7 +851,7 @@ func _draw_play() -> void:
 		else:
 			for i in r.offer.size(): _draw_card(i)
 		if _carrying() and _new_kind() != "": Art.plant(self, _new_kind(), finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
-		elif _lifting() and hover < 0 and r.help() in ["trade", "sow"]: Art.plant(self, r.cells[carry].k, finger, plot_size * 0.46, 0.0, 1.0, "came" if carry == r.home else "")
+		elif _lifting() and hover < 0 and r.help() in ["trade", "sow", "join"]: Art.plant(self, r.cells[carry].k, finger, plot_size * 0.46, 0.0, 1.0, "came" if carry == r.home else "")
 	elif r.phase == "dusk":
 		var at := _info_room().get_center()
 		_text("Dusk falls. The moths are looking.", at - Vector2(0, 22), 32)
@@ -853,7 +878,7 @@ func _draw_meter() -> void:
 	_box(bar, SOIL, 13)
 	var plan := -1
 	if _planning(): plan = _planned(r.total)
-	elif _aimed_charm() != "": plan = r.total_with(_aimed_charm())
+	elif not _aimed_charms().is_empty(): plan = r.total_with.callv(_aimed_charms())
 	if plan > now: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, float(plan) / need)), 26)), Color(GOLD, 0.35), 13)
 	if now > 0: _box(Rect2(bar.position, Vector2(maxf(26, bar.size.x * minf(1, shown_glow / need)), 26)), LEAF if now >= need else GOLD, 13)
 	_draw_wish()
@@ -865,7 +890,7 @@ func _draw_wish() -> void:
 	var at := Vector2(size.x * 0.44, top + 112)
 	var has := r.wished(moth)
 	var then: int = _planned(r.wished.bind(moth))
-	var full: int = C.MOTHS[moth].count
+	var full: int = _planned(r.needed.bind(moth))
 	Art.friend(self, moth, at - Vector2(34, 4), 24, t, 1.0, then >= full or not _ended())
 	_text("%d/%d" % [then, full], at, 34 if full < 10 else 30, LEAF if then > has or then >= full else ROSE if then < has else INK, HORIZONTAL_ALIGNMENT_LEFT)
 	areas.append([Rect2(at.x - 80, top + 74, 160, 64), note.bind("%s wishes for %s." % [C.MOTHS[moth].name, C.MOTHS[moth].wants])])
@@ -880,9 +905,10 @@ func _draw_board() -> void:
 	# A finished garden grows together into one bed.
 	if won: _box(board.grow(-5), Color(SOIL, 1.0 - _arriving()), 20)
 	var resting := r.help() in ["rest", "haunt"] and (picked == Rules.MOTH or picked < 0)  # Is it a moth that needs a plant?
-	var tying := r.help() == "tie" and _lifting()  # Or a plant that needs another?
+	var tying := r.help() in ["tie", "join"] and _lifting()  # Or a plant that needs another?
 	var lighting := picked == Rules.MOTH and r.help() == "shine"  # Or one that lights up a column?
 	var beams := _beams()
+	var ground: String = _planned(func(): return r.ground)  # A moth may be about to dig a pond.
 	for i in 25:
 		var cell := Rect2(board.position + Vector2(i % 5, i / 5) * plot_size, Vector2(plot_size, plot_size)).grow(-5)
 		var edge := Color.TRANSPARENT
@@ -890,8 +916,8 @@ func _draw_board() -> void:
 		elif (picked >= 0 or _lifting()) and r.phase == "plant" and (lighting or (r.can_send(i) if resting else r.can_carry(carry, i) if tying else r.cells[i] == null)): edge = SOIL_EDGE
 		elif r.moon() == "harvest" and r.moonlit(i) and not won: edge = Color(Art.MOON.harvest, 0.7)
 		var lit: float = beams.get(i % 5, 0.0)
-		Road.draw_plot(self, cell, r.ground[i], edge, lit * (_arriving() if won else 1.0))
-	Road.draw_ground(self, board, r.ground)
+		Road.draw_plot(self, cell, ground[i], edge, lit * (_arriving() if won else 1.0))
+	Road.draw_ground(self, board, ground)
 	for i in dawn_runs.size():
 		var out := (t - dawn_at - _run_time(i)) / RUN
 		var fade := clampf(DAWN - (t - dawn_at), 0, 1)
@@ -912,10 +938,8 @@ func _draw_board() -> void:
 		for i in _planned(r.sprouts): Art.sprout(self, "stray", board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.6)) * plot_size, plot_size * (0.17 + 0.012 * sin(t * 2.0 + i)))
 	if not won:
 		# Where plants touch the water, and so each other.
-		for i in 25:
-			for n in ([i + 1] if i % 5 < 4 else []) + ([i + 5] if i < 20 else []):
-				if Rules.POND in [r.ground[i], r.ground[n]] and r.can_touch(i, n) and not guest in [i, n]:
-					Art.spark(self, board.position + (Vector2(i % 5 + n % 5, i / 5 + n / 5) + Vector2.ONE) * plot_size / 2, 9, Art.MOON.wide)
+		for two in _planned(_shores):
+			if not guest in two: Art.spark(self, board.position + (Vector2(two[0] % 5 + two[1] % 5, two[0] / 5 + two[1] / 5) + Vector2.ONE) * plot_size / 2, 9, Art.MOON.wide)
 	if moon_drawn == "wide" and not won:
 		# Where plots meet at their corners.
 		for i in range(19):
@@ -927,8 +951,8 @@ func _draw_board() -> void:
 			var to: Vector2i = Vector2i(guest % 5, guest / 5) + d
 			if Rect2i(0, 0, 5, 5).has_point(to) and r.can_touch(guest, to.x + to.y * 5):
 				Art.spark(self, board.position + (Vector2(guest % 5, guest / 5) + Vector2(0.5, 0.5) + Vector2(d) * 0.5) * plot_size, 15, Art.MOTH[r.helper])
-	_draw_ties(tying)
-	var vanishing: int = _aim() if picked == Rules.MOTH and r.help() == "haunt" else -1
+	_draw_ties(tying and r.help() == "tie")
+	var vanishing: int = _aim() if picked == Rules.MOTH and r.help() in ["haunt", "dig"] else -1
 	for left in _planned(func(): return r.ghosts):
 		var i: int = left[0]
 		var a := 1.0
@@ -938,17 +962,23 @@ func _draw_board() -> void:
 		var at := board.position + (Vector2(i % 5, i / 5) + (Vector2(0.5, 0.45) if alone else Vector2(0.2, 0.24))) * plot_size
 		Art.ghost(self, left[1], at, plot_size * (0.38 if alone else 0.19), t + i, a)
 	var grown: Array = r.glows() if t < dawn_at + 0.7 and not dawn_was.is_empty() else []
+	# While a plant is held over another plot, the garden shows already what would grow where.
+	var cells: Array = _planned(func(): return r.cells.duplicate()) if _trading() else r.cells
+	var came_to: int = _planned(func(): return r.home) if _trading() else r.home
 	var plants := []
 	for i in 25:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
 		var kind := ""
 		var a := 1.0
 		if i == vanishing: continue
+		var other := ""  # The second plant, where a moth joined two.
 		if i == hover and _new_kind() != "":
 			# A dragged seed is already drawn above the thumb.
 			kind = "" if _carrying() else _new_kind()
 			a = 0.6
-		elif r.cells[_stand_in(i)] != null and not (i == carry and hover < 0 and _lifting() and r.help() == "trade"): kind = r.cells[_stand_in(i)].k
+		elif cells[i] != null and not (i == carry and hover < 0 and _lifting() and r.help() in ["trade", "join"]):
+			kind = cells[i].k
+			if cells[i].has("with"): other = cells[i]["with"].k
 		if kind == "": continue
 		var grow := 1.0
 		if pops.has(i):
@@ -961,8 +991,10 @@ func _draw_board() -> void:
 		elif won: lit = 1.3 + 0.4 * sin(t * 1.1 - (i % 5 + i / 5) * 0.7)  # Light passes slowly over the garden.
 		elif r.phase == "lost": lit = lerpf(0.5, 1.7, _arriving())
 		if won: grow *= lerpf(1.2, 1.0, _arriving())  # There is room where the numbers were.
-		var came := r.comes_along(picked) if i == hover and _new_kind() != "" else _stand_in(i) == r.home and not (_trading() and r.help() == "sow" and i == hover)
-		plants.append([kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a, "came" if came else "old" if r.is_old(i) else ""])
+		var came := r.comes_along(picked) if i == hover and _new_kind() != "" else i == came_to
+		var plant := [kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a, "came" if came and kind == r.traveler else "old" if r.is_old(i) else ""]
+		if other == "": plants.append(plant)
+		else: plants.append_array(Art.pair(plant, other, "came" if came and kind != r.traveler else ""))
 	Art.plants(self, plants)
 	var moths := []
 	if dark:
@@ -998,6 +1030,14 @@ func _draw_board() -> void:
 			elif since < 3.5: moths.append([home + Vector2(sin(a * 3.0) * 30 * far, -26 * since * since), 13, t * 0.6 + i, 1.0 - since / 3.5])
 	Art.moths(self, moths)
 
+## Every two plots side by side where a plant touches the water.
+func _shores() -> Array:
+	var found := []
+	for i in 25:
+		for n in ([i + 1] if i % 5 < 4 else []) + ([i + 5] if i < 20 else []):
+			if Rules.POND in [r.ground[i], r.ground[n]] and r.can_touch(i, n): found.append([i, n])
+	return found
+
 ## Threads between the plants that are tied together, and one from a held plant to the thumb.
 func _draw_ties(tying: bool) -> void:
 	var seat := func(i: int): return board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
@@ -1016,8 +1056,7 @@ func _carrying() -> bool:
 func _lifting() -> bool:
 	return touching and carry >= 0 and moved
 
-## The plot whose plant to show here. While one is held over another plot, the garden shows already
-## what would grow where.
+## The plot whose plant would be here if the thumb let go now.
 func _stand_in(i: int) -> int:
 	if not _trading() or not i in [carry, hover]: return i
 	return {"trade": carry + hover - i, "sow": carry}.get(r.help(), i)
@@ -1032,6 +1071,7 @@ func _draw_numbers() -> void:
 	var tags := []
 	for i in 25:
 		if t < pops.get(i, 0.0): continue  # Not up yet.
+		if r.help() == "join" and _trading() and i == carry: continue  # It moves in with the other one.
 		var was := _stand_in(i)
 		if r.cells[was] == null and (i != hover or _new_kind() == "") and then[i] == 0 and g[was] == 0: continue
 		if r.help() == "sow": was = i  # A twin is new here.
@@ -1054,7 +1094,7 @@ func _perch() -> Rect2:
 	return Rect2(pot.position - Vector2(114, 0), Vector2(100, pot.size.y))
 
 func _perched() -> bool:
-	return r.helper != "" and _can_plant()
+	return r.helper != "" and (_can_plant() or (r.can_reign() and screen == "play" and overlay == ""))
 
 ## Where a moth sits on the plant in this plot, on the pot, or beside it for -1.
 func _seat(i: int) -> Vector2:
@@ -1085,14 +1125,15 @@ func _draw_helper() -> void:
 	if not _perched(): return
 	if _carrying() and picked == Rules.MOTH:
 		# With what it brings, beside what it takes away, or in the light above the column.
-		Art.friend(self, r.helper, finger - Vector2(0, DRAG_LIFT) + (Vector2(-0.42, -0.42) * plot_size if _new_kind() != "" or r.help() == "haunt" else Vector2.ZERO), 40, t)
+		Art.friend(self, r.helper, finger - Vector2(0, DRAG_LIFT) + (Vector2(-0.42, -0.42) * plot_size if _new_kind() != "" or r.help() in ["haunt", "dig"] else Vector2.ZERO), 40, t)
 		return
-	var at := _seat(-1) + Vector2(0, sin(t * 1.6) * 3 if r.can_help() else 6.0)
+	var up := r.can_help() or r.can_reign()
+	var at := _seat(-1) + Vector2(0, sin(t * 1.6) * 3 if up else 6.0)
 	# To the one plant, on to the other, and back.
 	if q < 3.0:
 		var way := ([-1] + helped_on + [-1]).map(_seat)
 		at = way[int(q)].lerp(way[int(q) + 1], smoothstep(0.0, 1.0, q - int(q)))
-	Art.friend(self, r.helper, at, 44, t, 1.0, r.can_help() or q < 3.0)
+	Art.friend(self, r.helper, at, 50 if reigning else 44, t, 1.0, up or q < 3.0)
 
 ## The moth that helped stays to the end. It plays in the garden that brought the others home,
 ## and when they lose their way it sits with you on the brightest plant.
@@ -1115,26 +1156,30 @@ func _draw_info() -> void:
 		_say_look()
 		return
 	if asking and not _planning():
-		_say(C.MOTHS[r.helper].name, C.MOTHS[r.helper].text if r.can_help() else "It rests until your next garden." if r.help() == "shine" else "It rests until tomorrow.", Art.MOTH[r.helper])
+		_say(C.MOTHS[r.helper].name, C.MOTHS[r.helper].text if r.can_help() else "It rests until your next garden." if r.help() in Rules.ONCE else "It rests until tomorrow.", Art.MOTH[r.helper])
 		return
 	if r.can_help() and not data.seen.has(r.helper) and r.cells.any(func(c): return c != null): more = C.MOTHS[r.helper].get("hint", C.MOTHS[r.helper].text)
 	if _planning():
 		var change: int = _planned(r.total) - r.total()
 		line = "%+d glow" % change
 		col = LEAF if change > 0 else ROSE
-		var there: String = "" if r.cells[plot] == null else "the plant that came along" if plot == r.home else C.PLANTS[r.cells[plot].k].name
+		var there: String = "" if r.cells[plot] == null else "the plant that came along" if plot == r.home else _name_at(plot)
 		if (picked == Rules.MOTH or _trading()) and r.help() == "rest": more = "Touches at its corners, not its sides."
 		elif picked == Rules.MOTH and r.help() == "haunt":
 			var stays: int = _planned(r.haunting.bind(plot)) - r.haunting(plot)
 			more = "%s goes, %d glow stays.%s" % [there.left(1).to_upper() + there.substr(1), stays, "\nTap again." if armed >= 0 else ""]
+		elif picked == Rules.MOTH and r.help() == "dig":
+			if change == 0: line = "A pond here"
+			more = ("Plants around it touch, for one seed." if there == "" else "%s goes, for one seed." % (there.left(1).to_upper() + there.substr(1))) + ("\nTap again." if armed >= 0 else "")
 		elif picked == Rules.MOTH and r.help() == "shine": more = "This column glows double tonight.%s" % (" Tap again." if armed >= 0 else "")
 		elif picked == Rules.MOTH and there == "": more = "%s: %s" % [C.PLANTS[_new_kind()].name, C.PLANTS[_new_kind()].text]
 		elif _trading() and r.help() == "trade": more = "" if there == "" else "Trades places with %s." % there
 		elif _trading() and r.help() == "tie": more = "These two touch, for one seed."
+		elif _trading() and r.help() == "join": more = "%s grow as one, for one seed." % _planned(_name_at.bind(plot))
 		elif _trading(): more = "A twin, for one seed." if there == "" else "A twin replaces %s, for one seed." % there
 		else: more = "" if there == "" else "Replaces %s.%s" % [there, " Tap again." if armed >= 0 else ""]
 	elif _lifting():
-		line = "Tie it to which plant?" if r.help() == "tie" else "Where to?"
+		line = {"tie": "Tie it to which plant?", "join": "Join it with which?"}.get(r.help(), "Where to?")
 		more = ""
 	elif touching and _over_pot(finger):
 		line = "Save for later" if r.saved == "" else "The pot is full."
@@ -1150,7 +1195,10 @@ func _draw_info() -> void:
 	elif picked == Rules.POT or (armed >= 0 and r.cells[armed] != null):
 		var kind: String = r.saved if picked == Rules.POT else r.cells[armed].k
 		line = C.PLANTS[kind].name + (", +%d" % r.ripe if picked == Rules.POT and r.ripe > 0 else "")
-		if picked < 0 and r.is_old(armed):
+		if picked < 0 and r.plants_in(armed).size() > 1:
+			line = _name_at(armed)
+			more = "\n".join(r.plants_in(armed).map(func(c): return C.PLANTS[c.k].text))
+		elif picked < 0 and r.is_old(armed):
 			line = "Old " + line
 			more = C.PLANTS[kind].text + " It can't be dug up."
 		else: more = Road.traveler_text(kind) if r.comes_along(picked) or (armed >= 0 and armed == r.home) else C.PLANTS[kind].text
@@ -1175,6 +1223,11 @@ func _draw_info() -> void:
 		line = "%+d glow overnight" % dawn_gain
 		col = LEAF if dawn_gain > 0 else ROSE
 	_say(line, more, col)
+
+## What grows in a plot. Two that were joined have both names.
+func _name_at(plot: int) -> String:
+	var names := r.plants_in(plot).map(func(c): return C.PLANTS[c.k].name)
+	return names[0] + " and another" if names.size() > 1 and names[0] == names[1] else " and ".join(names)
 
 func _say_look() -> void:
 	var m := r.moon_on(look)
@@ -1250,21 +1303,25 @@ func _veil() -> void:
 	areas = [[Rect2(Vector2.ZERO, size), func(): pass]]
 
 func _draw_charm_choice() -> void:
-	var aimed := _aimed_charm()
+	var aimed := _aimed_charms()
 	if look > 0: _say_look()
-	elif aimed != "":
-		var gain := r.total_with(aimed) - r.total()
-		_say("%+d glow" % gain if gain > 0 else "Helps later", "Tap again to keep %s." % C.CHARMS[aimed].name, LEAF if gain > 0 else INK)
+	elif not aimed.is_empty():
+		var gain: int = r.total_with.callv(aimed) - r.total()
+		_say("%+d glow" % gain if gain > 0 else "Helps later", "Tap again to keep %s." % ("both" if aimed.size() > 1 else C.CHARMS[aimed[0]].name) if aimed.size() > 1 or not reigning else "And which other one?", LEAF if gain > 0 else INK)
+	elif reigning: _say("Keep which two?", "%s rests after that." % C.MOTHS[r.helper].name, Art.MOTH[r.helper])
+	elif r.can_reign() and not data.seen.has(r.helper): _say("Keep one charm", "Or tap %s and keep two,\nonce a garden." % C.MOTHS[r.helper].name, INK)
 	elif _moon_line() != "": _say("Keep one charm", _moon_line(), INK)
 	else:
 		var fresh := C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night == r.night + 1).map(func(k): return C.PLANTS[k].name)
 		_say("The moths found you", "Keep one charm." + ("" if fresh.is_empty() else " New seeds tomorrow: %s." % ", ".join(fresh)), INK)
 	_draw_pot()
+	if r.can_reign(): areas.append([_perch(), _reign])
 	for i in r.charm_offer.size():
 		var c := _card(i)
 		areas.append([c, _tap_charm.bind(i)])
-		c.position.y += 320.0 * pow(_arriving(), 2.0) - (12 if charm_aim == i else 0)
-		_box(c, PANEL, 26, GOLD if charm_aim == i else SOIL_EDGE)
+		var on := i in [charm_aim, charm_also]
+		c.position.y += 320.0 * pow(_arriving(), 2.0) - (12 if on else 0)
+		_box(c, PANEL, 26, GOLD if on else SOIL_EDGE)
 		_text(C.CHARMS[r.charm_offer[i]].name, c.position + Vector2(c.size.x / 2, 48), 30, GOLD)
 		_para(C.CHARMS[r.charm_offer[i]].text, Rect2(c.position + Vector2(12, 84), Vector2(c.size.x - 24, 170)), 26, INK)
 
@@ -1277,6 +1334,7 @@ func _draw_end() -> void:
 		if new_light: lines = ["%s is lit." % C.PLACES[r.place].name]
 		elif new_best: lines = ["%s has never been brighter." % C.PLACES[r.place].name]
 		else: lines = ["%s has been brighter." % C.PLACES[r.place].name]
+	elif won and r.ground != Rules.PLAIN: lines = ["%d glow, with a pond of your own." % r.last_glow]
 	elif not won: lines.push_front("%d glow short on night %d." % [r.target() - r.last_glow, r.night])
 	elif not new_best: lines = ["Your best on %s is %d glow." % [level, int(data.best.get(r.difficulty, {}).get("glow", r.last_glow))]]
 	var title := ("The moths can rest here" if r.place != "" else "Every moth is home") if won else "The moths lost their way"

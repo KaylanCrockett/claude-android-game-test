@@ -20,8 +20,8 @@ static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves :=
 static func _ranked(r: Object, slots: Array, dice: RandomNumberGenerator, loves: String, wants: String, n: int) -> Array:
 	var top := []
 	var eager: float = 6.0 * (3.0 if r.night == C.NIGHTS else 0.4 + 0.1 * r.night)
-	# A plant from a certain night can't be made up for later, so each one counts more.
-	if wants != "" and C.MOTHS[wants].wish in ["first", "moonlit"]: eager *= 2
+	# A plant from a certain night can't be made up for later, and one in a certain plot not anywhere else, so each one counts more.
+	if wants != "" and C.MOTHS[wants].wish in ["first", "moonlit", "corners", "line"]: eager *= 2
 	for s in slots:
 		# A plant that came along is worth more the sooner it grows.
 		var more := (4 if r.comes_along(s) else 0) + (8 if r.seed_in(s) == loves else 0)
@@ -134,6 +134,17 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 					seed_glow = v
 					best = i
 			return r.send(best)
+		"join":
+			if r.seeds_left > 1: return false
+			least = seed_glow
+		"dig":
+			# At once, and where the most plots get to touch each other.
+			var best := []
+			for i in 25:
+				if not r.can_send(i): continue
+				var touching: int = r.if_sent(i, func(): return r._near_lists[0].reduce(func(sum, near): return sum + near.size(), 0))
+				if best.is_empty() or touching > best[0]: best = [touching, i]
+			return r.send(best[1])
 		"shine":
 			# Once in a garden: on the last night, or before that if the night would be lost without it.
 			if r.seeds_left > 1 or (r.night < C.NIGHTS and seed_glow >= r.target()): return false
@@ -151,7 +162,7 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 				b = [i, k]
 	if b.is_empty(): return false
 	r.carry(b[0], b[1])
-	return r.help() in ["sow", "tie"]
+	return r.help() in ["sow", "tie", "join"]
 
 ## The moth a kind of bot is about, as in "wants magpie" and "with magpie", or "".
 static func _moth(kind: String) -> String:
@@ -174,12 +185,13 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 		if r.phase == "dusk":
 			r.resolve_dusk()
 		elif r.phase == "charm":
-			r.pick_charm(dice.randi_range(0, r.charm_offer.size() - 1))
+			var slot := dice.randi_range(0, r.charm_offer.size() - 1)
+			r.pick_charm(slot, (slot + 1) % r.charm_offer.size() if r.can_reign() else -1)
 		elif kind == "saver":
 			_save_and_plant(r, dice)
 		else:
 			# Some have to be weighed against the best seed first.
-			var later: bool = r.help() in ["sow", "tie", "bring", "choose", "shine", "haunt"]
+			var later: bool = r.help() in ["sow", "tie", "join", "bring", "choose", "shine", "haunt", "dig"]
 			if not later: _get_help(r, 0)
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)

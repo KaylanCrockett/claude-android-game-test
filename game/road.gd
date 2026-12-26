@@ -1,7 +1,8 @@
 extends RefCounted
 ## The road home: a map where every place is a garden, and a lit place keeps the garden that lit it.
 ## Drawn onto the main screen, which is always called m here. Progress lives in the save under "road":
-## place -> {"cells": 25 kinds or "", "ground", "glow", "level", "n": how many places were lit before it}.
+## place -> {"cells": 25 kinds or "", "ground", "glow", "level", "n": how many places were lit before it}. "with" is like
+## "cells" and has the second plant where a moth joined two, if there are any.
 const C := preload("res://game/content.gd")
 const Art := preload("res://game/art.gd")
 const Rules := preload("res://game/rules.gd")
@@ -60,7 +61,13 @@ static func remember(lit: Dictionary, r: Object) -> bool:
 	if now < was or (now == was and r.last_glow <= int(old.get("glow", 0))): return false
 	lit[r.place] = {"cells": r.cells.map(func(c): return "" if c == null else c.k), "ground": r.ground,
 		"glow": r.last_glow, "level": r.difficulty, "n": int(old.get("n", lit.size()))}
+	var others: Array = range(25).map(func(i): return r.cells[i]["with"].k if r.plants_in(i).size() > 1 else "")
+	if others.any(func(k): return k != ""): lit[r.place]["with"] = others
 	return true
+
+## The ground of a lit place is that of the garden there. A moth may have dug a pond in it.
+static func ground_of(place: String, lit: Dictionary) -> String:
+	return lit.get(place, {}).get("ground", "".join(C.PLACES[place].ground))
 
 ## What to know about a place, in a line for each kind of ground.
 static func about(place: String) -> String:
@@ -109,8 +116,8 @@ static func draw_ground(m: Control, board: Rect2, ground: String) -> void:
 		if ground[i] == Rules.STONE: Art.stones(m, at, step * 0.4, i)
 		elif ground[i] == Rules.POND: Art.ripples(m, at, step * 0.4, m.t + i * 1.7)
 
-## A whole garden, large or small. The plot "chosen" is lit up.
-static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chosen := -1) -> void:
+## A whole garden, large or small. The plot "chosen" is lit up. "others" are the second plants where two were joined.
+static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chosen := -1, others := []) -> void:
 	var step := bed.size.x / 5.0
 	for i in 25:
 		draw_plot(m, Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), ground[i], m.GOLD if i == chosen else Color.TRANSPARENT)
@@ -119,7 +126,10 @@ static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chos
 	for i in 25:
 		var old := C.OLD.has(ground[i])
 		var kind: String = cells[i] if i < cells.size() else C.OLD[ground[i]].k if old else ""
-		if C.PLANTS.has(kind): plants.append([kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3, "old" if old else ""])
+		if not C.PLANTS.has(kind): continue
+		var plant := [kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3, "old" if old else ""]
+		if i < others.size() and C.PLANTS.has(others[i]): plants.append_array(Art.pair(plant, others[i]))
+		else: plants.append(plant)
 	Art.plants(m, plants)
 
 static func _side(m: Control) -> float:
@@ -330,7 +340,7 @@ static func _draw_place(m: Control, p: String, lit: Dictionary, side: float) -> 
 	if not open:
 		m._text("?", at, 40, Color(m.DIM, 0.35))
 		return
-	var ground := "".join(C.PLACES[p].ground)
+	var ground := ground_of(p, lit)
 	var cells: Array = lit.get(p, {}).get("cells", [])
 	Art.dots(m, "bed %s %s %s" % [bed, ground, cells], func(): return range(25).map(func(i):
 		var col: Color = {Rules.STONE: Art.ROCK, Rules.POND: Art.WATER.lightened(0.15), Rules.MOUND: Art.GRASS.lightened(0.25)}.get(ground[i], m.SOIL_EDGE)
@@ -350,8 +360,8 @@ static func _draw_look(m: Control) -> void:
 	var box := Rect2(22, m.bottom - 134 - LOOK, m.size.x - 44, LOOK)
 	m._box(box, m.PANEL, 26)
 	var bed := Rect2(box.position + Vector2(18, 36), Vector2(LOOK - 72, LOOK - 72))
-	var ground: String = kept.get("ground", "".join(C.PLACES[p].ground))
-	_draw_bed(m, bed, ground, kept.get("cells", []))
+	var ground := ground_of(p, m.data.road)
+	_draw_bed(m, bed, ground, kept.get("cells", []), -1, kept.get("with", []))
 	var room := Rect2(bed.end.x + 18, box.position.y, box.end.x - bed.end.x - 36, LOOK)
 	m._text(C.PLACES[p].name, Vector2(room.get_center().x, room.position.y + 42), 38, m.GOLD if not kept.is_empty() else m.INK)
 	var line := "%d glow on %s" % [int(kept.get("glow", 0)), C.DIFFICULTY.get(kept.get("level"), C.DIFFICULTY.gentle).name] if not kept.is_empty() else about(p)
@@ -390,7 +400,7 @@ static func draw_pack(m: Control) -> void:
 	var side := minf(room.size.x, room.size.y)
 	var bed := Rect2(room.get_center() - Vector2(side, side) / 2, Vector2(side, side))
 	m._text("Which plant comes along?", Vector2(m.size.x / 2, bed.position.y - 36), 38, m.INK)
-	_draw_bed(m, bed, kept.ground, kept.cells, m.along_at)
+	_draw_bed(m, bed, kept.ground, kept.cells, m.along_at, kept.get("with", []))
 	for i in 25:
 		if C.PLANTS.has(kept.cells[i]): m.areas.append([Rect2(bed.position + Vector2(i % 5, i / 5) * side / 5, Vector2(side, side) / 5), m.note.bind(C.OLD_TEXT) if C.OLD.has(kept.ground[i]) else m._pick_traveler.bind(i)])
 	m._button(Rect2(22, foot, 170, 110), "Back", m._back, false, 34)
@@ -435,6 +445,7 @@ static func draw_moths(m: Control) -> void:
 		m._text("Flies with you" if mine else ("Rests at %s" if found else "Waits at %s") % C.PLACES[it.place].name, Vector2(mid, at.y + 170), 27, m.GOLD if mine else m.DIM)
 		lines = m._split(it.text, 29, room).map(func(s): return [s, m.INK])
 		if it.has("brings"): lines += m._split(C.PLANTS[it.brings].text, 26, room).map(func(s): return [s, Art.HUE[it.brings].lightened(0.3)])
+		if it.help == "dig": lines += m._split(C.GROUND[Rules.POND].text, 26, room).map(func(s): return [s, Art.MOON.wide])
 		if not found: lines += m._split("Wishes for %s." % it.wants, 29, room).map(func(s): return [s, Art.MOTH[moth]])
 		var y := (at.y + 194 + box.end.y) / 2 - (lines.size() - 1) * 19
 		for i in lines.size(): m._text(lines[i][0], Vector2(mid, y + i * 38), 29 if lines[i][1] == m.INK or lines[i][1] == Art.MOTH[moth] else 26, lines[i][1])

@@ -11,7 +11,8 @@ const HUE := {
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
 const MOTH := {"magpie": Color("ffd89a"), "brick": Color("ff9f7d"), "drinker": Color("e8dc6a"),
 	"herald": Color("f2a7c3"), "lackey": Color("e3b98c"), "footman": Color("b9cfe6"), "luna": Color("b4f0b8"),
-	"ghost": Color("e9eeff"), "truelove": Color("dba4f2"), "oldlady": Color("cbb9a4")}
+	"ghost": Color("e9eeff"), "truelove": Color("dba4f2"), "oldlady": Color("cbb9a4"),
+	"alchymist": Color("86d9cf"), "sallow": Color("ffc04d"), "emperor": Color("c7b6ff")}
 const PALE := Color("a4b7ff")      # What is left of a plant. Blue, because a Mirrorleaf is nearly white.
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
@@ -125,6 +126,11 @@ static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.
 static func plants(c: CanvasItem, list: Array) -> void:
 	for p in list: _plant(c, p[0], p[1], p[2], p[3], p[4], p[5], true)
 	for p in list: _plant(c, p[0], p[1], p[2], p[3], p[4], p[5], false)
+
+## Two plants that share a plot, for that list: the one given and another behind its shoulder. "how" is for the other one.
+static func pair(p: Array, other: String, how := "") -> Array:
+	var side: Vector2 = Vector2(0.4, 0.1) * p[2]
+	return [[other, p[1] + side * Vector2(1, -1), p[2] * 0.74, -p[3], p[4], how], [p[0], p[1] - side * Vector2(1, -1), p[2] * 0.78, p[3], p[4], p[5]]]
 
 static func _plant(c: CanvasItem, kind: String, foot: Vector2, side: float, sway: float, lit: float, how: String, light: bool) -> void:
 	var at := foot
@@ -386,6 +392,57 @@ static func _draw(p: Pen, name: String) -> void:
 				p.stroke([Vector2(0.78 * s, -0.7), Vector2(0.74 * s, -0.32), Vector2(0.56 * s, 0.1)], 0.075, lace)
 				p.oval(Vector2(0.54 * s, -0.36), Vector2(0.1, 0.16), 0.2 * s, lace)
 				p.oval(Vector2(0.54 * s, -0.36), Vector2(0.065, 0.115), 0.2 * s, shawl.darkened(0.55))
+		"moth alchymist":
+			# Wings of ink over pale ones with a dark rim, and on each the old sign for gold.
+			var ink := Color("2b6273")
+			var gold := Color("ffd873")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.0], [0.44, 0.04], [0.72, 0.2], [0.76, 0.46], [0.62, 0.7], [0.38, 0.78], [0.16, 0.56]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.22], [0.26, -0.54], [0.58, -0.72], [0.92, -0.7], [0.96, -0.46], [0.86, -0.14], [0.62, 0.12], [0.3, 0.18], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("e8f3ee"), 1.0)
+				p.stroke([Vector2(0.7 * s, 0.24), Vector2(0.7 * s, 0.48), Vector2(0.56 * s, 0.68), Vector2(0.34 * s, 0.72)], 0.13, ink)
+				p.shape(up, ink, 1.0)
+				p.stroke([Vector2(0.84 * s, -0.66), Vector2(0.78 * s, -0.34), Vector2(0.64 * s, -0.06), Vector2(0.44 * s, 0.13)], 0.05, MOTH.alchymist)
+				p.dot(Vector2(0.48 * s, -0.32), 0.17, gold)
+				p.dot(Vector2(0.48 * s, -0.32), 0.115, ink)
+				p.dot(Vector2(0.48 * s, -0.32), 0.05, gold)
+		"moth sallow":
+			# Yellow like a willow in autumn, with two rosy bars and pointed tips.
+			var leaf := Color("f6b93b")
+			var rose := Color("c9584f")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.02], [0.4, 0.08], [0.64, 0.24], [0.66, 0.46], [0.5, 0.66], [0.3, 0.7], [0.14, 0.48]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.2], [0.28, -0.5], [0.62, -0.72], [1.0, -0.82], [0.92, -0.5], [0.9, -0.2], [0.72, 0.1], [0.5, 0.16], [0.28, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("fff0c4"), 1.0)
+				p.shape(up, leaf, 1.0)
+				p.shape([Vector2(0.4 * s, -0.56), Vector2(0.56 * s, -0.66), Vector2(0.6 * s, -0.3), Vector2(0.46 * s, 0.14), Vector2(0.32 * s, 0.17), Vector2(0.46 * s, -0.26)], rose)
+				p.stroke([Vector2(0.84 * s, -0.72), Vector2(0.82 * s, -0.36), Vector2(0.66 * s, 0.06)], 0.07, rose)
+				p.stroke([Vector2(0.08 * s, -0.2), Vector2(0.22 * s, -0.38)], 0.12, rose)
+				p.dot(Vector2(0.3 * s, -0.14), 0.05, rose.darkened(0.3))
+				p.dot(Vector2(0.72 * s, -0.42), 0.045, Color("fff0c4"))
+		"moth emperor":
+			# The largest: a pale hem all around, warm lower wings and an eye on each of the four.
+			var robe := Color("8d7fb8")
+			var hem := Color("efe6ff")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.05, 0.0], [0.48, 0.0], [0.82, 0.18], [0.88, 0.48], [0.7, 0.8], [0.42, 0.92], [0.16, 0.66]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.24], [0.26, -0.6], [0.6, -0.84], [1.0, -0.9], [1.08, -0.66], [0.98, -0.28], [0.8, 0.06], [0.44, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, hem, 1.0)
+				p.shape(Transform2D(0.0, Vector2(0.82, 0.82), 0.0, Vector2(0.04 * s, 0.03)) * low, Color("f09a52"), 0.0)
+				p.shape(up, hem, 1.0)
+				p.shape(Transform2D(0.0, Vector2(0.84, 0.84), 0.0, Vector2(0.03 * s, -0.04)) * up, robe, 0.0)
+				p.stroke([Vector2(0.24 * s, -0.5), Vector2(0.3 * s, -0.2), Vector2(0.2 * s, 0.1)], 0.05, Color("e06a7c"))
+				p.stroke([Vector2(0.8 * s, -0.68), Vector2(0.78 * s, -0.34), Vector2(0.6 * s, 0.02)], 0.05, Color("e06a7c"))
+				for q in [[0.56, -0.38, 0.17], [0.5, 0.42, 0.15]]:
+					p.dot(Vector2(q[0] * s, q[1]), q[2], Color("ffdf9a"))
+					p.dot(Vector2(q[0] * s, q[1]), q[2] * 0.76, Color("2c2440"))
+					p.dot(Vector2((q[0] - 0.03) * s, q[1] - 0.04), q[2] * 0.28, Color("ffffff"))
 		"knot":
 			for s in [-1.0, 1.0]:
 				p.oval(Vector2(0.5 * s, -0.1), Vector2(0.5, 0.3), 0.35 * s, MOTH.truelove)

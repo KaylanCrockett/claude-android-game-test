@@ -11,14 +11,17 @@ It takes the place of steps 4 and 5 of the road.
 - [x] **2. The fork.** Brick waits at the Fallen Wall and Drinker at the Still Pond, and a page behind a button on the map shows everyone and lets you choose. Players have it since version 15.
 - [x] **3. On to the Moon Well.** Herald, Lackey, Footman and Luna at the next four places, and a page with room for everyone. Players have them since version 16.
 - [x] **4. The far road, up to Hermit Hill.** Ghost at the Green Barrows, Truelove at the Old Bells and Old Lady on Hermit Hill. Players have them since version 19.
-- [ ] **4b. The rest of it.** Mirror Court, the Causeway, Elder Grove and the Lantern Gate have no moth yet. Three or four more, but only for ideas as good as these. Not tried yet: Sallow, named after a willow, digs a pond once in a garden, which would suit the Causeway. The page has room for five.
-- [ ] **5. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises.
+- [x] **4b. The rest of it.** Alchymist at the Mirror Court, Sallow on the Causeway and Emperor at the Lantern Gate. Players have them since version 20. The Elder Grove stays without a moth, unless an idea as good as these turns up. The page has room for two more.
+- [ ] **5. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises. Behind a switch until 5c is done:
+  - [ ] **5a. Many helpers in the rules.** `helper` and `helped` are for one moth now. A garden needs a list, each with its own last night. Decide what happens where two helps meet: a tied plant that is traded or joined, a pond where a ghost is or a plant with a thread, a twin of two joined plants, a moth on a plant that goes. Then bots with three, six and all moths, to find what the garden should ask for. If all thirteen at once are too much, let people choose some.
+  - [ ] **5b. Many helpers on the screen.** Today one sits beside the pot. Try a row of them that is tapped like the cards. Dragging a plant means four different things already (Magpie, Drinker, Truelove, Alchymist), so the moth has to be tapped first.
+  - [ ] **5c. The place and the end.** Its ground, how many nights, when it opens, and what the map and the menu say once everyone is home.
 
 **Every moth has a help of its own,** decided in entry 18. It does something no other does, or it brings a plant that grows nowhere else. A place that inspires neither stays without a moth, and that is fine. Nobody goes for a wish that gives nothing new.
 
-**Adding a moth:** an entry in `MOTHS`, a color and a drawing in `art.gd`. The page, the map, the counter and the bots then know it by themselves. These wishes are there: "kinds", "kind", "apart", "together" (plants with a twin beside them), "first" (plants from the first two nights) and "moonlit" (plants from nights with a moon). A new one goes in `wished` and `is_wished` in `rules.gd`.
+**Adding a moth:** an entry in `MOTHS`, a color and a drawing in `art.gd`. The page, the map, the counter and the bots then know it by themselves. These wishes are there: "kinds", "kind", "apart", "together" (plants with a twin beside them), "first" (plants from the first two nights) "moonlit" (plants from nights with a moon), "corners" (one kind in all four corners) and "line" (a row or column of one kind). A new one goes in `wished`, `wished_plots` and `is_wished` in `rules.gd`.
 - One that brings a plant: help "bring", and "brings" says which. The plant goes at the end of `PLANTS` with night `NEVER`, gets its rule in `_own_glow`, and a color and a drawing.
-- Any other help: one where the moth itself is sent to a plot goes in `SENT`, `can_send` and `_settle`. One where a plant is dragged goes in `can_carry`, `if_carried` and `carry`. One that never runs out goes in `ALWAYS`. The words for it are in `_draw_info` in `main.gd`.
+- Any other help: one where the moth itself is sent to a plot goes in `SENT`, `can_send` and `_settle`. One where a plant is dragged goes in `can_carry`, `if_carried` and `carry`. One that never runs out goes in `ALWAYS`, one that works only once in a garden in `ONCE`. Emperor helps while a charm is chosen, see `can_reign`. The words for it are in `_draw_info` in `main.gd`.
 - `_get_help` in `tests/bots.gd` has to know how to use it.
 - Real moths have good names: the Emperor, the Vapourer, the Sallow, the Quaker, the China-mark, which lives at the water.
 
@@ -38,12 +41,12 @@ It takes the place of steps 4 and 5 of the road.
 | Green Barrows | in the game: 7 Eldermosses 36/0 |
 | Old Bells | in the game: 20 plants with a twin beside them 52/2 (18 is 55/16, 22 is 47/0, all 25 is 25/0) |
 | Hermit Hill | in the game: 7 Wallflowers 48/6 |
-| Mirror Court | four corners of one kind 45/4 |
-| The Causeway | 6 Huddlebuds 41/0, 5 Gossipvines 45/4 |
-| Elder Grove | all nine kinds 45/0, a full row or column of one kind 29/2 |
-| Lantern Gate | a full row or column of one kind 41/2, 6 Huddlebuds 41/6 |
+| Mirror Court | in the game: one kind in all four corners 39/2 |
+| The Causeway | in the game: 6 Lanternroots 47/6. Also 6 Huddlebuds 41/0, 5 Gossipvines 45/4, 4 Hermit Lilies 44/5 |
+| Elder Grove | all nine kinds 45/0, a full row or column of one kind 20/2 |
+| Lantern Gate | in the game: 5 of one kind in a row or column 44/7 |
 
-Wishes that don't work: one plant that glows very much, or many that glow 20. Wanting it hardly changed how often it happened.
+Wishes that don't work: one plant that glows very much, or many that glow 20. Wanting it hardly changed how often it happened. A full garden of only four kinds is just too hard for the bot (26 to 31/6 on the Causeway), and 8 of any one kind happens too often by itself (31/11). Both sound good, so look at them again if people find wishes easy.
 
 **Helpers.** Wins of the greedy bot, 150 games each for the ones in the game and 100 or less for the others. Alone it wins 64 on Steady and 34 on Wild.
 
@@ -59,6 +62,15 @@ Wishes that don't work: one plant that glows very much, or many that glow 20. Wa
 | In the game: Ghost, once a night a plant goes and half its glow stays in the plot | 82 | 46 |
 | In the game: Truelove, once a night two plants are tied together for one seed, and touch while both live | 75 | 46 |
 | In the game: Old Lady, once a night any of the nine kinds for one seed | 70 | 44 |
+| In the game: Alchymist, once a night two plants that touch share a plot for one seed, and both glow | 82 | 52 |
+| In the game: Sallow, once a garden a plot turns into a pond for one seed | 79 | 52 |
+| In the game: Emperor, once a garden two charms at once | 80 | 54 |
+| Too strong: Alchymist for no seed | 98 | 89 |
+| Strong: Alchymist, but with any two plants and not just those that touch | 85 | 66 |
+| Too strong: Sallow for no seed, or a pond every night | 92, 97 | 72, 87 |
+| Too weak: Sallow, but digging takes a whole night | 61 | 32 |
+| Too strong: Emperor with all three charms | 95 | 83 |
+| Too weak: once a night a whole row or column slides along | 68 | |
 | Too strong: Ghost, but all of the glow stays | 91 | 78 |
 | Too strong: Truelove for no seed | 94 | 73 |
 | Strong: Truelove for no seed, but only one thread, or only two in a garden | 83, 84 | 58, 50 |
