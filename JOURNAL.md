@@ -21,6 +21,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **For breaking code on purpose:** a copy of the project with `XDG_DATA_HOME` set to a folder of its own doesn't get in the way of other tests. With only one step left in `_go` of `screens.gd`, a try takes 5 seconds and not 45. Tap twice as slowly after a change of screen in a new test: what can be touched is only worked out when it is drawn.
 - **Pictures:** of the 176 old ones only the six with a version number differ. Look at `210_whats_new` to `219_one_moth_near`.
 - **Cost:** the page takes fewer draw calls than the map, which is still the busiest with 240.
+- **The Build** passed the first time and took 10 minutes. All 186 pictures are the same as the ones made here.
 - **Not known:** whether people notice the box or go straight on to "Continue". Not tried on an old phone.
 - **Nothing promoted:** version 14 is 18 hours old only from 16:37 UTC on the 26th, version 15 from 18:34.
 - **Next:** entry 30 is a rethink. Murkweed is in one place and its steps 2 and 3 are open, see ROADMAP.md: go on with it or finish it there on purpose.
