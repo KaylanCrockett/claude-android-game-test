@@ -1,2 +1,2 @@
-Nothing looks different this time. Under the ground, four new plants have taken root: one that glows brightly but takes light from its neighbors, one that copies whatever grows across the garden, one that wants to stand between two of a kind, and one that counts its row.
-You can't see them yet. Soon they will grow wild along the road, for you to find.
+Nothing looks different this time either. The four new plants have found their places along the road, and tall grass has grown up around them.
+They still hide. Soon you can look for them: keep one alive to the end of a garden, and its seeds will be yours.

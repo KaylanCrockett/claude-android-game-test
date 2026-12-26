@@ -48,6 +48,7 @@ var last_glow := 0
 var moons: Array = []          # One for each night: a key of C.MOONS, or "". Empty in gardens from before version 8.
 var beam := 0                  # The column the moonbeam falls on.
 var instead := {}              # Kinds that stayed behind, and the one from the road that is dealt in place of each, see choices.
+var prize := ""                # The kind of the wild plant that stood here when the garden started, or "". See found.
 var place := ""                # A key of C.PLACES, or "" for a garden that isn't on the road.
 var ground := PLAIN            # One letter for each plot. Kept in the save, so a place can change later.
 var _near_lists: Array = _known(PLAIN)[0]   # These two are for this ground.
@@ -55,7 +56,7 @@ var _edges: Array = _known(PLAIN)[1]
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
-func start(seed_value: int, level := "steady", where := "", along := "", moths := [], swaps := {}) -> void:
+func start(seed_value: int, level := "steady", where := "", along := "", moths := [], swaps := {}, wild := "") -> void:
 	rng.seed = seed_value
 	_choose_nine(swaps)
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
@@ -65,6 +66,8 @@ func start(seed_value: int, level := "steady", where := "", along := "", moths :
 	cells = range(CELLS).map(old_plant)
 	for i in CELLS:
 		if land[i] == WEEDY: cells[i] = _fresh(C.WEED)
+	prize = wild if C.FOUND.has(wild) and C.FOUND[wild].place == place else ""
+	if prize != "": cells[C.FOUND[prize].at] = _fresh(prize)
 	night = 1
 	traveler = along if C.PLANTS.has(along) else ""
 	saved = traveler
@@ -399,6 +402,14 @@ func _is_full(y: int) -> bool:
 		if cells[i] != null: grown += 1
 		elif can_grow(i): return false
 	return grown > 0
+
+## Does the wild plant that was here still grow, wherever a moth may have put it? A twin of it is as good.
+func has_prize() -> bool:
+	return prize != "" and range(CELLS).any(func(i): return grows(prize, i))
+
+## The kind whose seeds are yours now, because its wild plant was kept to the end of a won garden, or "".
+func found() -> String:
+	return prize if phase == "won" and has_prize() else ""
 
 ## How many different kinds grow here.
 func kinds() -> int:
@@ -843,7 +854,7 @@ func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
-		"traveler": traveler, "home": home, "instead": instead.duplicate(), "helper": helper, "helpers": helpers.duplicate(), "rests": rests, "shines": shines, "ripe": ripe,
+		"traveler": traveler, "home": home, "instead": instead.duplicate(), "prize": prize, "helper": helper, "helpers": helpers.duplicate(), "rests": rests, "shines": shines, "ripe": ripe,
 		"ties": ties.duplicate(true), "ghosts": ghosts.duplicate(true),
 		"helped": helpers.get(helper, 0),  # Only for versions before 21.
 		# As text: JSON numbers cannot hold 64 bits.
@@ -865,6 +876,7 @@ func from_dict(d: Dictionary) -> bool:
 		return real)
 	night = clampi(int(d.get("night", 1)), 1, C.NIGHTS)
 	_choose_nine(d.get("instead", {}))
+	prize = d.get("prize", "") if C.FOUND.has(d.get("prize")) else ""
 	seeds_left = int(d.get("seeds_left", 0))
 	charms = d.get("charms", []).filter(func(c): return C.CHARMS.has(c))
 	charm_offer = d.get("charm_offer", []).filter(func(c): return C.CHARMS.has(c))

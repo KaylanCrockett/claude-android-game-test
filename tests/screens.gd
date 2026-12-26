@@ -160,7 +160,7 @@ func press_go() -> void:
 func end_garden(win: bool) -> void:
 	game.r.night = 7
 	for i in 25:
-		if win and i != 12 and game.r.can_grow(i): game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 4 + i / 5) % 9], "age": 0, "bonus": 20}
+		if win and i != 12 and game.r.can_grow(i) and (game.r.prize == "" or not game.r.grows(game.r.prize, i)): game.r.cells[i] = {"k": game.C.PLANTS.keys()[(i * 4 + i / 5) % 9], "age": 0, "bonus": 20}
 	game.r.seeds_left = 1
 	game.picked = 0
 	game._plant(range(25).filter(func(i): return game.r.can_grow(i))[-1])
@@ -2116,7 +2116,7 @@ func found() -> void:
 		ensure(game.said == [p.name, p.text], "a tap says what it does: " + p.name)
 		if i == 10: await shot("222_what_a_bean_does")
 	g.charms = ["deep_pockets"]
-	g.offer = game.C.FOUND.duplicate()
+	g.offer = game.C.FOUND.keys()
 	game.armed = -1
 	await shot("223_four_of_them")
 	for i in 4:
@@ -2155,6 +2155,230 @@ func found() -> void:
 	game._new_run()
 	ensure(game.r.instead.is_empty(), "and the next garden has the old nine")
 	game._to_menu()
+
+## Wild plants along the road: nothing of them for players yet. Then on the map, in the garden, and yours if you keep one to the end.
+func wild_plants() -> void:
+	# Is a plant of this kind in the last picture, at this spot or at the corner of a place on the map?
+	var shows := func(kind: String, at: Vector2) -> bool:
+		return range(225).any(func(i): return apart(color(at + Vector2(i % 15 - 7, i / 15 - 7) * 2), game.Art.HUE[kind]) < 0.03)
+	var sign := func(place: String) -> Vector2: return game.Road.spot(game, place) + Vector2(1, -1) * game.Road._side(game) * 0.5
+	# Is this color anywhere in this part of the last picture?
+	var has := func(col: Color, from: Vector2, room: Vector2) -> bool:
+		return range(int(room.x / 2) * int(room.y / 2)).any(func(i): return apart(color(from + Vector2(i % int(room.x / 2), i / int(room.x / 2)) * 2), col) < 0.03)
+	# Up close, a line says so beside a small picture of it, so far above the lower edge.
+	var told := func(kind: String, up: float) -> Array:
+		var row := Vector2(game.size.x * 0.4, game.bottom - 134 - up - 8)
+		return [game.Art.HUE[kind].lightened(0.3), game.Art.HUE[kind]].map(func(col): return has.call(col, row, Vector2(game.size.x * 0.55, 16)))
+	# Does it stand in tall grass here?
+	var grassy := func(at: Vector2) -> bool: return has.call(game.Art.HUE.lantern, at - Vector2(50, 50), Vector2(100, 100))
+	# Is this written in the middle of the screen, at this height, and nothing longer?
+	var written := func(text: String, px: int, y: float) -> bool:
+		var wide: float = game.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var bright := func(x: float) -> float: return range(150).map(func(i): return color(Vector2(x + i % 6 * 2, y + (i / 6 - 12) * 2)).get_luminance()).max()
+		return bright.call((game.size.x - wide) / 2) > 0.4 and bright.call((game.size.x + wide) / 2 - 12) > 0.4 and bright.call((game.size.x - wide) / 2 - 16) < 0.35 and bright.call((game.size.x + wide) / 2 + 4) < 0.35
+	var title := func(lines: int) -> float: return (game.board.end.y + game.bottom - 110) / 2 - 22 * lines
+	ensure(not game.C.wild_ones, "players see nothing of the wild plants until the switch is on")
+	light_road(3)
+	game.data.moths = []
+	game.data.helper = ""
+	game.data.won = 3
+	game.data.level = "gentle"
+	game._new_run("pools")
+	ensure(game.r.prize == "" and game.r.cells[8] == null, "and find none in a garden")
+	game._to_menu()
+	game.data.run = {}
+	game._to_road()
+	await touch(game.Road.spot(game, "pools"))
+	await create_timer(0.5).timeout
+	await look()
+	ensure(not shows.call("shade", sign.call("pools")) and not shows.call("echo", sign.call("pillars")), "nor on the map")
+	game.C.wild_ones = true
+	await shot("230_wild_on_the_map")
+	ensure(shows.call("shade", sign.call("pools")) and shows.call("echo", sign.call("pillars")), "then one stands at the corner of each place that has one and is open")
+	# Its dot in the small bed on the map.
+	var dot := func(place: String, i: int) -> Vector2: return game.Road.spot(game, place) + (Vector2(i % 5, i / 5) * 0.16 - Vector2(0.32, 0.32)) * game.Road._side(game)
+	ensure(apart(color(dot.call("pools", 8)), game.Art.HUE.shade) < 0.03 and apart(color(dot.call("pools", 12)), game.SOIL_EDGE) < 0.03, "and as a dot in its bed there")
+	var bed := Vector2(40, game.bottom - 134 - game.Road.LOOK + 36)
+	var in_bed := func(i: int) -> Vector2: return bed + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * (game.Road.LOOK - 72) / 5
+	ensure(told.call("shade", 152) == [true, true], "and says so, over the wish of the moth there")
+	ensure(shows.call("shade", in_bed.call(8)) and not shows.call("shade", in_bed.call(12)), "up close it shows which plot it stands in")
+	var was: float = game.map_y
+	game.map_y = game.Road.middle(game, "hollow")
+	for i in 2: await process_frame
+	await look()
+	ensure(in_view("hollow") and not game.Road.is_open("hollow", game.data.road) and not shows.call("arch", sign.call("hollow")), "one further on is still a secret")
+	game.map_y = was
+	for i in 2: await process_frame
+	await touch(game.Road.spot(game, "pillars"))
+	await shot("231_echo_on_the_map")
+	await touch(game.Road.spot(game, "pools"))
+	await press_go()
+	await touch(packed(0))
+	await shot("232_wild_ahead")
+	ensure(range(20).any(func(i): return shows.call("shade", Vector2(110 + i * 8, game.top + 14 + (clampf(game.bottom - game.top - 1070, 150, 210) - 28) * 0.3))), "and so does the way there")
+	await press_go()
+	var g: Object = game.r
+	ensure(g.prize == "shade" and g.cells[8] == {"k": "shade", "age": 0, "bonus": 0} and g.total() == 13, "it stands in the garden from the start")
+	g.moons = []
+	await create_timer(0.1).timeout
+	ensure(game.said[0].ends_with(" came along"), "what came along is said first")
+	g.offer = ["wall", "candle", "huddle"]
+	await touch(game._card(0).get_center())
+	await touch(plot(0))
+	ensure(game.said[0] == "Lackey wishes for", "then what the moth wants")
+	g.offer = ["wall", "candle", "huddle"]
+	await touch(game._card(0).get_center())
+	await touch(plot(24))
+	ensure(game.said == ["Nightshade grows wild here", "Keep it to the end, and its seeds are yours."], "and then what to do with the wild plant")
+	await create_timer(0.5).timeout
+	await shot("233_wild_in_the_garden")
+	ensure(grassy.call(plot(8)) and not grassy.call(plot(24)), "it stands in tall grass")
+	g.offer = ["wall", "candle", "huddle"]
+	await touch(game._card(0).get_center())
+	await touch(plot(20))
+	ensure(not "wild" in game.said[0] and g.seeds_left == 2, "that is not said for ever")
+	g.seeds_left = 3
+	g.night = 2
+	await create_timer(0.1).timeout
+	ensure(not "wild" in game.said[0], "nor on another night")
+	g.night = 1
+	g.cells[20] = null
+	g.cells[8] = null
+	await create_timer(0.1).timeout
+	ensure(not "wild" in game.said[0], "nor once it is gone")
+	g.cells[8] = {"k": "shade", "age": 0, "bonus": 0}
+	await touch(plot(8))
+	ensure(game.said == ["Wild Nightshade", "Glows 13. Neighbors lose 3.\nKeep it to the end for its seeds."], "a tap on it says so again")
+	await shot("234_wild_tapped")
+	g.offer = ["wall", "candle", "huddle"]
+	await touch(game._card(1).get_center())
+	await touch(plot(0))
+	ensure(game.said[1] == "Replaces Wallflower. Tap again.", "other plants are only plants")
+	await touch(plot(8))
+	ensure(game.said[1] == "Replaces the wild Nightshade. Tap again." and g.has_prize(), "but digging this one up is called what it is")
+	await shot("235_wild_replaced")
+	game._store()
+	await reopen(Save.read())
+	game._continue()
+	ensure(game.r.to_dict() == g.to_dict() and game.r.prize == "shade", "closing the game keeps it")
+	g = game.r
+	await touch(game._card(1).get_center())
+	await touch(plot(8))
+	await touch(plot(8))
+	ensure(g.cells[8].k == "candle" and not g.has_prize(), "it can be dug up like any other")
+	await end_garden(true)
+	ensure(g.phase == "won" and game.new_seeds == "" and Save.read().seeds == [] and game.Road.prize_at("pools", game.data) == "shade", "and then nothing is found, but it will stand there again")
+	game._new_run("pools")
+	await end_garden(false)
+	ensure(game.r.phase == "lost" and game.r.has_prize() and game.new_seeds == "" and Save.read().seeds == [], "nor in a garden that was lost")
+	await press_go()
+	g = game.r
+	ensure(g.prize == "shade" and g.has_prize(), "trying again starts with it, too")
+	await end_garden(true)
+	ensure(g.phase == "won" and game.new_seeds == "shade" and Save.read().seeds == ["shade"], "kept to the end of a garden that was won, its seeds are yours")
+	await create_timer(0.7).timeout
+	await shot("236_seeds_on_their_way")
+	ensure(has.call(game.Art.HUE.shade.lightened(0.35), plot(8) - Vector2(160, 170), Vector2(320, 190)), "they rise from the plant")
+	await create_timer(2.6).timeout
+	await shot("237_found")
+	ensure(written.call("You found Nightshade", 54, title.call(2)) and written.call("You kept it to the end, and its seeds are yours.", 31, title.call(2) + 58), "and it says so")
+	await press_go()
+	await create_timer(3.0).timeout
+	await touch(game.Road.spot(game, "pools"))
+	await shot("238_found_on_the_map")
+	ensure(game.Road.prize_at("pools", game.data) == "" and not shows.call("shade", sign.call("pools")) and shows.call("echo", sign.call("pillars")), "it is gone from the map, and the other is still there")
+	game._new_run("pools")
+	ensure(game.r.prize == "" and game.r.cells[8] == null and game.new_seeds == "", "and from its place")
+	# A wish that comes true in the same garden.
+	game._new_run("pillars")
+	g = game.r
+	ensure(g.prize == "echo" and g.glows()[12] == 0, "an Echo in the middle copies nothing")
+	await end_garden(true)
+	ensure(game.new_seeds == "echo" and game.new_friend == "", "it can be kept without a wish")
+	await create_timer(2.6).timeout
+	await shot("239_echo_found")
+	game.data.seeds = []
+	game._new_run("pillars")
+	g = game.r
+	for i in [0, 1, 2, 3, 4]: g.cells[i] = {"k": "gossip", "age": 0, "bonus": 0}
+	g.night = 7
+	g.cells[10] = {"k": "candle", "age": 0, "bonus": 999}
+	g.seeds_left = 1
+	game.picked = 0
+	game._plant(24)
+	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	await create_timer(3.4).timeout
+	ensure(game.new_friend == "herald" and game.new_seeds == "echo" and Save.read().seeds == ["echo"] and Save.read().moths == ["herald"], "and together with one")
+	await shot("240_found_with_a_wish")
+	ensure(written.call("And the seeds of the wild Echo are yours.", 31, title.call(3) + 58 + 2 * 42), "which leaves a line for it")
+	# Further on, one stands where a weed would be, and one among old plants.
+	light_road(12)
+	game.data.road.erase("hollow")
+	game.data.seeds = []
+	game.data.won = 12
+	game._to_road()
+	await touch(Vector2(300, 400), Vector2(300, 400 + game.Road.middle(game, "hollow") - game.map_y))
+	await create_timer(1.0).timeout
+	await touch(game.Road.spot(game, "hollow"))
+	await shot("241_arch_on_the_map")
+	ensure(game.place == "hollow" and told.call("arch", 108) == [true, true], "where no moth waits, that is said in its place")
+	game._new_run("hollow")
+	ensure(game.r.weeds().size() == 3 and game.r.cells[4].k == "arch" and game.r.prize == "arch", "in the Hollow it stands in a corner instead of the weed there")
+	await create_timer(0.1).timeout
+	await shot("242_arch_in_the_hollow")
+	ensure(game.said[0] == "Murk Hollow", "where the weeds matter more at first")
+	game.r.seeds_left -= 1
+	await create_timer(0.1).timeout
+	ensure(game.said[0] == "Arch grows wild here", "but it is said next")
+	game._to_menu()
+	game.data.run = {}
+	light_road(game.C.PLACES.size())
+	game.data.moths = game.C.MOTHS.keys()
+	game._to_road()
+	game.map_y = game.Road.middle(game, "ford")
+	for i in 2: await process_frame
+	await touch(game.Road.spot(game, "pools"))
+	await shot("243_wild_at_a_lit_place")
+	ensure(game.place == "pools" and shows.call("shade", sign.call("pools")) and not shows.call("shade", in_bed.call(8)) and apart(color(dot.call("pools", 8)), game.Art.HUE[game.data.road.pools.cells[8]]) < 0.03, "a place that is lit has one too, but not in the garden that grew there")
+	game.data.road.pools.cells[8] = ""
+	for i in 2: await process_frame
+	await look()
+	ensure(apart(color(dot.call("pools", 8)), game.SOIL_EDGE) < 0.03, "nor where that has a bare plot")
+	game.map_y = game.Road.middle(game, "grove")
+	for i in 2: await process_frame
+	await touch(game.Road.spot(game, "grove"))
+	await shot("244_bean_on_the_map")
+	ensure(game.place == "grove" and shows.call("bean", sign.call("grove")), "and so has one far down the road")
+	game._new_run("grove", "candle")
+	await create_timer(0.1).timeout
+	await shot("245_bean_among_old_plants")
+	# Moths can carry it, and join it with another. It is still the wild one.
+	game.data.seeds = []
+	for moth in ["magpie", "alchymist"]:
+		game.data.moths = [moth]
+		game.data.helper = moth
+		game._new_run("pools")
+		g = game.r
+		g.moons = []
+		g.cells[13] = {"k": "candle", "age": 0, "bonus": 0}
+		var to := 21 if moth == "magpie" else 13
+		game._down(plot(8))
+		for i in 3: game._drag(plot(8) + Vector2(0, -game.plot_size * 0.3 * (i + 1)))
+		game._drag(Vector2(plot(8).x, game.board.position.y - 40))
+		await create_timer(0.1).timeout
+		await look()
+		ensure(game._lifting() and grassy.call(game.finger), "the thumb takes its grass along: " + moth)
+		game._drag(plot(to))
+		await create_timer(0.1).timeout
+		await shot("246_carried" if moth == "magpie" else "247_joined")
+		ensure(grassy.call(plot(to)) and not grassy.call(plot(8) - Vector2(0, 20)), "and the plot it is held over shows it: " + moth)
+		game._up(plot(to))
+		await process_frame
+		ensure(g.has_prize() and g.cells[8] == null, "then it is there: " + moth)
+	game._to_menu()
+	game.C.wild_ones = false
+	game.data.moths = []
+	game.data.run = {}
 
 func _go() -> void:
 	game = load("res://game/main.tscn").instantiate()
@@ -2304,6 +2528,7 @@ func _go() -> void:
 	await murk()
 	await whats_new()
 	await found()
+	await wild_plants()
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")

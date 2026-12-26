@@ -7,6 +7,35 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 32. Wild plants stand along the road, behind a switch (version 29, nothing to see yet)
+- **What:** step 2 of "Seeds from the road" in ROADMAP.md, all of it, behind `wild_ones` in `content.gd`. With the switch on:
+  - Nightshade stands wild at the Twin Pools, Echo at the Standing Stones, Arch at Murk Hollow and Runner Bean at the Elder Grove. Each is a plant in the garden from the start, in tall grass, and can be dug up like any other.
+  - The map shows it at the upper right corner of its place, across from the moth. Up close there is a line for it, and it stands in its plot there and on the page "Which plant comes along?".
+  - In the garden it says once what to do: "Keep it to the end, and its seeds are yours." A tap on the plant says it again. A seed held over it says "Replaces the wild Nightshade."
+  - Keep it in a garden that is won, and seeds rise from it and come down to the words "You found Nightshade". From then on it is gone from the map and from that place.
+- **For players:** nothing changed. Of the 192 old pictures on each screen shape only those with a version number differ, and the bots print the same 102 lines as in the last Build, with 12 new ones among them.
+- **Why the switch stays off:** seeds you can't use are no reward. The page to choose nine comes next, and both go on together.
+- **Nothing to remember about where it is:** it counts as kept if a plant of that kind still grows at the end. So Magpie may move it, Alchymist may join it with another, and one of Drinker's twins is as good. Without its seeds there is no other way to have one in the garden.
+- **Nightshade moved** from the middle plot of the Twin Pools to plot 8. In the middle it touches four plots that lie at the water, the best ones there, and the bot that never digs it up won only 26%. Entry 30 said 37. The other numbers from there were a little too good as well, see the new table.
+- **Balance:** new lines in `bots.gd`, 150 games each on Steady at its place. "Meets" digs it up when that gives more glow, "wants" never does. Kept by accident has to stay under 10%, by those who want it over 30, and "meets" has to win as often as the greedy bot may anywhere:
+
+| Plant | Without it | Meets | Wants, always kept | Kept by accident |
+|---|---|---|---|---|
+| Nightshade | 62 | 63 | 47 | 5 |
+| Echo | 66 | 59 | 46 | 0 |
+| Arch | 62 | 56 | 51 | 4 |
+| Runner Bean | 57 | 48 | 52 | 4 |
+
+  A wild plant doesn't make a garden easier, not even with 13 glow for free on the first night. No old win range changed.
+- **Saves:** new keys "seeds" (what was found) and "prize" in a garden (which wild plant stood there). `tests/saves/v29.json` is new, made by playing the real game with the switch on: Nightshade found, and a garden at Murk Hollow where Magpie has moved the Arch.
+- **Tested:** 24,000 random touches with restarts, with the switch on and moths, places and found plants by chance, on both screen shapes, found nothing wrong. The new code was broken on purpose in 40 ways. 20 went unnoticed at first, nearly all in what is drawn, and each has a check now.
+- **Cost:** 7 draw calls more on the map with three of them in view, 257 at most.
+- **Look at:** `230_wild_on_the_map` to `247_joined`.
+- **Not known:** whether people see that the tall grass means "wild", and whether they feel tempted to dig it up or just leave it. On Gentle it should be easy to keep.
+- **For the next runs:** the bots took 27 minutes here, because other tests ran beside them. Run them alone.
+- **Nothing promoted:** version 16 is 18 hours old only from 20:37 UTC on the 26th, version 17 from 21:42.
+- **Next:** entry 33 is a build run: step 3 in ROADMAP.md, the page to choose your nine, and then the switch. What is ready for it is written there.
+
 ## 31. Four new plants in the rules, not to be found yet (version 28, nothing to see yet)
 - **What:** step 1 of "Seeds from the road" in ROADMAP.md. The game knows four new plants now: Nightshade, Echo, Arch and Runner Bean. Each has its rule, its drawing and a charm of its own. A garden can be started with any of them in place of one of the nine, and they are dealt from the same night on.
 - **For players:** nothing changed. Of the 186 old pictures on each screen shape only those with a version number differ, and the bots print the same 93 lines as in the last Build, but for the order of the nights.

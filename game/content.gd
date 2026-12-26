@@ -21,9 +21,18 @@ const PLANTS := {
 }
 ## Not dealt with the other seeds: a moth brings it, it was there before you, or it is one of FOUND. Keep these last in the list.
 const NEVER := 99
-## Plants to find on the road. Each can be dealt in place of one of the nine, from the same night on: see Rules.instead.
-## No garden has them yet, see "Seeds from the road" in ROADMAP.md.
-const FOUND := ["shade", "echo", "arch", "bean"]
+## Plants to find on the road. Each stands wild in the garden at its place, "at" this plot, one that doesn't suit it.
+## Whoever keeps it to the end of a won garden has its seeds: see Rules.prize. From then on it can be dealt in place of
+## one of the nine, from the same night on: see Rules.instead.
+const FOUND := {
+	"shade": {"place": "pools", "at": 8},
+	"echo": {"place": "pillars", "at": 12},
+	"arch": {"place": "hollow", "at": 4},
+	"bean": {"place": "grove", "at": 7},
+}
+## Do they stand there yet? Off for players until they can also choose which nine come along, see "Seeds from the road"
+## in ROADMAP.md. A variable and not a constant, so that the tests can play with it on and off.
+static var wild_ones := false
 ## This one can't be dug up, and no moth will move it. Every night one more grows beside each of them. A patch of them
 ## with no bare plot beside it is gone the next day, and whatever grows there from then on glows more.
 const WEED := "murk"

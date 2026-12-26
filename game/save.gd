@@ -9,6 +9,7 @@ static func blank() -> Dictionary:
 	return {"format": FORMAT, "run": {}, "best": {}, "played": 0, "won": 0, "level": "gentle",
 		"sound": true, "buzz": true, "seen": [], "road": {},
 		"moths": [], "helper": "",  # The moths whose wish came true, and the one that flies along.
+		"seeds": [],  # The plants from the road that were found.
 		"version": 0,  # The game that wrote this, to notice when a newer one runs. 0 before version 22.
 		"news": 0}  # The newest version whose news were read. 0 before version 27.
 

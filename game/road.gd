@@ -81,6 +81,12 @@ static func waiting(place: String, data: Dictionary) -> String:
 	var moth := moth_of(place, data)
 	return "" if data.moths.has(moth) else moth
 
+## The wild plant that stands in the garden at a place, or "". Once you have its seeds it is gone.
+static func prize_at(place: String, data: Dictionary) -> String:
+	for k in C.FOUND:
+		if C.wild_ones and C.FOUND[k].place == place and not k in data.seeds: return k
+	return ""
+
 ## Keeps the finished garden, unless a better one is already there. A harder level is always better.
 static func remember(lit: Dictionary, r: Object) -> bool:
 	var old = lit.get(r.place, {})
@@ -166,18 +172,18 @@ static func draw_ground(m: Control, board: Rect2, ground: String, warm := 0.0) -
 		elif ground[i] == Rules.HOUSE: Art.house(m, at + Vector2(0, step * 0.05), step * 0.5, m.t, warm)
 
 ## A whole garden, large or small. The plot "chosen" is lit up. "others" are the second plants where two were joined.
-## A house has light in its windows once something grows around it.
-static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chosen := -1, others := []) -> void:
+## A house has light in its windows once something grows around it. "prize" is the wild plant that stands there, see prize_at.
+static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chosen := -1, others := [], prize := "") -> void:
 	var step := bed.size.x / 5.0
 	for i in 25:
 		draw_plot(m, Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), ground[i], m.GOLD if i == chosen else Color.TRANSPARENT)
 	draw_ground(m, bed, ground, 0.0 if cells.is_empty() else 1.0)
 	var plants := []
 	for i in 25:
-		var old := C.OLD.has(ground[i])
-		var kind: String = cells[i] if i < cells.size() else grown(ground[i])
+		var how := "wild" if prize != "" and i == C.FOUND[prize].at else "old" if C.OLD.has(ground[i]) else ""
+		var kind: String = prize if how == "wild" else cells[i] if i < cells.size() else grown(ground[i])
 		if not C.PLANTS.has(kind): continue
-		var plant := [kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3, "old" if old else ""]
+		var plant := [kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3, how]
 		if i < others.size() and C.PLANTS.has(others[i]): plants.append_array(Art.pair(plant, others[i]))
 		else: plants.append(plant)
 	Art.plants(m, plants)
@@ -347,6 +353,9 @@ static func draw(m: Control) -> void:
 		if moth == "" or moth == m.friend() or not is_open(p, lit) or rests_at(moth, m.data) != p: continue
 		var up := waiting(p, m.data) != ""
 		Art.friend(m, moth, _at(m, p) - Vector2(side, side) * 0.52 + (Vector2(sin(m.t * 0.9) * 7, sin(m.t * 1.7) * 5) if up else Vector2.ZERO), 26, m.t, 1.0, up)
+	# Wild plants stand at the other corner, until you have their seeds.
+	Art.plants(m, seen.filter(func(p): return is_open(p, lit) and prize_at(p, m.data) != "").map(func(p):
+		return [prize_at(p, m.data), _at(m, p) + Vector2(side, -side) * 0.5, 25, sin(m.t * 0.9 + _at(m, p).x), 1.0, "wild"]))
 	if here != "":
 		var from := before
 		for p in C.PLACES:
@@ -406,11 +415,13 @@ static func _draw_place(m: Control, p: String, lit: Dictionary, side: float) -> 
 		return
 	var ground := ground_of(p, lit)
 	var cells: Array = lit.get(p, {}).get("cells", [])
-	Art.dots(m, "bed %s %s %s" % [bed, ground, cells], func(): return range(25).map(func(i):
+	var prize := prize_at(p, m.data) if cells.is_empty() else ""
+	Art.dots(m, "bed %s %s %s %s" % [bed, ground, cells, prize], func(): return range(25).map(func(i):
 		var col: Color = {Rules.STONE: Art.ROCK, Rules.POND: Art.WATER.lightened(0.15), Rules.MOUND: Art.GRASS.lightened(0.25), Rules.HOUSE: Art.ROOF, Rules.RICH: Art.LOAM.lightened(0.15)}.get(ground[i], m.SOIL_EDGE)
-		if grown(ground[i]) != "": col = Art.HUE[grown(ground[i])]
+		var plant: String = prize if prize != "" and i == C.FOUND[prize].at else grown(ground[i])
+		if plant != "": col = Art.HUE[plant]
 		if i < cells.size() and C.PLANTS.has(cells[i]): col = Art.HUE[cells[i]]
-		return [bed.position + (Vector2(i % 5, i / 5) * 0.8 / 5 + Vector2(0.18, 0.18)) * side, side * (0.075 if grown(ground[i]) != "" else 0.06), col]))
+		return [bed.position + (Vector2(i % 5, i / 5) * 0.8 / 5 + Vector2(0.18, 0.18)) * side, side * (0.075 if plant != "" else 0.06), col]))
 	var sign := _name_box(m, p)
 	m._box(sign, Color(m.SKY, 0.75), 16)
 	m._text(C.PLACES[p].name, sign.get_center(), 25, m.INK if m.place == p else m.DIM)
@@ -425,7 +436,8 @@ static func _draw_look(m: Control) -> void:
 	m._box(box, m.PANEL, 26)
 	var bed := Rect2(box.position + Vector2(18, 36), Vector2(LOOK - 72, LOOK - 72))
 	var ground := ground_of(p, m.data.road)
-	_draw_bed(m, bed, ground, kept.get("cells", []), -1, kept.get("with", []))
+	var prize := prize_at(p, m.data)
+	_draw_bed(m, bed, ground, kept.get("cells", []), -1, kept.get("with", []), prize if kept.is_empty() else "")
 	var room := Rect2(bed.end.x + 18, box.position.y, box.end.x - bed.end.x - 36, LOOK)
 	m._text(C.PLACES[p].name, Vector2(room.get_center().x, room.position.y + 42), 38, m.GOLD if not kept.is_empty() else m.INK)
 	var line := "%d glow on %s" % [int(kept.get("glow", 0)), C.DIFFICULTY.get(kept.get("level"), C.DIFFICULTY.gentle).name] if not kept.is_empty() else about(p)
@@ -444,6 +456,12 @@ static func _draw_look(m: Control) -> void:
 		var y := box.end.y - 108
 		Art.friend(m, moth, Vector2(room.get_center().x - wide / 2 - 10, y), 24, m.t, 1.0, up)
 		for i in lines.size(): m._text(lines[i], Vector2(room.get_center().x + 22, y + (i - (lines.size() - 1) / 2.0) * 28), 24, Art.MOTH[moth])
+	if prize != "":
+		# Where a moth would be, or over it.
+		line = "%s grows wild here." % C.PLANTS[prize].name
+		var y := box.end.y - (108 if moth == "" else 152)
+		Art.plant(m, prize, Vector2(room.get_center().x - m.FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x / 2 - 10, y), 19, sin(m.t * 0.9))
+		m._text(line, Vector2(room.get_center().x + 22, y), 24, Art.HUE[prize].lightened(0.3))
 	var go := Rect2(206, m.bottom - 110, m.size.x - 228, 110)
 	m._menu_button(m.bottom - 110)
 	if closed:
@@ -464,7 +482,7 @@ static func draw_pack(m: Control) -> void:
 	var ahead := Rect2(22, m.top, m.size.x - 44, clampf(m.bottom - m.top - 1070, 150, 210))
 	m._box(ahead, m.PANEL, 26)
 	var small := ahead.size.y - 28
-	_draw_bed(m, Rect2(ahead.position + Vector2(14, 14), Vector2(small, small)), "".join(C.PLACES[m.place].ground), [])
+	_draw_bed(m, Rect2(ahead.position + Vector2(14, 14), Vector2(small, small)), "".join(C.PLACES[m.place].ground), [], -1, [], prize_at(m.place, m.data))
 	var middle := (ahead.position.x + small + 14 + ahead.end.x) / 2
 	m._text("On to %s" % C.PLACES[m.place].name, Vector2(middle, ahead.get_center().y - 28), 36, m.INK)
 	m._para(about(m.place), Rect2(middle - 230, ahead.get_center().y - 10, 460, 80), 25, m.INK)

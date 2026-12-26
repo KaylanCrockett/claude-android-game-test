@@ -12,19 +12,22 @@ Do these before anything else, one per run, whatever kind of run it is. Tick the
 
 The rules:
 - **Nine kinds are dealt, always.** A plant you found takes the place of one you leave behind, and comes in on the same night: four kinds from night 1, three from night 2, two from night 3.
-- **How to find one:** it stands wild somewhere on the road, at a spot that doesn't suit it. Keep it to the end of a won garden, and its seeds are yours. It can be dug up like any other, and that is the temptation.
+- **How to find one:** it stands wild somewhere on the road, at a spot that doesn't suit it. Keep it to the end of a won garden, and its seeds are yours. It can be dug up like any other, and that is the temptation. A moth may move it or join it with another, and a twin of it is as good.
 - **The place decides which one is good.** For the bots Nightshade is the best of the four on Hermit Hill and the worst at the Twin Pools, and Echo the other way around. So the ground ahead is a reason to change your nine.
 
-| Plant | Rule | Stands wild at | Kept and won by a bot that wants it, and by accident |
+| Plant | Rule | Stands wild at | Kept and won by a bot that never digs it up, and by accident |
 |---|---|---|---|
-| Nightshade | Glows 13. Neighbors lose 3. | Twin Pools, the middle plot | 37/0 |
-| Echo | Glows like the plant across the middle. | Standing Stones, the middle plot, where it copies nothing | 51/0 |
-| Arch | 12 between two of a kind, else 2. | Murk Hollow, in a corner instead of the weed there, where it is never between two | 63/5 |
-| Runner Bean | Glows 2 for each plant in its row. | Elder Grove, the plot above the middle | 51/0 |
+| Nightshade | Glows 13. Neighbors lose 3. | Twin Pools, up and right from the middle. In the middle plot it was too hard, 26/0 | 47/5 |
+| Echo | Glows like the plant across the middle. | Standing Stones, the middle plot, where it copies nothing | 46/0 |
+| Arch | 12 between two of a kind, else 2. | Murk Hollow, in a corner instead of the weed there, where it is never between two | 51/4 |
+| Runner Bean | Glows 2 for each plant in its row. | Elder Grove, the plot above the middle | 52/4 |
 
 - [x] 1. The rules, the four plants with their drawings, a charm for each, and bots (version 28, entry 31). `start` in `rules.gd` takes what stayed behind and what comes instead, as in `{"candle": "shade"}`, and a garden keeps that in its save. No garden starts with any of it yet, so there was nothing to switch off.
-- [ ] 2. Finding them, behind a switch in `content.gd`: the wild plant when the garden starts, a sign on the map, and the moment at the end. A place that is lit already has one too. Four places, so that two come early and lie on different sides of the fork.
-- [ ] 3. The page to choose your nine, tried roughly and it fits: nine tiles in three rows by night, those you found in one or two rows below, and the chosen one large above, with what it replaces. It is reached from the map and from "Which plant comes along?". A place whose moth wishes for a kind you left behind has to say so. Then the switch goes on, and a line goes in `NEWS`.
+- [x] 2. Finding them, behind `wild_ones` in `content.gd` (version 29, entry 32): the wild plant in the garden, a sign on the map, what to do with it, and the moment at the end. A place that is lit already has one too. Two of the four places come early and lie on different sides of the fork.
+- [ ] 3. The page to choose your nine, tried roughly and it fits: nine tiles in three rows by night, those you found in one or two rows below, and the chosen one large above, with what it replaces. It is reached from the map and from "Which plant comes along?". A place whose moth wishes for a kind you left behind has to say so. Then the switch goes on, and a line goes in `NEWS`. What is ready for it:
+  - `seeds` in the save has the kinds that were found, and `start` in `rules.gd` takes the swaps. `_new_run` in `main.gd` gives it none yet. Which kinds stay behind needs a new key in the save.
+  - "You found Nightshade" at the end of a garden has to say where to go with the seeds.
+  - With the switch on, the map takes 7 draw calls more, 257 at most. That is under its own limit of 300, but every picture the test takes has to stay under 250.
 - [ ] 4. A level past Wild, for those who have three of them or more. The bots win 90% on Wild then, now that each has a charm of its own (81 before that), and more with a moth, so it is needed. The numbers here are from before the charms, so try them again. Murkweed at every place: in two corners, or where the fewest plots touch if the corners aren't soil. About 1.3 times what Steady asks for, but half on the first night, or two weeds end most gardens right there. With three new plants and Magpie the greedy bot wins 29 to 78% like that, depending on the place, and with the old nine 28 instead of 78 on plain ground (90 games each, Nightshade still at 14).
 - [ ] 5. More plants, one at a time. Something for rich soil would be a good one. The table under "About plants" has what was tried.
 
@@ -39,7 +42,7 @@ The rules:
 - A Wide Moon on the last night is harder than the others at the Standing Stones (17 of 46 won, about 32 of 52 for the others), because stones leave few corners to touch.
 
 ## About plants
-For whoever adds or changes one. A new one goes at the end of `PLANTS` with night `NEVER`, and in `FOUND`. It gets its rule in `_own_glow`, or in `glows` if it does something to others, a charm in `CHARMS` and `CHARM_NEEDS`, and a color and a drawing in `art.gd`. The bots and the tests then know it by themselves.
+For whoever adds or changes one. A new one goes at the end of `PLANTS` with night `NEVER`, and in `FOUND` with the place and the plot where it stands wild. Pick a plot where the bots called "meets" keep it in less than 10% of gardens and those called "wants" in more than 30: with a corner at the Twin Pools, Nightshade was kept by accident in 53%. It gets its rule in `_own_glow`, or in `glows` if it does something to others, a charm in `CHARMS` and `CHARM_NEEDS`, and a color and a drawing in `art.gd`. The bots and the tests then know it by themselves.
 
 **The four in the game,** each with its own charm in place of Candlecap. Wins of the greedy bot on Steady, 150 games each. Which one is best depends on the place:
 

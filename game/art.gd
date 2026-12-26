@@ -125,7 +125,8 @@ static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.
 
 ## Many plants, each [kind, at, r, sway, lit, how]. "how" is "" for most of them. Others are
 ## "came", from another garden: it stays in the pot it traveled in. Or
-## "old", here for longer than anyone remembers: larger, with moss around its foot.
+## "old", here for longer than anyone remembers: larger, with moss around its foot. Or
+## "wild", from the road and nobody's yet: in tall grass that has gone to seed.
 ## All light comes first and then all shapes, which takes the phone far fewer steps than one plant after the other.
 static func plants(c: CanvasItem, list: Array) -> void:
 	for p in list: _plant(c, p[0], p[1], p[2], p[3], p[4], p[5], true)
@@ -151,6 +152,7 @@ static func _plant(c: CanvasItem, kind: String, foot: Vector2, side: float, sway
 		_show(c, kind, at, r, Color.WHITE, sway * 0.08)
 		if how == "came": pot(c, foot + Vector2(0, 0.62) * side, side * 0.46)
 		elif how == "old": _show(c, "moss", foot, side)
+		elif how == "wild": _show(c, "tall grass", foot, side, Color.WHITE, sway * 0.16)
 
 ## A faint small one, where a plant will grow, or where one just went.
 static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float, a := 0.6) -> void:
@@ -510,6 +512,13 @@ static func _draw(p: Pen, name: String) -> void:
 				p.dot(Vector2(q[0], q[1]), q[2], STEM.darkened(0.2))
 				p.dot(Vector2(q[0] - 0.03, q[1] - 0.05), q[2] * 0.72, STEM.lightened(0.08))
 			for q in [[-0.5, 0.56], [0.2, 0.68], [0.56, 0.58]]: p.dot(Vector2(q[0], q[1]), 0.05, Color("cfe8a8"))
+		"tall grass":
+			for q in [[-0.5, -0.98, -0.02], [-0.62, -0.74, 0.22], [-0.4, -0.68, -0.26], [0.5, 0.96, 0.04], [0.62, 0.76, 0.26], [0.4, 0.7, -0.2]]:
+				var foot := FOOT + Vector2(q[0], 0.06)
+				var tip := Vector2(q[1], q[2])
+				p.shape([foot - Vector2(0.075, 0), tip, foot + Vector2(0.075, 0)], STEM.lightened(0.22))
+				p.oval(tip, Vector2(0.07, 0.15), (tip - foot).angle() + PI / 2, HUE.lantern)
+			for q in [[-0.24, -0.34, 0.36], [0.22, 0.3, 0.4], [-0.02, 0.04, 0.44]]: p.shape([FOOT + Vector2(q[0] - 0.08, 0.08), Vector2(q[1], q[2]), FOOT + Vector2(q[0] + 0.08, 0.08)], STEM)
 		"loam":
 			for q in [[-0.62, -0.58, 0.09], [-0.2, -0.72, 0.06], [0.52, -0.66, 0.08], [0.74, -0.2, 0.06], [-0.76, 0.02, 0.06], [-0.6, 0.6, 0.08], [0.1, 0.74, 0.07], [0.3, -0.36, 0.05], [-0.3, 0.2, 0.05]]:
 				p.dot(Vector2(q[0], q[1]), q[2], LOAM.lightened(0.24))
