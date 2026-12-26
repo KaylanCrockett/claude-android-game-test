@@ -3,6 +3,7 @@
 Newest first. Each entry: what changed, why, what I expect, and what to check next time.
 
 ## Player feedback
+- At version 20, the owner found updating confusing, and had two ideas: more plants or modes along the road, and a spreading plant that corrupts others. The first is a request, the others are ideas to use, change or leave. All are in ROADMAP.md.
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
