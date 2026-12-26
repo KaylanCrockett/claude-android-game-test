@@ -33,6 +33,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **Mind your filters:** a wrong line in `screens.gd` failed for half an hour here without being seen, because only the end of its output was printed. Search the whole output for FAIL.
 - **Pictures:** of the old ones only those with the map differ. The new ones are `190_hollow_on_the_map` to `201_weeds_stay`.
 - **Cost:** 240 draw calls at most, on the map with the Hollow lit. Looking for weeds that wither takes 0.05 ms.
+- **The Build** passed the first time and took 9 minutes again. All 176 pictures are the same as the ones made here, and version 13 is out for everyone.
 - **Not solved:** letting weeds grow for more rich soil should tempt people, but for the bots it gains nothing: both kinds end at about 520 glow when they win. If it should be a real choice, try soil that gives more, or weeds that leave more the older they are.
 - **Not known:** whether a person feels hunted or challenged. Not tried on an old phone, and the notes at dawn were not listened to.
 - **Promoted version 13:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone sees the land around lit places in bloom now. Version 14 can go out from 16:37 UTC on the 26th, version 15 from 18:34.
