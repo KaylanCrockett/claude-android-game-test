@@ -26,14 +26,14 @@ static func _ranked(r: Object, slots: Array, dice: RandomNumberGenerator, loves:
 	var eager: float = 6.0 * (3.0 if r.night == C.NIGHTS else 0.4 + 0.1 * r.night)
 	# A plant from a certain night can't be made up for later, and one in a certain plot not anywhere else, so each one counts more.
 	if wants != "" and C.MOTHS[wants].wish in ["first", "moonlit", "corners", "line"]: eager *= 2
+	var worth := func() -> float: return r.total() + (0.0 if wants == "" else eager * mini(C.MOTHS[wants].count, r.wished(wants)))
 	for s in slots:
 		# A plant that came along is worth more the sooner it grows.
 		var more := (4 if r.comes_along(s) else 0) + (8 if r.seed_in(s) == loves else 0)
 		for p in 25:
 			if not r.can_grow(p): continue
 			# Prefer empty plots a little, as a person would.
-			var v: float = r.if_planted(s, p, r.total) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1 + more
-			if wants != "": v += eager * mini(C.MOTHS[wants].count, r.if_planted(s, p, r.wished.bind(wants)))
+			var v: float = r.if_planted(s, p, worth) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1 + more
 			if top.size() < n or v > top[-1][0]:
 				var at := 0
 				while at < top.size() and top[at][0] >= v: at += 1

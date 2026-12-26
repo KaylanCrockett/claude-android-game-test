@@ -7,6 +7,20 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 25. Counting in half the time, and a screen test in a fifth (version 23, tidy run)
+- **What:** the game plays as before. Counting the glow of a late garden takes about half the time, 59 instead of 113 microseconds here. While a seed is held over a full garden it is counted some eight times a frame, so our own code takes 1.7 ms a frame then instead of 2.1.
+- **How:** where a plot is an edge is worked out once for each ground, like which plots touch. The moon is looked up once and not for every plot. And `_own_glow` is a row of ifs, because a "match" of texts is slow in Godot. Nothing is remembered from one count to the next, so nothing can be out of date.
+- **For players:** a move that changes nothing says "+0 glow" in white. It was red, as if something would be lost.
+- **The screen test takes 30 seconds instead of 160.** It draws only what it takes a picture of or looks at, and with `--fixed-fps 60` it needn't wait in between. The Build uses that too.
+- **The same code now gives exactly the same pictures every time,** because chance starts from the same number. So a picture that looks different after a change is the change. In this run only the two with "+0 glow" did, out of 129.
+- **The bots** take about a quarter less work. They took 18 minutes here, but with much else running, and this machine is slower today: the old ones raced beside the new ones in the same minutes, and took 3.5 seconds for what now takes 2.6.
+- **Simpler:** `_in_plot` in `main.gd` says where a spot in a plot is. The same sum was written out in some twenty places.
+- **Balance:** no rule changed. All 89 lines the bots print are the same as in the last Build, number for number. Old and new counting agree on 12,000 random gardens on every ground, with every moon, charm and moth, two in a plot, threads, ghosts and ponds.
+- **Tested:** 20 parts of the new code were broken on purpose. Three went unnoticed, and each has a check now: a plot with an edge on three sides, a bare plot under a Harvest Moon, and two plots that share both their kinds. The screen test was broken in 7 ways too, with an error, a test that hangs and a game that closes itself among them. It noticed all but the red "+0", which has a check now.
+- **Not known:** what this gives an old phone. Nobody has measured one.
+- **Promoted version 11:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone can take a plant along on the road now. Version 12 can go out from 12:20 UTC on the 26th, version 13 from 13:58.
+- **Next:** entry 26 is a build run: step 5b in ROADMAP.md, many helpers on the screen. For a later tidy run: this journal is long, and every run reads it. The first 15 entries could be a few lines each, but the code points to 9 and 12, and ROADMAP.md to 15 and 18. Herald's bot is the slowest by far, because it looks two seeds ahead.
+
 ## 24. The menu says when a new version is ready, and one tap starts it (version 22)
 - **What:** the owner's request. It was a polish run by its number, but requests come first.
   - When a new version has arrived, a box on the menu says "Version 23 is ready. Tap to start it. Your garden is kept." One tap, and the app closes and opens again with it. In a garden nothing is said. On the map and at the end of a garden a small green light sits on the Menu button.

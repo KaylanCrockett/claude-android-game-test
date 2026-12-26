@@ -20,7 +20,7 @@ const MOUND := "^"
 const PLAIN := "........................."
 ## Every row and column.
 static var LINES := range(SIZE).map(func(y): return range(y * SIZE, y * SIZE + SIZE)) + range(SIZE).map(func(x): return range(x, CELLS, SIZE))
-static var _laid := {}         # Ground -> which plots touch there, see _nearness.
+static var _laid := {}         # Ground -> what never changes on it, see _known.
 
 ## null, or {"k": kind, "age": nights lived, "bonus": int}. If a moth joined two plants, "with" is the second one.
 var cells: Array = _bare()
@@ -46,7 +46,8 @@ var moons: Array = []          # One for each night: a key of C.MOONS, or "". Em
 var beam := 0                  # The column the moonbeam falls on.
 var place := ""                # A key of C.PLACES, or "" for a garden that isn't on the road.
 var ground := PLAIN            # One letter for each plot. Kept in the save, so a place can change later.
-var _near_lists := _near_on(PLAIN)   # For this ground.
+var _near_lists: Array = _known(PLAIN)[0]   # These two are for this ground.
+var _edges: Array = _known(PLAIN)[1]
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
@@ -181,13 +182,16 @@ static func _nearness(g: String) -> Array:
 					if a != b and not near[a].has(b): near[a].append(b)
 		return near)
 
-static func _near_on(g: String) -> Array:
-	if not _laid.has(g): _laid[g] = _nearness(g)
+## What never changes on this ground, worked out once: which plots touch, and on how many sides each one is an edge.
+static func _known(g: String) -> Array:
+	if not _laid.has(g): _laid[g] = [_nearness(g), range(CELLS).map(_edge_count.bind(g))]
 	return _laid[g]
 
 func _lay(g: String) -> void:
 	ground = g
-	_near_lists = _near_on(g)
+	var known := _known(g)
+	_near_lists = known[0]
+	_edges = known[1]
 
 func _near() -> Array:
 	var near: Array = _near_lists[1 if moon() == "wide" else 0]
@@ -228,21 +232,24 @@ func plants_in(i: int) -> Array:
 func grows(kind: String, i: int) -> bool:
 	return cells[i] != null and (cells[i].k == kind or (cells[i].has("with") and cells[i]["with"].k == kind))
 
-## Is this plant in the moonbeam or in a column a moth lit up, or new under a Harvest Moon?
-func moonlit(i: int) -> bool:
-	if cells[i] == null: return false
-	return (moon() == "beam" and i % SIZE == beam) or i % SIZE == shining() or (moon() == "harvest" and moon_night() == night and plants_in(i).all(func(c): return c.age == 0))
+## The plots with a plant in the moonbeam or in a column a moth lit up, or with a new one under a Harvest Moon.
+func moonlit() -> Array:
+	var sky := moon()
+	var fresh := sky == "harvest" and moon_night() == night
+	var columns := [beam if sky == "beam" else NOWHERE, shining()]
+	if not fresh and columns.max() < 0: return []
+	return range(CELLS).filter(func(i): return cells[i] != null and (i % SIZE in columns or (fresh and plants_in(i).all(func(c): return c.age == 0))))
 
 ## The column that is lit up by a moth, or NOWHERE. It lasts for one night.
 func shining() -> int:
 	return shines if shines >= 0 and helpers[who("shine")] == moon_night() else NOWHERE
 
 ## On how many sides the garden ends here, at most 2. Stones count, water doesn't.
-func edge_count(i: int) -> int:
+static func _edge_count(i: int, g: String) -> int:
 	var x := i % SIZE
 	var y := i / SIZE
-	return mini(2, int(x == 0 or ground[i - 1] == STONE) + int(x == SIZE - 1 or ground[i + 1] == STONE)
-		+ int(y == 0 or ground[i - SIZE] == STONE) + int(y == SIZE - 1 or ground[i + SIZE] == STONE))
+	return mini(2, int(x == 0 or g[i - 1] == STONE) + int(x == SIZE - 1 or g[i + 1] == STONE)
+		+ int(y == 0 or g[i - SIZE] == STONE) + int(y == SIZE - 1 or g[i + SIZE] == STONE))
 
 ## How many plots with bells a bell is linked to. Only as many as matter are looked for.
 func _linked(i: int, near: Array) -> int:
@@ -254,32 +261,35 @@ func _linked(i: int, near: Array) -> int:
 				seen.append(n)
 	return seen.size() - 1
 
-func _own_glow(c: Dictionary, i: int, near: Array) -> int:
-	match c.k:
-		"candle": return 4 + (3 if has("warm_soil") else 0)
-		"huddle": return 1 + _beside(i, near) * (3 if has("close_knit") else 2)
-		"hermit": return maxi(0, 9 - _beside(i, near) * (2 if has("solitude") else 3))
-		"wall":
-			var e := edge_count(i)
-			if e == 0: return 1
-			return (7 if e == 2 else 5) + (3 if has("ivy_brick") else 0)
-		"choir": return 2 + _linked(i, near) * (3 if has("harmony") else 2)
-		"lantern": return 1
-		"gossip":
-			var kinds := {}
-			for n: int in near[i]:
-				if cells[n] == null: continue
-				kinds[cells[n].k] = true
-				if cells[n].has("with"): kinds[cells[n]["with"].k] = true
-			return 3 * kinds.size()
-		"elder": return 3 + int(c.age) * (3 if has("deep_time") else 2)
-		"stray": return 4
-	return 0
+## By its own rule. This runs thousands of times a second while a seed is held over the garden. A "match" took much longer.
+func _own_glow(k: String, c: Dictionary, i: int, near: Array) -> int:
+	if k == "candle": return 7 if has("warm_soil") else 4
+	if k == "huddle": return 1 + _beside(i, near) * (3 if has("close_knit") else 2)
+	if k == "hermit": return maxi(0, 9 - _beside(i, near) * (2 if has("solitude") else 3))
+	if k == "wall": return 1 if _edges[i] == 0 else (5 if _edges[i] == 1 else 7) + (3 if has("ivy_brick") else 0)
+	if k == "choir": return 2 + _linked(i, near) * (3 if has("harmony") else 2)
+	if k == "lantern": return 1
+	if k == "gossip": return 3 * _kinds_in(near[i])
+	if k == "elder": return 3 + int(c.age) * (3 if has("deep_time") else 2)
+	if k == "stray": return 4
+	return 0  # A Mirrorleaf only copies, see glows.
 
 func _beside(i: int, near: Array) -> int:
 	var count := 0
-	for n: int in near[i]: count += int(cells[n] != null)
+	for n: int in near[i]:
+		if cells[n] != null: count += 1
 	return count
+
+## How many different kinds grow in these plots.
+func _kinds_in(plots: Array) -> int:
+	var seen := []
+	for i: int in plots:
+		var c = cells[i]
+		while c != null:
+			var k: String = c.k
+			if not seen.has(k): seen.append(k)
+			c = c.get("with")
+	return seen.size()
 
 ## Glow of every plot. Order: own rule with bonuses and lanterns, mirrors, middle plot, moonlight, ghosts.
 ## So nothing ever copies or doubles the glow of a ghost.
@@ -294,25 +304,23 @@ func glows() -> Array:
 	for i in CELLS:
 		var c = cells[i]
 		if c == null: continue
-		while true:
-			g[i] += _own_glow(c, i, near) + c.bonus
-			if home >= 0 and c.k == traveler: g[i] += C.TRAVELER.glow
-			if c.k == "mirror": mirrors.append(i)
-			elif c.k == "lantern":
+		while c != null:
+			var k: String = c.k
+			g[i] += _own_glow(k, c, i, near) + c.bonus
+			if home >= 0 and k == traveler: g[i] += C.TRAVELER.glow
+			if k == "mirror": mirrors.append(i)
+			elif k == "lantern":
 				for n: int in near[i]:
 					if cells[n] != null: g[n] += lift
-			if not c.has("with"): break
-			c = c["with"]
-		if stones and edge_count(i) == 2: g[i] += 4
+			c = c.get("with")
+		if stones and _edges[i] == 2: g[i] += 4
 	for i in mirrors:
 		var best := 0
 		for n: int in near[i]:
 			if cells[n] != null and not mirrors.has(n): best = maxi(best, g[n])
 		g[i] += best
 	if has("heartwood"): g[MIDDLE] *= 2
-	if moon() in ["beam", "harvest"] or shining() >= 0:
-		for i in CELLS:
-			if moonlit(i): g[i] *= 2
+	for i in moonlit(): g[i] *= 2
 	for left in ghosts: g[left[0]] += left[2]
 	return g
 
@@ -332,10 +340,7 @@ func garden_bonus() -> int:
 
 ## How many different kinds grow here.
 func kinds() -> int:
-	var seen := {}
-	for i in CELLS:
-		for c in plants_in(i): seen[c.k] = true
-	return seen.size()
+	return _kinds_in(range(CELLS))
 
 func total() -> int:
 	var t := garden_bonus()
@@ -391,7 +396,7 @@ func _if_done(deed: Callable, what: Callable) -> Variant:
 	shines = was[4]
 	ties = was[5]
 	ghosts = was[6]
-	_lay(was[7])
+	if ground != was[7]: _lay(was[7])
 	return v
 
 ## What something would be if this seed were planted here. Changes nothing.
@@ -467,8 +472,11 @@ func _paired() -> Array:
 func twins() -> Array:
 	var found := []
 	for i in CELLS:
-		for n in _near_lists[0][i]:
-			if n > i and plants_in(i).any(func(c): return grows(c.k, n)): found.append([i, n])
+		var c = cells[i]
+		while c != null:
+			for n: int in _near_lists[0][i]:
+				if n > i and grows(c.k, n) and not [i, n] in found: found.append([i, n])
+			c = c.get("with")
 	return found
 
 func grants(moth: String) -> bool:

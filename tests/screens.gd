@@ -1,12 +1,15 @@
 extends SceneTree
 ## Plays through the real screen with real touches and saves pictures.
-## Usage: xvfb-run godot -s tests/screens.gd --resolution 540x1170 -- outdir
+## Usage: xvfb-run godot --fixed-fps 60 -s tests/screens.gd --resolution 540x1170 -- outdir
+## Drawing takes nearly all the time without a graphics card, so only what is looked at is drawn, see look.
+## --fixed-fps 60 makes every frame 1/60 s for the game, so it needn't wait in between.
 const Save := preload("res://game/save.gd")
 const Packs := preload("res://boot/packs.gd")
 var out := "build/shots"
 var game: Control
 var bad := 0
 var done := false
+var pic: Image                 # What was drawn last.
 var busiest := [0, ""]         # The most draw calls of all pictures, and which one it was.
 var mark := "Screen test %d at %s" % [OS.get_process_id(), Time.get_datetime_string_from_system()]
 
@@ -18,6 +21,8 @@ func _init() -> void:
 	for f in ["user://garden.json", "user://garden.json.bak"]:
 		if FileAccess.file_exists(f): DirAccess.remove_absolute(f)
 	print(mark)
+	seed(1)
+	RenderingServer.render_loop_enabled = false
 	_go.call_deferred()
 	_watch.call_deferred()
 
@@ -31,8 +36,8 @@ func error() -> String:
 
 ## Ends the test soon after an error, because whatever waits for the function that was stopped waits for ever.
 func _watch() -> void:
-	while error() == "": await create_timer(1.0).timeout
-	print("FAIL " + error())
+	while error() == "" and Time.get_ticks_msec() < 300000: await create_timer(1.0).timeout
+	print("FAIL " + (error() if error() != "" else "the screen test never finished"))
 	quit(1)
 
 ## The game can close itself, and that would look like a test that went well.
@@ -41,11 +46,22 @@ func _finalize() -> void:
 		print("FAIL the test ended too early")
 		quit(1)
 
+## Draws the screen as it is now, and returns how many draw calls that took.
+func look() -> int:
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
+	pic = root.get_texture().get_image()
+	return int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+
+## The color at a spot on the screen, when it was drawn last.
+func color(at: Vector2) -> Color:
+	return pic.get_pixelv(at * pic.get_width() / game.size.x)
+
 func shot(name: String) -> void:
 	for i in 3: await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
-	busiest = [[int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), name], busiest].max()
+	busiest = [[await look(), name], busiest].max()
+	pic.save_png("%s/%s.png" % [out, name])
 
 func ensure(ok: bool, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what)
@@ -134,9 +150,7 @@ func moons() -> void:
 	g.beam = 1
 	await create_timer(1.5).timeout
 	await shot("19_moonbeam")
-	var pic := root.get_texture().get_image()
-	var k: float = pic.get_width() / game.size.x
-	ensure(pic.get_pixelv(plot(1) * k).get_luminance() > pic.get_pixelv(plot(3) * k).get_luminance() + 0.1, "the moonbeam can be seen on its plots")
+	ensure(color(plot(1)).get_luminance() > color(plot(3)).get_luminance() + 0.1, "the moonbeam can be seen on its plots")
 
 ## A tap on the big button at the bottom of the map or the end screen.
 func press_go() -> void:
@@ -161,13 +175,11 @@ func packed(i: int) -> Vector2:
 ## How bright the land around a place is: the brightest point at each spot where a plant can grow.
 ## The middle one of them counts, because moths fly past some.
 func land(place: String) -> float:
-	await RenderingServer.frame_post_draw
-	var pic := root.get_texture().get_image()
-	var k: float = pic.get_width() / game.size.x
+	await look()
 	var found := []
 	for w in game.Road.wild(game)[place]:
 		var most := 0.0
-		for i in 81: most = maxf(most, pic.get_pixelv((w[0] + Vector2(i % 9 - 4, i / 9 - 4) * 4 + Vector2(0, game.map_y)) * k).get_luminance())
+		for i in 81: most = maxf(most, color(w[0] + Vector2(i % 9 - 4, i / 9 - 4) * 4 + Vector2(0, game.map_y)).get_luminance())
 		found.append(most)
 	found.sort()
 	return found[found.size() / 2]
@@ -315,7 +327,7 @@ func road() -> void:
 	for i in 8:
 		game.map_y = game.Road.reach(game) * i / 7.0
 		for k in 3: await process_frame
-		most = maxi(most, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		most = maxi(most, await look())
 	ensure(most < 300, "the map stays light for old phones (%d draw calls)" % most)
 	game._back()
 	ensure(game.screen == "menu", "back leads to the menu")
@@ -773,9 +785,7 @@ func shine() -> void:
 	ensure(not g.can_help() and g.shines == 2 and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT, "a second tap anywhere in the column lights it up, for no seed")
 	await create_timer(0.8).timeout
 	await shot("84_luna_shines")
-	var pic := root.get_texture().get_image()
-	var k: float = pic.get_width() / game.size.x
-	ensure(pic.get_pixelv(plot(2) * k).get_luminance() > pic.get_pixelv(plot(3) * k).get_luminance() + 0.1, "the light can be seen on its plots")
+	ensure(color(plot(2)).get_luminance() > color(plot(3)).get_luminance() + 0.1, "the light can be seen on its plots")
 	await touch(at)
 	ensure(game.asking and game.picked < 0, "then it can't be picked up any more")
 	await end_garden(true)
@@ -855,6 +865,9 @@ func tie() -> void:
 	var said: Array = game._glows_ahead()
 	ensure(said[24] == 3 and said[7] == 3 and g.glows()[24] == 0, "held over another plant, the numbers show what they would be together")
 	await shot("97_thread_shown")
+	var line: Vector2 = game._info_room().get_center() - Vector2(0, 28)
+	var red: float = range(1000).map(func(i): var c := color(line + Vector2(i % 50 - 25, i / 50 - 10) * 2); return c.r - c.g).max()
+	ensure(g.total() == said.reduce(func(sum, v): return sum + v) and red < 0.2, "a change of +0 is not said in red (%.2f)" % red)
 	ensure(apart(before, await around(knot)) > 0.1, "and the thread is there already")
 	game._up(plot(7))
 	ensure(g.ties == [[24, 7]] and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1 and g.cells[24].k == "mirror", "letting go ties them, for one seed")
@@ -1115,18 +1128,14 @@ func next_night() -> void:
 
 ## What the picture shows around a point.
 func around(at: Vector2) -> Color:
-	await RenderingServer.frame_post_draw
-	var pic := root.get_texture().get_image()
-	var k: float = pic.get_width() / game.size.x
+	await look()
 	var sum := Color(0, 0, 0)
-	for i in 49: sum += pic.get_pixelv((at + Vector2(i % 7 - 3, i / 7 - 3) * 4) * k) / 49.0
+	for i in 49: sum += color(at + Vector2(i % 7 - 3, i / 7 - 3) * 4) / 49.0
 	return sum
 
 ## The brightest point of the last picture around there. White, if something is written.
 func brightest(at: Vector2) -> float:
-	var pic := root.get_texture().get_image()
-	var k: float = pic.get_width() / game.size.x
-	return range(225).map(func(i): return pic.get_pixelv((at + Vector2(i % 15 - 7, i / 15 - 7) * 2) * k).get_luminance()).max()
+	return range(225).map(func(i): return color(at + Vector2(i % 15 - 7, i / 15 - 7) * 2).get_luminance()).max()
 
 func apart(a: Color, b: Color) -> float:
 	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
@@ -1349,12 +1358,10 @@ func far_road() -> void:
 
 ## How bright the picture is where the plants are, from 0 to 1.
 func garden_light() -> float:
-	await RenderingServer.frame_post_draw
-	var pic := root.get_texture().get_image()
-	var k: float = pic.get_width() / game.size.x
+	await look()
 	var sum := 0.0
 	for i in 25:
-		for d in [Vector2(-9, 0), Vector2(0, -9), Vector2(9, 0), Vector2(0, 9)]: sum += pic.get_pixelv((plot(i) + d) * k).get_luminance()
+		for d in [Vector2(-9, 0), Vector2(0, -9), Vector2(9, 0), Vector2(0, 9)]: sum += color(plot(i) + d).get_luminance()
 	return sum / 100.0
 
 ## Ends a full garden for real, with impatient taps where the new garden button comes up.
@@ -1460,7 +1467,6 @@ func updates() -> void:
 	again.queue_free()
 
 func _go() -> void:
-	create_timer(300.0).timeout.connect(func(): print("FAIL the screen test never finished"); quit(1))
 	game = load("res://game/main.tscn").instantiate()
 	root.add_child(game)
 	await create_timer(0.3).timeout

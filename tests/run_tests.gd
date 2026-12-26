@@ -201,6 +201,7 @@ func _init() -> void:
 	# Ground.
 	check(garden(["", " #w", "", "  w"]).glows()[7], 5, "a stone makes an edge")
 	check([garden(["#w"]).glows()[1], garden(["", " #w#"]).glows()[7]], [7, 7], "two edges make a corner")
+	check(garden(["#w#"], ["cornerstone"]).glows()[1], 7 + 4, "and so do three")
 	check(garden(["~w", "", " ~w"]).glows().slice(0, 13).filter(func(v): return v > 0), [5, 1], "water is no edge")
 	check(garden(["", "  h", " h~h", "  h"]).total(), 4 * (1 + 2 * 3), "plants around a pond all touch")
 	check(garden(["", " b~", "  ~b"]).total(), 2 * (2 + 2), "a pond can be longer, and bells link across it")
@@ -720,6 +721,9 @@ func _init() -> void:
 	pair.cells[0]["with"] = {"k": "elder", "age": 0, "bonus": 0}
 	pair.cells[1]["with"] = {"k": "elder", "age": 0, "bonus": 0}
 	check([pair.kinds(), pair.twins(), pair.is_wished("magpie", "elder"), pair.is_wished("magpie", "huddle")], [3, [[0, 1]], false, true], "whichever of the two it is")
+	pair.cells[1].k = "candle"
+	check(pair.twins(), [[0, 1]], "two that share both kinds are one pair")
+	pair.cells[1].k = "wall"
 	check([pair.if_put("choir", 5, false, func(): return pair.if_put("choir", 1, false, pair.total)), pair.total()], [4 + 3 + 2 + 5 + 2, 4 + 3 + 5 + 3 + 5], "and glow adds up")
 	pair.traveler = "elder"
 	pair.home = 0
@@ -755,7 +759,7 @@ func _init() -> void:
 	pair.cells[1] = {"k": "elder", "age": 0, "bonus": 0, "with": {"k": "candle", "age": 1, "bonus": 0}}
 	pair.moons = ["harvest"]
 	pair.night = 1
-	check([pair.moonlit(1), pair.moonlit(6)], [false, true], "under a harvest moon both have to be new")
+	check(pair.moonlit(), [0, 2, 6], "under a harvest moon both have to be new, and a bare plot is nothing")
 	pair = garden(["e", "", "s"])
 	pair.cells[0]["with"] = {"k": "stray", "age": 0, "bonus": 0}
 	check(pair.sprouts(), [1], "a Strayberry spreads from there too")

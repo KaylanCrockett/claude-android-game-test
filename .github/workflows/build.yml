@@ -36,7 +36,7 @@ jobs:
           godot --headless --path . --import || true
           godot --headless --path . -s tests/run_tests.gd
       - name: Play through the real screen
-        run: xvfb-run -a -s "-screen 0 1200x1400x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 540x1170 -s tests/screens.gd -- build/shots
+        run: xvfb-run -a -s "-screen 0 1200x1400x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --resolution 540x1170 -s tests/screens.gd -- build/shots
       - name: Update and fall back
         run: tests/update_test.sh
       - name: Signing key
