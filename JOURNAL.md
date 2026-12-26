@@ -33,6 +33,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **Tested:** 55,000 random touches with restarts around Home, on both screen shapes, found nothing wrong. The new code was broken on purpose in 25 ways. Five went unnoticed at first: three have a check now, one is noticed only on the short screen, and one showed a condition that did nothing, now gone.
 - **Cost:** the map takes 243 draw calls at most, or 253 on a short phone, about as many as before. Its limit is 300. The busiest other screen takes 216.
 - **Look at:** `170_home_is_secret` to `185_everyone_is_home`.
+- **The Build** passed the first time, and its pictures are the same as the ones made here. But it took 18 minutes instead of 9: the 150 gardens with all thirteen are slow. Fewer of those, 60 for example, would be enough to see 75% from 96, and make up for most of it. Do that when you touch `tests/bots.gd` next, and say so there.
 - **Not known:** whether people get five wishes granted, or give up before. Not tried on an old phone, and the few notes at the end were not listened to.
 - **Nothing promoted:** version 13 is 18 hours old only from 13:58 UTC on the 26th, version 14 from 16:37.
 - **Next:** entry 28 is a build run, and there is no big feature. Choose one first, see "Now" in ROADMAP.md.
