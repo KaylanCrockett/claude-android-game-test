@@ -33,6 +33,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **Look at:** `230_wild_on_the_map` to `247_joined`.
 - **Not known:** whether people see that the tall grass means "wild", and whether they feel tempted to dig it up or just leave it. On Gentle it should be easy to keep.
 - **For the next runs:** the bots took 27 minutes here, because other tests ran beside them. Run them alone.
+- **The Build** passed the first time and took 13 minutes, 12 of them for the bots, and all 210 pictures are the same as the ones made here.
 - **Nothing promoted:** version 16 is 18 hours old only from 20:37 UTC on the 26th, version 17 from 21:42.
 - **Next:** entry 33 is a build run: step 3 in ROADMAP.md, the page to choose your nine, and then the switch. What is ready for it is written there.
 
