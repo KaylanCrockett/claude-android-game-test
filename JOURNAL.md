@@ -6,6 +6,28 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 18. Four more moths, and a plant that spreads (version 16)
+- **What:** step 3 of moths with a wish. The second fork, The Ford and the Moon Well have a moth now, seven in all.
+  - *Herald* at the Standing Stones wishes for 5 Gossipvines. It shows on every card which seed comes next.
+  - *Lackey* at the Twin Pools wishes for 7 Huddlebuds. Once a night it plants a Strayberry for one seed: 4 glow, and one more grows beside it every night. A small faint berry shows where.
+  - *Footman* at The Ford wishes for 5 plants from the first two nights. A seed in the pot gains 2 glow every night it waits there.
+  - *Luna* at the Moon Well wishes for 9 plants from nights with a moon. Once in a garden it lights up a column, which glows double for that night.
+- **Decided first:** every moth has a help of its own, or brings a plant that grows nowhere else. A place that inspires neither gets no moth. "Another moth with the same help" would be collecting for its own sake.
+- **Two new kinds of wish** are about when something was planted, not what. Small stars mark the plants that count. The Ford and the Moon Well both had Huddlebuds in the table, which would have been the same garden three times.
+- **The page of moths** is new, because rows for seven don't fit. All of them sit in small tiles at the bottom, and the one you tap is shown large with what it does. A button takes it along or leads to its place. It has room for fifteen.
+- **Balance (150 games each, greedy bot, alone 64% on Steady and 34% on Wild):** Herald 78 and 50, Lackey 75 and 56, Footman 82 and 55, Luna 86 and 56. A bot that wants the wish gets it in 50, 44, 42 and 38% of gardens, by accident in 4, 4, 6 and 6%. No win range changed, and all older bots play as before, number for number.
+- **The bot that wants a wish** wants plants from certain nights twice as much, because one that is dug up can't be made up for. Without that it got Luna's wish in 27%. People should find both easier than the bot does.
+- **Tried first:** the table in ROADMAP.md has it all. A free plant every night is far too strong, whatever it is. 3 glow a night in the pot is too much as well. An Emberpoppy, 12 glow and 3 less every night, was fun on paper, but you would only ever put the new one over the old one.
+- **Strayberries travel:** one can come along to the next garden, and it spreads there without Lackey. That is not too strong: at six places the greedy bot won 41 to 61% with it, 60 games each, and 41 to 81% with a Huddlebud or an Eldermoss.
+- **Saves:** new keys "shines" and "ripe" in the garden. `tests/saves/v16.json` is new.
+- **Tested:** 24,000 random touches with restarts found nothing wrong, but a moth helped only some 100 times in them. Thirty parts of the new code were broken on purpose. Four went unnoticed: two have a check now, one showed a line that did nothing, now gone, and one can only crash.
+- **Found at 540x960:** a moth put back beside the pot counted as let go over the bottom row, and Luna's one light was gone. The pot had the same problem in version 3. Brick had it since version 15.
+- **Cost:** the map takes 284 draw calls at most, its limit is 300. A late garden still takes 287. The bots take about twice as long now, mostly Herald's, which looks two seeds ahead.
+- **Look at:** `62_no_moth_yet` to `84_luna_shines`.
+- **Not known:** whether "Footman" is noticed at all, because it asks for nothing and only the pot shows a small "+2". A Mirrorleaf beside a doubled plant still shows half of it, now also with Luna. Not tried on an old phone.
+- **Promoted version 4:** it is over 18 hours old, its Build passed and nobody reported a problem. Version 5 can go out from 02:53 UTC on the 26th.
+- **Next:** entry 19 is a polish run. Good candidates: a sound and a little more life when Strayberries spread, or the end of a garden, which doesn't show which moth helped. Entry 20 is a tidy run: `screens.gd` should fail after a script error, and the bots could be faster. Entry 21 goes on with step 4 in ROADMAP.md.
+
 ## 17. Three moths to choose from (version 15)
 - **What:** step 2 of moths with a wish, and players have it now. Brick waits at the Fallen Wall for a full garden with no twins side by side, and Drinker at the Still Pond for 6 Choirbells. A new page, behind a button at the top of the map, shows who flies with you, what each one does and where the others wait. A tap takes one along, or leads to its place.
 - **What they do:** Brick is picked up like a seed and rests on a plant. That plant then touches at its corners and not at its sides, and it can be moved any time. Drinker grows an exact twin of a plant once a night, just as old, for one seed. So the two ways at the fork are opposites, all different or all the same, and both helpers bend how plants touch or spread and don't just add glow.

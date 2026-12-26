@@ -12,7 +12,10 @@ const PLANTS := {
 	"gossip": {"name": "Gossipvine", "text": "3 for each different kind beside it.", "night": 3},
 	"mirror": {"name": "Mirrorleaf", "text": "Copies its brightest neighbor.", "night": 3},
 	"elder": {"name": "Eldermoss", "text": "Glows 3, and 2 more every night it lives.", "night": 2},
+	"stray": {"name": "Strayberry", "text": "Glows 4. Every night one more grows beside it.", "night": NEVER},
 }
+## Not dealt with the other seeds: a moth brings it. Keep these last in the list.
+const NEVER := 99
 
 const CHARMS := {
 	"warm_soil": {"name": "Warm Soil", "text": "Candlecaps glow 3 more."},
@@ -72,6 +75,14 @@ const MOTHS := {
 		"help": "rest", "text": "The plant it rests on touches at the corners, not the sides.", "hint": "Drag Brick to a plant."},
 	"drinker": {"name": "Drinker", "place": "pond", "wish": "kind", "kind": "choir", "count": 6, "wants": "6 Choirbells",
 		"help": "sow", "text": "Once a night, drag a plant to grow a twin, just as old, for one seed."},
+	"herald": {"name": "Herald", "place": "pillars", "wish": "kind", "kind": "gossip", "count": 5, "wants": "5 Gossipvines",
+		"help": "tell", "text": "Shows on each card which seed comes next."},
+	"lackey": {"name": "Lackey", "place": "pools", "wish": "kind", "kind": "huddle", "count": 7, "wants": "7 Huddlebuds",
+		"help": "bring", "brings": "stray", "text": "Once a night, drag it to a plot to plant a Strayberry, for one seed."},
+	"footman": {"name": "Footman", "place": "ford", "wish": "first", "count": 5, "wants": "5 plants from the first two nights",
+		"help": "keep", "glow": 2, "text": "A seed in the pot gains 2 glow every night, for good."},
+	"luna": {"name": "Luna", "place": "well", "wish": "moonlit", "count": 9, "wants": "9 plants from nights with a moon",
+		"help": "shine", "text": "Once a garden, drag it to a column. That glows double for the night."},
 }
 
 ## Ground that isn't soil, by its letter in PLACES.

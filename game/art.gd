@@ -6,9 +6,11 @@ const HUE := {
 	"candle": Color("ffb454"), "huddle": Color("ff7e8a"), "hermit": Color("b99cff"),
 	"wall": Color("7ddf8c"), "choir": Color("6cc7ff"), "lantern": Color("ffe27a"),
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
+	"stray": Color("c6e85c"),
 }
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
-const MOTH := {"magpie": Color("ffd89a"), "brick": Color("ff9f7d"), "drinker": Color("e8dc6a")}
+const MOTH := {"magpie": Color("ffd89a"), "brick": Color("ff9f7d"), "drinker": Color("e8dc6a"),
+	"herald": Color("f2a7c3"), "lackey": Color("e3b98c"), "footman": Color("b9cfe6"), "luna": Color("b4f0b8")}
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
 const ROCK := Color("707a9c")
@@ -117,6 +119,10 @@ static func plant_light(c: CanvasItem, kind: String, at: Vector2, r: float, sway
 
 static func plant_shape(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, _lit := 1.0) -> void:
 	_show(c, kind, at, r, Color.WHITE, sway * 0.08)
+
+## A faint small one, where a plant will grow.
+static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
+	_show(c, kind, at, r, Color(1, 1, 1, 0.6))
 
 static func grass(c: CanvasItem, at: Vector2, r: float, col: Color, turned: bool) -> void:
 	_show(c, "grass", at, r, col, 0.0, -1.0 if turned else 1.0)
@@ -246,6 +252,59 @@ static func _draw(p: Pen, name: String) -> void:
 				p.stroke([Vector2(0.78 * s, -0.76), Vector2(0.52 * s, -0.3), Vector2(0.2 * s, 0.14)], 0.08, Color("7c5426"))
 				p.dot(Vector2(0.44 * s, -0.46), 0.1, Color("fffbea"))
 				p.dot(Vector2(0.34 * s, -0.24), 0.06, Color("fffbea"))
+		"moth herald":
+			# Scalloped edges, a glowing patch on each wing and thin white lines across.
+			var bark := Color("8d5f7c")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.02], [0.42, 0.1], [0.66, 0.26], [0.6, 0.42], [0.62, 0.6], [0.44, 0.62], [0.36, 0.78], [0.14, 0.5]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.2], [0.3, -0.5], [0.62, -0.7], [0.98, -0.78], [0.88, -0.52], [0.96, -0.3], [0.8, -0.12], [0.8, 0.12], [0.56, 0.12], [0.3, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("c9a2b8"), 1.0)
+				p.shape(up, bark, 1.0)
+				p.oval(Vector2(0.3 * s, -0.16), Vector2(0.15, 0.24), -0.7 * s, Color("ff8a4a"))
+				p.oval(Vector2(0.5 * s, -0.4), Vector2(0.09, 0.16), -0.9 * s, Color("ff8a4a"))
+				p.stroke([Vector2(0.52 * s, -0.62), Vector2(0.56 * s, -0.24), Vector2(0.44 * s, 0.14)], 0.045, Color("fbeaf2"))
+				p.stroke([Vector2(0.76 * s, -0.7), Vector2(0.74 * s, -0.3), Vector2(0.62 * s, 0.1)], 0.06, Color("fbeaf2"))
+		"moth lackey":
+			# Warm and furry, rounded, with one broad dark band.
+			var fur := Color("d9a56c")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.0], [0.42, 0.06], [0.64, 0.22], [0.68, 0.46], [0.54, 0.66], [0.32, 0.7], [0.14, 0.5]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.2], [0.24, -0.5], [0.52, -0.68], [0.78, -0.68], [0.88, -0.48], [0.84, -0.18], [0.7, 0.08], [0.48, 0.2], [0.24, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, fur.lightened(0.28), 1.0)
+				p.shape(up, fur, 1.0)
+				p.shape([Vector2(0.4 * s, -0.63), Vector2(0.62 * s, -0.69), Vector2(0.6 * s, -0.24), Vector2(0.42 * s, 0.2), Vector2(0.22 * s, 0.19), Vector2(0.38 * s, -0.24)], Color("8a5432"))
+				p.stroke([Vector2(0.4 * s, -0.6), Vector2(0.38 * s, -0.22), Vector2(0.22 * s, 0.17)], 0.035, Color("f6dcb4"))
+				p.stroke([Vector2(0.64 * s, -0.66), Vector2(0.62 * s, -0.22), Vector2(0.43 * s, 0.18)], 0.035, Color("f6dcb4"))
+		"moth footman":
+			# Long narrow silver wings with a yellow edge, like a coat with braid.
+			var coat := Color("8f9fbe")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.0], [0.4, 0.02], [0.68, 0.18], [0.76, 0.42], [0.62, 0.66], [0.38, 0.74], [0.16, 0.56]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.22], [0.3, -0.46], [0.66, -0.6], [0.94, -0.6], [1.0, -0.44], [0.92, -0.22], [0.6, -0.04], [0.28, 0.1], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("f3e3a6"), 1.0)
+				p.shape(up, coat, 1.0)
+				p.stroke([Vector2(0.06 * s, -0.2), Vector2(0.3 * s, -0.42), Vector2(0.66 * s, -0.55), Vector2(0.94 * s, -0.55)], 0.11, Color("ffd24f"))
+				p.stroke([Vector2(0.2 * s, 0.04), Vector2(0.56 * s, -0.14), Vector2(0.86 * s, -0.34)], 0.035, coat.lightened(0.45))
+		"moth luna":
+			# Pale green with an eye on each wing and long tails.
+			var leaf := Color("a9e6ad")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.05, 0.0], [0.4, 0.04], [0.62, 0.2], [0.56, 0.42], [0.44, 0.58], [0.46, 0.8], [0.6, 1.02], [0.46, 1.08], [0.3, 0.86], [0.24, 0.62], [0.1, 0.42]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.22], [0.26, -0.52], [0.58, -0.7], [0.96, -0.66], [0.86, -0.36], [0.76, -0.04], [0.56, 0.14], [0.28, 0.16], [0.05, 0.1]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, leaf.lightened(0.2), 1.0)
+				p.shape(up, leaf, 1.0)
+				p.stroke([Vector2(0.06 * s, -0.22), Vector2(0.28 * s, -0.5), Vector2(0.58 * s, -0.67), Vector2(0.94 * s, -0.64)], 0.08, Color("a0567c"))
+				for q in [[0.54, -0.28, 0.1], [0.38, 0.3, 0.085]]:
+					p.dot(Vector2(q[0] * s, q[1]), q[2], Color("fff3b8"))
+					p.dot(Vector2(q[0] * s, q[1]), q[2] * 0.55, Color("a0567c"))
 		"feelers":
 			for s in [-1.0, 1.0]: p.stroke([Vector2(0.03 * s, -0.36), Vector2(0.14 * s, -0.62), Vector2(0.32 * s, -0.84)], 0.05, Color("d8c7a8"))
 			p.oval(Vector2(0, 0.08), Vector2(0.11, 0.46), 0, HUE.candle.darkened(0.12))
@@ -328,3 +387,12 @@ static func _draw(p: Pen, name: String) -> void:
 			for q in [Vector2(-0.34, -0.12), Vector2(0.02, -0.42), Vector2(0.34, -0.06)]:
 				p.stroke([Vector2(q.x * 0.7, 0.24), q], 0.06, col)
 				p.dot(q, 0.12, pale)
+		"stray":
+			# Runners to both sides, three broad leaves, and a berry hanging in front.
+			var berry := Color("f0485a")
+			for s in [-1.0, 1.0]: p.stroke([Vector2(0, 0.5), Vector2(0.4 * s, 0.4), Vector2(0.74 * s, 0.62)], 0.07, STEM.lightened(0.15))
+			for turn in [-1.05, 1.05, 0.0]: p.petal(Vector2(0, 0.44), 0.98 if turn == 0.0 else 0.86, 0.52, turn, col.darkened(0.2) if turn != 0.0 else col)
+			for turn in [-1.05, 1.05, 0.0]: p.stroke([Vector2(0, 0.4), Vector2(0, -0.28).rotated(turn) * (1.0 if turn == 0.0 else 0.7) + Vector2(0, 0.1)], 0.04, deep)
+			p.shape([Vector2(-0.26, 0.2), Vector2(-0.12, 0.1), Vector2(0.12, 0.1), Vector2(0.26, 0.2), Vector2(0.22, 0.44), Vector2(0, 0.7), Vector2(-0.22, 0.44)], berry, 1.5)
+			for q in [[-0.12, 0.28], [0.1, 0.26], [0.0, 0.42], [-0.12, 0.46], [0.13, 0.44]]: p.dot(Vector2(q[0], q[1]), 0.035, Color("ffe9a0"))
+			p.shape([Vector2(-0.22, 0.12), Vector2(0, 0.02), Vector2(0.22, 0.12), Vector2(0, 0.2)], STEM.lightened(0.25))

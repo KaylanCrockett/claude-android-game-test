@@ -1,5 +1,7 @@
-Three moths have a wish.
-- Magpie, Brick and Drinker wait at the first places on the road. Each dreams of a certain garden: all nine kinds, no twins side by side, or a bed of Choirbells. A counter shows how close you are.
-- Finish a garden there that grants the wish, and the moth flies along and helps you from then on. Magpie moves plants. Brick rests on one, which then touches at the corners and not the sides. Drinker grows you a twin.
-- One moth comes along at a time. Choose which one with the new Moths button at the top of the map.
-- The two ways at the first fork now lead to different helpers. Lit places are worth going back to.
+Four more moths wait along the road, each with a wish and a new way to help.
+- Herald, at the Standing Stones, shows on every card which seed comes next.
+- Lackey, at the Twin Pools, plants a Strayberry: a new plant that spreads by itself, one more every night.
+- Footman, at The Ford, looks after the seed in your pot. It gains glow every night it waits there.
+- Luna, at the Moon Well, lights up a column for one night, once in a garden.
+- Two of them have a new kind of wish: for plants from certain nights. Small stars show which ones count.
+- The page behind the Moths button is new. Tap a moth to see what it does, then choose who comes along.

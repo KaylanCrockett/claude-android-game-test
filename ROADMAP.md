@@ -9,12 +9,19 @@ It takes the place of steps 4 and 5 of the road.
 
 - [x] **1. The first moth.** Magpie at the Old Meadow wishes for all nine kinds, and can then trade two plants once a night (version 14, hidden).
 - [x] **2. The fork.** Brick waits at the Fallen Wall and Drinker at the Still Pond, and a page behind a button on the map shows everyone and lets you choose. Players have it since version 15.
-- [ ] **3. The rest of the road.** A wish for every place, and a new helper for as many as deserve one. Take a stretch at a time: first the Standing Stones, Twin Pools, the Ford and the Moon Well. A place whose moth has no help of its own needs another reason to grant the wish, so decide that first.
-- [ ] **4. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises.
+- [x] **3. On to the Moon Well.** Herald, Lackey, Footman and Luna at the next four places, and a page with room for everyone. Players have them since version 16.
+- [ ] **4. The far road.** Green Barrows, Old Bells, Hermit Hill, Mirror Court, the Causeway, Elder Grove and the Lantern Gate have no moth yet. Again a stretch at a time, first the three up to Hermit Hill.
+- [ ] **5. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises.
 
-**Adding a moth:** an entry in `MOTHS`, a color and a drawing in `art.gd`, and if they are new, a way to count its wish (`wished` and `is_wished` in `rules.gd`) and its help (`help`, `can_carry`, `can_rest`). The page, the map, the counter and the bots then know it by themselves. "kinds", "kind" and "apart" wishes are there already. Real moths have good names: the Lackey, the Footman, the Herald, the Ghost, the Emperor.
+**Every moth has a help of its own,** decided in entry 18. It does something no other does, or it brings a plant that grows nowhere else. A place that inspires neither stays without a moth, and that is fine. Nobody goes for a wish that gives nothing new.
 
-**What fits on the screen:** the page has room for four moths at their full height on a short phone, and for five at the least. Past that the rows have to move with the thumb, or show more only for the one that is tapped. A wish and a help can be two lines of about 30 letters each.
+**Adding a moth:** an entry in `MOTHS`, a color and a drawing in `art.gd`. The page, the map, the counter and the bots then know it by themselves. These wishes are there: "kinds", "kind", "apart", "first" (plants from the first two nights) and "moonlit" (plants from nights with a moon). A new one goes in `wished` and `is_wished` in `rules.gd`.
+- One that brings a plant: help "bring", and "brings" says which. The plant goes at the end of `PLANTS` with night `NEVER`, gets its rule in `_own_glow`, and a color and a drawing.
+- Any other help: one where the moth itself is sent to a plot goes in `SENT`, `can_send`, `if_sent` and `send`. One that never runs out goes in `ALWAYS`. The words for it are in `_draw_info` in `main.gd`.
+- `_get_help` in `tests/bots.gd` has to know how to use it.
+- Real moths have good names: the Ghost, the Emperor, the Vapourer, the Old Lady, the Sallow, the Quaker.
+
+**What fits on the screen:** the page has room for three rows of five moths on a short phone. A wish and a help can be two lines of about 40 letters each.
 
 **Wishes that work.** The first number is how often a bot that wants it wins the garden with the wish granted, on Steady. The second is how often it happens by accident. Only 24 and 50 games each, so check a wish again when it goes in. Good ones are at 30 to 80 and under 10. A wish below that is only for someone who likes it hard. The ones in the game were checked with 150 games.
 
@@ -23,10 +30,10 @@ It takes the place of steps 4 and 5 of the road.
 | Old Meadow | in the game: all nine kinds 63/0 |
 | Fallen Wall | in the game: a full garden, no two of a kind side by side 57/0 |
 | Still Pond | in the game: 6 Choirbells 34/4 |
-| Standing Stones | 5 Gossipvines 37/0, no two of a kind side by side 54/0 |
-| Twin Pools | 7 Huddlebuds 41/4, all nine kinds 50/0 |
-| The Ford | 7 Lanternroots 50/8, 6 Huddlebuds 41/6 |
-| Moon Well | 6 Huddlebuds 41/6 |
+| Standing Stones | in the game: 5 Gossipvines 50/4 |
+| Twin Pools | in the game: 7 Huddlebuds 44/4 |
+| The Ford | in the game: 5 plants from the first two nights 42/6 |
+| Moon Well | in the game: 9 plants from nights with a moon 38/6 |
 | Green Barrows | 7 Eldermosses 37/2, 7 Choirbells 50/2 |
 | Old Bells | all nine kinds 33/0, 6 Lanternroots 33/8 |
 | Hermit Hill | 7 Wallflowers 45/6, 5 Candlecaps 25/6 |
@@ -35,6 +42,8 @@ It takes the place of steps 4 and 5 of the road.
 | Elder Grove | all nine kinds 45/0, a full row or column of one kind 29/2 |
 | Lantern Gate | a full row or column of one kind 41/2, 6 Huddlebuds 41/6 |
 
+Wishes that don't work: one plant that glows very much, or many that glow 20. Wanting it hardly changed how often it happened.
+
 **Helpers.** Wins of the greedy bot, 150 games each for the ones in the game and 100 or less for the others. Alone it wins 64 on Steady and 34 on Wild.
 
 | Help | Steady | Wild |
@@ -42,6 +51,14 @@ It takes the place of steps 4 and 5 of the road.
 | In the game: Magpie, once a night two plants trade places | 77 | 46 |
 | In the game: Brick, the plant it rests on touches at the corners and not the sides, moved any time | 77 | 50 |
 | In the game: Drinker, once a night an exact twin of a plant for one seed | 72 | 50 |
+| In the game: Herald, the next seeds show on the cards | 78 | 50 |
+| In the game: Lackey, once a night a Strayberry for one seed: 4 glow, and one more grows beside it every night | 75 | 56 |
+| In the game: Footman, a seed in the pot gains 2 glow every night | 82 | 55 |
+| In the game: Luna, once a garden a column glows double for a night | 86 | 56 |
+| Too strong: the same as Footman with 3 glow, or with 4 | 87, 92 | 66, 79 |
+| Too strong: a Strayberry for no seed, even if it glows only 2 | 82 | 63 |
+| Too strong: once a night, for no seed, a plant that glows 12 and 3 less every night | 95 | 78 |
+| Too weak: that plant for one seed, or dealt among the others | 62, 44 | |
 | Once a night, three new seeds | 65 | 31 |
 | One night may fall short | 63 | 36 |
 | Strong: rests on a plant, which glows 6 more, moved any time | 83 | 61 |

@@ -405,34 +405,55 @@ static func draw_pack(m: Control) -> void:
 static func traveler_text(kind: String) -> String:
 	return C.TRAVELER.text % [C.PLANTS[kind].name, C.TRAVELER.glow]
 
-## Everyone met so far: who flies along, what each does for you, and where the others wait.
+## Everyone met so far, and the one being looked at up close: what it does for you, and where to find it.
 static func draw_moths(m: Control) -> void:
-	var lit: Dictionary = m.data.road
 	var foot: float = m.bottom - 110
+	var mid: float = m.size.x / 2
 	m._text("Who flies with you?", Vector2(24, m.top + 26), 42, m.INK, HORIZONTAL_ALIGNMENT_LEFT)
 	m._text("One moth at a time comes along and helps.", Vector2(24, m.top + 72), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
-	var high := minf((foot - 70 - m.top - 112) / C.MOTHS.size(), 232.0)
-	for i in C.MOTHS.size():
-		var moth: String = C.MOTHS.keys()[i]
-		var about_it = C.MOTHS[moth]
-		var row := Rect2(22, m.top + 112 + i * high, m.size.x - 44, high - 14)
-		var mine: bool = moth == m.friend()
-		var found: bool = m.data.moths.has(moth)
-		var open := is_open(about_it.place, lit)
-		m._box(row, m.PANEL if found else m.SOIL, 26, m.GOLD if mine else Color.TRANSPARENT)
-		var at := row.position + Vector2(78, row.size.y / 2)
-		if not open:
-			m._text("?", at, 60, Color(m.DIM, 0.4))
-			m._text("Another one waits further down the road.", row.position + Vector2(146, row.size.y / 2), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
-			continue
-		Art.friend(m, moth, at + Vector2(0, sin(m.t * 1.6 + i) * 4 if mine else 0.0), 56, m.t, 1.0, mine or not found)
-		var x := row.position.x + 146
-		var lines: Array = m._split(about_it.text, 25, row.end.x - 20 - x).map(func(s): return [s, m.INK])
-		if not found: lines += m._split("Wishes for %s." % about_it.wants, 25, row.end.x - 20 - x).map(func(s): return [s, Art.MOTH[moth]])
-		var y := row.get_center().y - 5 - lines.size() * 16.5
-		m._text(about_it.name, Vector2(x, y), 36, Art.MOTH[moth], HORIZONTAL_ALIGNMENT_LEFT)
-		m._text("Flies with you" if mine else "Tap to take along" if found else "Waits at %s" % C.PLACES[about_it.place].name, Vector2(row.end.x - 20, y), 25, m.GOLD if mine else m.INK if found else m.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-		for k in lines.size(): m._text(lines[k][0], Vector2(x, y + 44 + k * 33), 25, lines[k][1], HORIZONTAL_ALIGNMENT_LEFT)
-		m.areas.append([row, m._take_moth.bind(moth) if found else m._see_place.bind(about_it.place)])
-	if not m.data.run.is_empty() and m.data.run.get("helper", "") != m.friend(): m._text("From your next garden on.", Vector2(m.size.x / 2, foot - 38), 27, m.DIM)
-	m._button(Rect2(22, foot, m.size.x - 44, 110), "Back to the road", m._back, true, 40)
+	# Five in a row, down where the thumb is.
+	var all := C.MOTHS.keys()
+	var side := minf((m.size.x - 44 - 4 * 12) / 5, 126.0)
+	var first := Vector2(mid - side * 2.5 - 24, foot - 26 - ceili(all.size() / 5.0) * (side + 12))
+	for i in all.size(): _draw_tile(m, all[i], Rect2(first + Vector2(i % 5, i / 5) * (side + 12), Vector2(side, side)))
+	var moth: String = m.moth_at
+	var it = C.MOTHS[moth]
+	var space: float = first.y - 22 - m.top - 112
+	var box := Rect2(22, m.top + 112, m.size.x - 44, minf(space, 560))
+	box.position.y += (space - box.size.y) / 2
+	m._box(box, m.PANEL, 26)
+	var mine: bool = moth == m.friend()
+	var found: bool = m.data.moths.has(moth)
+	var back := Rect2(22, foot, m.size.x - 44, 110)
+	var room := box.size.x - 60
+	var lines := []
+	if is_open(it.place, m.data.road):
+		var at := box.position + Vector2(box.size.x / 2, 122)
+		Art.friend(m, moth, at + Vector2(0, sin(m.t * 1.6) * 4 if mine or not found else 0.0), 92, m.t, 1.0, mine or not found)
+		m._text(it.name, Vector2(mid, at.y + 126), 46, Art.MOTH[moth])
+		m._text("Flies with you" if mine else ("Rests at %s" if found else "Waits at %s") % C.PLACES[it.place].name, Vector2(mid, at.y + 170), 27, m.GOLD if mine else m.DIM)
+		lines = m._split(it.text, 29, room).map(func(s): return [s, m.INK])
+		if it.has("brings"): lines += m._split(C.PLANTS[it.brings].text, 26, room).map(func(s): return [s, Art.HUE[it.brings].lightened(0.3)])
+		if not found: lines += m._split("Wishes for %s." % it.wants, 29, room).map(func(s): return [s, Art.MOTH[moth]])
+		var y := (at.y + 194 + box.end.y) / 2 - (lines.size() - 1) * 19
+		for i in lines.size(): m._text(lines[i][0], Vector2(mid, y + i * 38), 29 if lines[i][1] == m.INK or lines[i][1] == Art.MOTH[moth] else 26, lines[i][1])
+		if not mine:
+			back.size.x = 170
+			var go := Rect2(206, foot, m.size.x - 228, 110)
+			if found: m._button(go, "Take %s along" % it.name, m._take_moth.bind(moth), true, 40)
+			else: m._button(go, "Show me the place", m._see_place.bind(it.place), true, 40)
+	else:
+		m._text("?", box.get_center() - Vector2(0, 40), 110, Color(m.DIM, 0.4))
+		m._text("Another one waits further down the road.", box.get_center() + Vector2(0, 60), 28, m.DIM)
+	if mine and not m.data.run.is_empty() and m.data.run.get("helper", "") != moth: m._text("From your next garden on.", Vector2(mid, box.end.y - 26), 25, m.DIM)
+	m._button(back, "Back to the road" if back.size.x > 200 else "Back", m._back, back.size.x > 200, 40 if back.size.x > 200 else 34)
+
+## One of many on that page.
+static func _draw_tile(m: Control, moth: String, tile: Rect2) -> void:
+	var found: bool = m.data.moths.has(moth)
+	m._box(tile, m.PANEL if found else m.SOIL, 24, m.INK if moth == m.moth_at else m.GOLD if moth == m.friend() else Color.TRANSPARENT, 4)
+	if is_open(C.MOTHS[moth].place, m.data.road):
+		Art.friend(m, moth, tile.get_center() - Vector2(0, 14), 38, m.t, 1.0, moth == m.friend() or not found)
+		m._text(C.MOTHS[moth].name, Vector2(tile.get_center().x, tile.end.y - 20), 21, Art.MOTH[moth] if moth == m.friend() else m.DIM)
+	else: m._text("?", tile.get_center(), 46, Color(m.DIM, 0.4))
+	m.areas.append([tile, m._look_at_moth.bind(moth)])

@@ -14,19 +14,54 @@ const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 ## Best seed and plot right now: [glow, slot, plot]. "loves" is a kind it likes better than it should,
 ## and "wants" a moth whose wish it tries to grant, more so toward the end.
 static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "", wants := "") -> Array:
-	var b := [-1.0, 0, 0]
+	return _ranked(r, slots, dice, loves, wants, 1)[0]
+
+## The best few of them, the very best first.
+static func _ranked(r: Object, slots: Array, dice: RandomNumberGenerator, loves: String, wants: String, n: int) -> Array:
+	var top := []
 	var eager: float = 6.0 * (3.0 if r.night == C.NIGHTS else 0.4 + 0.1 * r.night)
+	# A plant from a certain night can't be made up for later, so each one counts more.
+	if wants != "" and C.MOTHS[wants].wish in ["first", "moonlit"]: eager *= 2
 	for s in slots:
 		for p in 25:
 			if not r.can_grow(p): continue
 			# Prefer empty plots a little, as a person would.
-			var v: float = r.preview(r.seed_in(s), p, r.comes_along(s)) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
+			var v: float = r.if_planted(s, p, r.total) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
 			# A plant that came along is worth more the sooner it grows.
 			if r.comes_along(s): v += 4
 			if r.seed_in(s) == loves: v += 8
-			if wants != "": v += eager * mini(C.MOTHS[wants].count, r.if_put(r.seed_in(s), p, r.comes_along(s), r.wished.bind(wants)))
-			if v > b[0]: b = [v, s, p]
+			if wants != "": v += eager * mini(C.MOTHS[wants].count, r.if_planted(s, p, r.wished.bind(wants)))
+			if top.size() < n or v > top[-1][0]:
+				var at := 0
+				while at < top.size() and top[at][0] >= v: at += 1
+				top.insert(at, [v, s, p])
+				if top.size() > n: top.pop_back()
+	return top
+
+## Knows which seeds come next, and looks for the best two moves in a row among the best few now.
+static func _best_of_two(r: Object, slots: Array, dice: RandomNumberGenerator) -> Array:
+	var next: Array = r.coming()
+	if next.is_empty(): return _best(r, slots, dice)
+	var b := []
+	var most := -1.0
+	for m in _ranked(r, slots, dice, "", "", 5):
+		var v: float = r.if_planted(m[1], m[2], func():
+			var best := 0
+			for k in next:
+				for p in 25:
+					if r.can_grow(p): best = maxi(best, r.preview(k, p))
+			return best)
+		if v > most:
+			most = v
+			b = m
 	return b
+
+## Leaves the best seed that isn't planted now in the pot overnight, where it gains glow.
+static func _keep_one(r: Object, slot: int, dice: RandomNumberGenerator) -> int:
+	if r.help() != "keep" or r.seeds_left > 1 or r.night == C.NIGHTS or r.saved != "" or r.offer.size() < 2: return slot
+	var kind: String = r.seed_in(slot)
+	r.save_seed(_best(r, range(r.offer.size()).filter(func(s): return s != slot), dice)[1])
+	return r.offer.find(kind)
 
 ## The greedy move, but another seed goes in the pot first if it would be worth a lot next turn.
 static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
@@ -60,12 +95,29 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 		"rest":
 			var best := -1
 			for i in 25:
-				if not r.can_rest(i): continue
-				var v: int = r.if_rested(i, r.total)
+				if not r.can_send(i): continue
+				var v: int = r.if_sent(i, r.total)
 				if v > least or (r.rests < 0 and best < 0):
 					least = v
 					best = i
-			if best >= 0: r.rest(best)
+			if best >= 0: r.send(best)
+			return false
+		"bring":
+			if r.seeds_left > 1: return false
+			var best := -1
+			for i in 25:
+				if not r.can_send(i): continue
+				# It pays for itself later, if it has room.
+				var v: float = r.if_sent(i, r.total) + (6 if r.cells[i] == null and r.night < C.NIGHTS else 0)
+				if v > maxf(least, seed_glow):
+					seed_glow = v
+					best = i
+			return r.send(best)
+		"shine":
+			# Once in a garden: on the last night, or before that if the night would be lost without it.
+			if r.seeds_left > 1 or (r.night < C.NIGHTS and seed_glow >= r.target()): return false
+			var best: Array = range(r.SIZE).map(func(i): return [r.if_sent(i, r.total), i]).max()
+			if r.night == C.NIGHTS or best[0] + 9 >= r.target(): r.send(best[1])
 			return false
 	var b := []
 	for i in from:
@@ -86,7 +138,8 @@ static func _moth(kind: String) -> String:
 ## At a place on the road, every kind of plant comes along in turn. The road starts without one.
 static func play(seed_value: int, level: String, kind: String, place := "") -> Object:
 	var r := Rules.new()
-	var along: String = C.PLANTS.keys()[seed_value % C.PLANTS.size()] if place != "" and place != C.PLACES.keys()[0] else ""
+	var kinds: Array = C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= C.NIGHTS)
+	var along: String = kinds[seed_value % kinds.size()] if place != "" and place != C.PLACES.keys()[0] else ""
 	r.start(seed_value, level, place, along, _moth(kind) if kind.begins_with("with") else "")
 	var dice := RandomNumberGenerator.new()
 	dice.seed = seed_value * 7 + 3
@@ -103,15 +156,18 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 		elif kind == "saver":
 			_save_and_plant(r, dice)
 		else:
-			if r.help() != "sow": _get_help(r, 0)
+			# Some have to be weighed against the best seed first.
+			var later: bool = r.help() in ["sow", "bring", "shine"]
+			if not later: _get_help(r, 0)
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
 			if kind != "random":
-				var b := _best(r, range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) else []), dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
-				slot = b[1]
+				var slots := range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) or (r.help() == "keep" and r.saved != "") else [])
+				var b := _best_of_two(r, slots, dice) if r.help() == "tell" else _best(r, slots, dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
+				slot = _keep_one(r, b[1], dice)
 				plot = b[2]
-				if r.help() == "sow" and _get_help(r, b[0]): continue
+				if later and _get_help(r, b[0]): continue
 			r.plant(slot, plot)
 	return r
 

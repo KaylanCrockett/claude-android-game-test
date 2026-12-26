@@ -6,7 +6,7 @@ Every turn is one small, clear choice: which of three seeds, and where. The dept
 
 The gardens lie along a road through a dark valley. Each one you finish is a light the moths can fly to, so garden by garden you bring them home. Every place on the road should ask for a different garden.
 
-The moths are not a crowd. Each has a garden it dreams of, and one that finds it stays with you and helps with the next.
+The moths are not a crowd. Each has a garden it dreams of, and one that finds it stays with you and helps with the next. No two help in the same way.
 
 ## What makes it good
 - **Nothing is hidden.** Every plant shows its glow, and every move shows its result before you make it.
