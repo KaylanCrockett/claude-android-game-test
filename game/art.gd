@@ -8,7 +8,7 @@ const HUE := {
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
 }
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
-const MOTH := {"magpie": Color("ffd89a")}
+const MOTH := {"magpie": Color("ffd89a"), "brick": Color("ff9f7d"), "drinker": Color("e8dc6a")}
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
 const ROCK := Color("707a9c")
@@ -217,6 +217,35 @@ static func _draw(p: Pen, name: String) -> void:
 				p.shape(up, cream, 1.0)
 				p.stroke([Vector2(0.4 * s, -0.56), Vector2(0.5 * s, -0.22), Vector2(0.44 * s, 0.14)], 0.12, HUE.candle)
 				for q in [[0.84, -0.6, 0.09], [0.84, -0.36, 0.085], [0.72, -0.12, 0.075], [0.62, -0.56, 0.07], [0.64, -0.3, 0.055], [0.26, -0.22, 0.075], [0.24, 0.04, 0.05]]: p.dot(Vector2(q[0] * s, q[1]), q[2], ink)
+		"moth brick":
+			# Brick red wings with straight edges, darker lines across and a pale ring on each.
+			var red := Color("d9694a")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.02], [0.44, 0.1], [0.7, 0.34], [0.62, 0.66], [0.36, 0.76], [0.14, 0.5]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.2], [0.34, -0.5], [0.8, -0.66], [0.98, -0.5], [0.9, -0.1], [0.72, 0.22], [0.36, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("e9b99a"), 1.0)
+				p.stroke([Vector2(0.2 * s, 0.52), Vector2(0.42 * s, 0.56), Vector2(0.62 * s, 0.4)], 0.05, red)
+				p.shape(up, red, 1.0)
+				p.stroke([Vector2(0.24 * s, -0.36), Vector2(0.3 * s, -0.1), Vector2(0.24 * s, 0.16)], 0.06, red.darkened(0.42))
+				p.stroke([Vector2(0.7 * s, -0.6), Vector2(0.74 * s, -0.22), Vector2(0.6 * s, 0.16)], 0.07, red.darkened(0.42))
+				p.dot(Vector2(0.5 * s, -0.28), 0.12, Color("ffd9b8"))
+				p.dot(Vector2(0.5 * s, -0.28), 0.065, red.darkened(0.2))
+		"moth drinker":
+			# Broad straw-colored wings, one line from the tip across, and two white spots.
+			var straw := Color("d9b64a")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.0], [0.46, 0.06], [0.74, 0.26], [0.78, 0.5], [0.62, 0.72], [0.4, 0.82], [0.18, 0.62]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.22], [0.26, -0.58], [0.56, -0.82], [0.8, -0.84], [0.88, -0.6], [0.9, -0.3], [0.8, 0.0], [0.6, 0.16], [0.28, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, straw.lightened(0.3), 1.0)
+				p.stroke([Vector2(0.24 * s, 0.6), Vector2(0.5 * s, 0.5), Vector2(0.72 * s, 0.28)], 0.06, straw.darkened(0.25))
+				p.shape(up, straw, 1.0)
+				p.stroke([Vector2(0.78 * s, -0.76), Vector2(0.52 * s, -0.3), Vector2(0.2 * s, 0.14)], 0.08, Color("7c5426"))
+				p.dot(Vector2(0.44 * s, -0.46), 0.1, Color("fffbea"))
+				p.dot(Vector2(0.34 * s, -0.24), 0.06, Color("fffbea"))
 		"feelers":
 			for s in [-1.0, 1.0]: p.stroke([Vector2(0.03 * s, -0.36), Vector2(0.14 * s, -0.62), Vector2(0.32 * s, -0.84)], 0.05, Color("d8c7a8"))
 			p.oval(Vector2(0, 0.08), Vector2(0.11, 0.46), 0, HUE.candle.darkened(0.12))

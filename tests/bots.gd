@@ -24,7 +24,7 @@ static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves :=
 			# A plant that came along is worth more the sooner it grows.
 			if r.comes_along(s): v += 4
 			if r.seed_in(s) == loves: v += 8
-			if wants != "": v += eager * r.if_put(r.seed_in(s), p, r.comes_along(s), r.wished.bind(wants))
+			if wants != "": v += eager * mini(C.MOTHS[wants].count, r.if_put(r.seed_in(s), p, r.comes_along(s), r.wished.bind(wants)))
 			if v > b[0]: b = [v, s, p]
 	return b
 
@@ -45,15 +45,39 @@ static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
 			now[1] = r.offer.find(kind)
 	r.plant(now[1], now[2])
 
-## Lets the moth that flies along do what adds the most glow, if anything does.
-static func _get_help(r: Object) -> void:
-	var b := [r.total(), 0, 0]
-	for i in 25:
+## Lets the moth that flies along do what adds the most glow. One that takes a seed has to beat the best seed for it.
+static func _get_help(r: Object, seed_glow: float) -> bool:
+	if not r.can_help(): return false
+	var from := range(25)
+	var least: float = r.total()
+	match r.help():
+		# Both help most once much is planted: before the last seed of the night.
+		"trade":
+			if r.seeds_left > 1: return false
+		"sow":
+			if r.seeds_left > 1: return false
+			least = seed_glow
+		"rest":
+			var best := -1
+			for i in 25:
+				if not r.can_rest(i): continue
+				var v: int = r.if_rested(i, r.total)
+				if v > least or (r.rests < 0 and best < 0):
+					least = v
+					best = i
+			if best >= 0: r.rest(best)
+			return false
+	var b := []
+	for i in from:
 		for k in 25:
-			if not r.can_trade(i, k): continue
-			var v: int = r.if_traded(i, k, r.total)
-			if v > b[0]: b = [v, i, k]
-	if b[1] != b[2]: r.trade(b[1], b[2])
+			if not r.can_carry(i, k): continue
+			var v: int = r.if_carried(i, k, r.total)
+			if v > least:
+				least = v
+				b = [i, k]
+	if b.is_empty(): return false
+	r.carry(b[0], b[1])
+	return r.help() == "sow"
 
 ## The moth a kind of bot is about, as in "wants magpie" and "with magpie", or "".
 static func _moth(kind: String) -> String:
@@ -79,8 +103,7 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 		elif kind == "saver":
 			_save_and_plant(r, dice)
 		else:
-			# Before the last seed of the night there is the most to choose from.
-			if r.seeds_left == 1: _get_help(r)
+			if r.help() != "sow": _get_help(r, 0)
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
@@ -88,6 +111,7 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 				var b := _best(r, range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) else []), dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
 				slot = b[1]
 				plot = b[2]
+				if r.help() == "sow" and _get_help(r, b[0]): continue
 			r.plant(slot, plot)
 	return r
 

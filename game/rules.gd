@@ -6,6 +6,7 @@ const SIZE := 5
 const CELLS := SIZE * SIZE
 const MIDDLE := 12
 const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
+const MOTH := 8                # And this for the moth that flies along, when it is picked up like a seed.
 const NOWHERE := -1            # Where the traveler can be, other than on a plot.
 const IN_POT := -2
 const SOIL := "."
@@ -24,6 +25,7 @@ var traveler := ""             # The kind of the plant that came along from anot
 var home := NOWHERE            # The plot where it grows, IN_POT at first, or NOWHERE once it is dug up.
 var helper := ""               # The moth that flies along: a key of C.MOTHS, or "".
 var helped := 0                # The last night it did something.
+var rests := NOWHERE           # The plot of the plant it rests on, if that is how it helps.
 var charms: Array = []
 var charm_offer: Array = []
 var phase := "plant"           # plant, dusk, charm, won, lost
@@ -33,7 +35,7 @@ var moons: Array = []          # One for each night: a key of C.MOONS, or "". Em
 var beam := 0                  # The column the moonbeam falls on.
 var place := ""                # A key of C.PLACES, or "" for a garden that isn't on the road.
 var ground := PLAIN            # One letter for each plot. Kept in the save, so a place can change later.
-var _near_lists := _plain_near # For this ground: the plots each plot touches, and the same under a Wide Moon.
+var _near_lists := _plain_near # For this ground: see _nearness.
 var _look := 0                 # Another night, while its moon is tried on the garden.
 var rng := RandomNumberGenerator.new()
 
@@ -49,6 +51,7 @@ func start(seed_value: int, level := "steady", where := "", along := "", moth :=
 	home = IN_POT if traveler != "" else NOWHERE
 	helper = moth if C.MOTHS.has(moth) else ""
 	helped = 0
+	rests = NOWHERE
 	charms = []
 	charm_offer = []
 	last_glow = 0
@@ -114,32 +117,35 @@ func can_touch(a: int, b: int) -> bool:
 	var other := _open(ground[b])
 	return (one and other) or (one and ground[b] == POND) or (other and ground[a] == POND)
 
-## Every plot at most this many steps away, going around a corner in two.
-static func _touching(i: int, steps: int) -> Array:
+## Every plot from least to most steps away, going around a corner in two.
+static func _touching(i: int, least: int, most: int) -> Array:
 	return range(CELLS).filter(func(n):
 		var x := absi(n % SIZE - i % SIZE)
 		var y := absi(n / SIZE - i / SIZE)
-		return n != i and x <= 1 and y <= 1 and x + y <= steps)
+		return n != i and x <= 1 and y <= 1 and x + y >= least and x + y <= most)
 
-## For every plot, the plots a plant there touches: on most nights, and under a Wide Moon.
+## For every plot, the plots a plant there touches: on most nights, under a Wide Moon, and only at its corners.
 static func _nearness(g: String) -> Array:
-	return [1, 2].map(func(steps):
-		var near := range(CELLS).map(func(i): return _touching(i, steps).filter(func(n): return _open(g[n]) and _open(g[i])))
+	return [[1, 1], [1, 2], [2, 2]].map(func(steps):
+		var near := range(CELLS).map(func(i): return _touching(i, steps[0], steps[1]).filter(func(n): return _open(g[n]) and _open(g[i])))
 		var done := {}
 		for i in CELLS:
 			if g[i] != POND or done.has(i): continue
 			# One pond: water that touches side by side. Every plot around it touches every other.
 			var pond := [i]
 			var shore := {}
+			var others := {}
 			while not pond.is_empty():
 				var w: int = pond.pop_back()
 				done[w] = true
-				for n in _touching(w, steps):
+				for n in _touching(w, steps[0], steps[1]):
 					if _open(g[n]): shore[n] = true
-				for n in _touching(w, 1):
+				for n in _touching(w, 1, mini(steps[1], 3 - steps[0])):
+					if _open(g[n]): others[n] = true
+				for n in _touching(w, 1, 1):
 					if g[n] == POND and not done.has(n): pond.append(n)
 			for a in shore:
-				for b in shore:
+				for b in others:
 					if a != b and not near[a].has(b): near[a].append(b)
 		return near)
 
@@ -148,7 +154,17 @@ func _lay(g: String) -> void:
 	_near_lists = _plain_near if g == PLAIN else _nearness(g)
 
 func _near() -> Array:
-	return _near_lists[1 if moon() == "wide" else 0]
+	var near: Array = _near_lists[1 if moon() == "wide" else 0]
+	if rests < 0: return near
+	# The plant a moth rests on touches the ones at its corners and not those at its sides, and so do they.
+	var mine: Array = _near_lists[2][rests]
+	near = near.duplicate()
+	for n in near[rests]:
+		if not mine.has(n): near[n] = near[n].filter(func(k): return k != rests)
+	for n in mine:
+		if not near[n].has(rests): near[n] = near[n] + [rests]
+	near[rests] = mine
+	return near
 
 ## Can something be planted here?
 func can_grow(i: int) -> bool:
@@ -273,16 +289,24 @@ func total_with(charm: String) -> int:
 func _make(kind: String, plot: int) -> Dictionary:
 	return {"k": kind, "age": 0, "bonus": 4 if cells[plot] != null and has("compost") else 0}
 
-func _put(kind: String, plot: int, came: bool) -> void:
-	cells[plot] = _make(kind, plot)
+## Another plant like the one in the first plot, just as old, for the second.
+func _twin(a: int, b: int) -> Dictionary:
+	var made := _make(cells[a].k, b)
+	return {"k": made.k, "age": cells[a].age, "bonus": cells[a].bonus + made.bonus}
+
+func _put(made: Dictionary, plot: int, came: bool) -> void:
+	cells[plot] = made
 	if came: home = plot
 	elif home == plot: home = NOWHERE
 
 ## What something would be if this seed were planted here. Changes nothing.
 func if_put(kind: String, plot: int, came: bool, what: Callable) -> Variant:
+	return _if_there(_make(kind, plot), plot, came, what)
+
+func _if_there(made: Dictionary, plot: int, came: bool, what: Callable) -> Variant:
 	var old = cells[plot]
 	var was := home
-	_put(kind, plot, came)
+	_put(made, plot, came)
 	var v = what.call()
 	cells[plot] = old
 	home = was
@@ -298,9 +322,24 @@ func glows_after(kind: String, plot: int, came := false) -> Array:
 
 ## How much this garden has of what a moth wishes for.
 func wished(moth: String) -> int:
-	match C.MOTHS[moth].wish:
+	var wish = C.MOTHS[moth]
+	match wish.wish:
 		"kinds": return kinds()
+		"kind": return cells.filter(func(c): return c != null and c.k == wish.kind).size()
+		"apart":
+			var close := {}
+			for pair in twins():
+				for i in pair: close[i] = true
+			return cells.filter(func(c): return c != null).size() - close.size()
 	return 0
+
+## Every two plants of a kind side by side. Moons and moths don't change that.
+func twins() -> Array:
+	var found := []
+	for i in CELLS:
+		for n in _near_lists[0][i]:
+			if n > i and cells[i] != null and cells[n] != null and cells[i].k == cells[n].k: found.append([i, n])
+	return found
 
 func grants(moth: String) -> bool:
 	return wished(moth) >= C.MOTHS[moth].count
@@ -309,15 +348,26 @@ func grants(moth: String) -> bool:
 func is_wished(moth: String, kind: String) -> bool:
 	match C.MOTHS[moth].wish:
 		"kinds": return not cells.any(func(c): return c != null and c.k == kind)
+		"kind": return kind == C.MOTHS[moth].kind
 	return false
 
-## Can the moth that flies along still do something tonight?
-func can_help() -> bool:
-	return phase == "plant" and helper != "" and helped < night
+## How the moth that flies along helps: trade, sow, rest or "".
+func help() -> String:
+	return C.MOTHS[helper].help if helper != "" else ""
 
-## Can it take the plant in the first plot to the second? If something grows there, the two trade places.
-func can_trade(a: int, b: int) -> bool:
-	return can_help() and C.MOTHS[helper].help == "trade" and a != b and can_grow(a) and can_grow(b) and cells[a] != null
+## Can it still do something tonight? One that rests on a plant can move at any time.
+func can_help() -> bool:
+	return phase == "plant" and helper != "" and (help() == "rest" or helped < night)
+
+## Can something be carried from the first plot to the second? Two plants trade places,
+## or an exact twin of the first grows there for a seed, or it's the moth itself that moves.
+func can_carry(a: int, b: int) -> bool:
+	if not can_help() or a == b or a < 0 or b < 0 or a >= CELLS or b >= CELLS or cells[a] == null: return false
+	match help():
+		"trade": return can_grow(a) and can_grow(b)
+		"sow": return can_grow(b)
+		"rest": return a == rests and can_rest(b)
+	return false
 
 func _swap(a: int, b: int) -> void:
 	var plant = cells[a]
@@ -326,16 +376,39 @@ func _swap(a: int, b: int) -> void:
 	if home == a or home == b: home = a + b - home
 
 ## What something would be after that. Changes nothing.
-func if_traded(a: int, b: int, what: Callable) -> Variant:
+func if_carried(a: int, b: int, what: Callable) -> Variant:
+	if help() == "sow": return _if_there(_twin(a, b), b, false, what)
+	if help() == "rest": return if_rested(b, what)
 	_swap(a, b)
 	var v = what.call()
 	_swap(a, b)
 	return v
 
-func trade(a: int, b: int) -> bool:
-	if not can_trade(a, b): return false
-	_swap(a, b)
+func carry(a: int, b: int) -> bool:
+	if not can_carry(a, b): return false
+	if help() == "rest": return rest(b)
 	helped = night
+	if help() == "sow":
+		_put(_twin(a, b), b, false)
+		_next_seed()
+	else: _swap(a, b)
+	return true
+
+## Can the moth rest on the plant here?
+func can_rest(i: int) -> bool:
+	return can_help() and help() == "rest" and i >= 0 and i < CELLS and i != rests and cells[i] != null
+
+## What something would be if it did. Changes nothing.
+func if_rested(i: int, what: Callable) -> Variant:
+	var was := rests
+	rests = i
+	var v = what.call()
+	rests = was
+	return v
+
+func rest(i: int) -> bool:
+	if not can_rest(i): return false
+	rests = i
 	return true
 
 ## Is the seed in this slot the traveler?
@@ -369,15 +442,18 @@ func total_on(n: int) -> int:
 func plant(slot: int, plot: int) -> bool:
 	if phase != "plant" or seed_in(slot) == "" or not can_grow(plot):
 		return false
-	_put(seed_in(slot), plot, comes_along(slot))
+	_put(_make(seed_in(slot), plot), plot, comes_along(slot))
 	if slot == POT: saved = ""
+	_next_seed()
+	return true
+
+func _next_seed() -> void:
 	seeds_left -= 1
 	if seeds_left <= 0:
 		offer = []
 		phase = "dusk"
 	else:
 		_deal()
-	return true
 
 func resolve_dusk() -> void:
 	if phase != "dusk": return
@@ -406,7 +482,7 @@ func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
-		"traveler": traveler, "home": home, "helper": helper, "helped": helped,
+		"traveler": traveler, "home": home, "helper": helper, "helped": helped, "rests": rests,
 		# As text: JSON numbers cannot hold 64 bits.
 		"seed": str(rng.seed), "rng": str(rng.state)}
 
@@ -433,6 +509,8 @@ func from_dict(d: Dictionary) -> bool:
 	if (home == IN_POT and saved != traveler) or (home >= 0 and (cells[home] == null or cells[home].k != traveler)): home = NOWHERE
 	helper = d.get("helper", "") if C.MOTHS.has(d.get("helper")) else ""
 	helped = int(d.get("helped", 0))
+	rests = clampi(int(d.get("rests", NOWHERE)), NOWHERE, CELLS - 1) if help() == "rest" else NOWHERE
+	if rests >= 0 and cells[rests] == null: rests = NOWHERE
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))

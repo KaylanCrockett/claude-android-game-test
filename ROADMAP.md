@@ -7,20 +7,22 @@ One big feature at a time. The runs own this file: choose, split into steps, tic
 
 It takes the place of steps 4 and 5 of the road.
 
-- [x] **1. The first moth.** Magpie at the Old Meadow wishes for all nine kinds, and can then trade two plants once a night. The whole loop is there, behind `moths_fly` in `content.gd` (version 14).
-- [ ] **2. The fork.** Fallen Wall and Still Pond get theirs. A page behind a button on the map shows who flies with you, what each can do and where the others wait. Tap one to take it along. It stays until you choose another, so there is no extra step before a garden. Turn it on for players. A new moth is an entry in `MOTHS`, a way to count its wish (`wished` and `is_wished` in `rules.gd`), its help, a drawing in `art.gd`, and the bots test it by themselves. Real moths have good names: the Brick, the Drinker, the Lackey, the Footman.
-- [ ] **3. The rest of the road.** A wish for every place, and a new helper for as many as deserve one.
+- [x] **1. The first moth.** Magpie at the Old Meadow wishes for all nine kinds, and can then trade two plants once a night (version 14, hidden).
+- [x] **2. The fork.** Brick waits at the Fallen Wall and Drinker at the Still Pond, and a page behind a button on the map shows everyone and lets you choose. Players have it since version 15.
+- [ ] **3. The rest of the road.** A wish for every place, and a new helper for as many as deserve one. Take a stretch at a time: first the Standing Stones, Twin Pools, the Ford and the Moon Well. A place whose moth has no help of its own needs another reason to grant the wish, so decide that first.
 - [ ] **4. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises.
 
-**What fits on the screen** (tried at both sizes): the counter, a moth, a plant and "5/7", fits between the glow and what the night needs. The moth that helps sits left of the pot, as large as the pot is high. The button for the page fits at the top right of the map. The closer look at a place has to be about 36 higher, or the wish covers the second line about the ground.
+**Adding a moth:** an entry in `MOTHS`, a color and a drawing in `art.gd`, and if they are new, a way to count its wish (`wished` and `is_wished` in `rules.gd`) and its help (`help`, `can_carry`, `can_rest`). The page, the map, the counter and the bots then know it by themselves. "kinds", "kind" and "apart" wishes are there already. Real moths have good names: the Lackey, the Footman, the Herald, the Ghost, the Emperor.
 
-**Wishes that work.** The first number is how often a bot that wants it wins the garden with the wish granted, on Steady. The second is how often it happens by accident. Only 24 and 50 games each, so check a wish again when it goes in. Good ones are at 30 to 80 and under 10. A wish below that is only for someone who likes it hard.
+**What fits on the screen:** the page has room for four moths at their full height on a short phone, and for five at the least. Past that the rows have to move with the thumb, or show more only for the one that is tapped. A wish and a help can be two lines of about 30 letters each.
+
+**Wishes that work.** The first number is how often a bot that wants it wins the garden with the wish granted, on Steady. The second is how often it happens by accident. Only 24 and 50 games each, so check a wish again when it goes in. Good ones are at 30 to 80 and under 10. A wish below that is only for someone who likes it hard. The ones in the game were checked with 150 games.
 
 | Place | Wish |
 |---|---|
-| Old Meadow | all nine kinds 79/2, 7 Choirbells 58/0 |
-| Fallen Wall | no two of a kind side by side 58/0, 6 Gossipvines 41/2 |
-| Still Pond | 6 Choirbells 37/2, 7 Huddlebuds 41/8 |
+| Old Meadow | in the game: all nine kinds 63/0 |
+| Fallen Wall | in the game: a full garden, no two of a kind side by side 57/0 |
+| Still Pond | in the game: 6 Choirbells 34/4 |
 | Standing Stones | 5 Gossipvines 37/0, no two of a kind side by side 54/0 |
 | Twin Pools | 7 Huddlebuds 41/4, all nine kinds 50/0 |
 | The Ford | 7 Lanternroots 50/8, 6 Huddlebuds 41/6 |
@@ -33,16 +35,19 @@ It takes the place of steps 4 and 5 of the road.
 | Elder Grove | all nine kinds 45/0, a full row or column of one kind 29/2 |
 | Lantern Gate | a full row or column of one kind 41/2, 6 Huddlebuds 41/6 |
 
-**Helpers that work.** Wins of the greedy bot on Steady, 100 games each, and on Wild, 80 each. Alone it wins 57 and 31.
+**Helpers.** Wins of the greedy bot, 150 games each for the ones in the game and 100 or less for the others. Alone it wins 64 on Steady and 34 on Wild.
 
 | Help | Steady | Wild |
 |---|---|---|
-| Once a night, two plants trade places | 79 | 45 |
-| Rests on one plant, which glows 8 more, and can be moved any time | 73 | 46 |
+| In the game: Magpie, once a night two plants trade places | 77 | 46 |
+| In the game: Brick, the plant it rests on touches at the corners and not the sides, moved any time | 77 | 50 |
+| In the game: Drinker, once a night an exact twin of a plant for one seed | 72 | 50 |
 | Once a night, three new seeds | 65 | 31 |
 | One night may fall short | 63 | 36 |
+| Strong: rests on a plant, which glows 6 more, moved any time | 83 | 61 |
+| Strong: rests on a plant that touches at the corners too, but the corners don't touch it back | 86 | 60 |
+| Too strong: the same, and they do touch it back | 86 | 81 |
 | Too strong: once a night, plant a seed twice for one turn | 90 | |
-| Too strong: rests on one plant, which glows double | 90 | |
 
 What nights ask for stays as it is. A helper is what makes Wild and the far places friendlier.
 

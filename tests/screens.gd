@@ -122,7 +122,7 @@ func end_garden(win: bool) -> void:
 	game.r.seeds_left = 1
 	game.picked = 0
 	game._plant(range(25).filter(func(i): return game.r.can_grow(i))[-1])
-	while game.r.phase == "dusk": await touch(Vector2(360, game.top + 90))
+	while game.r.phase == "dusk": await touch(Vector2(360, game.top + 180))
 	await create_timer(game.SETTLE + 0.2).timeout
 
 ## The middle of a plot in the garden to choose a plant from. Its touch areas come first, one for each plant.
@@ -292,22 +292,56 @@ func road() -> void:
 	game._back()
 	ensure(game.screen == "menu", "back leads to the menu")
 
-## With the switch in content.gd on: a wish on the map, how close a garden is to it, the moth that then
-## flies along, and what it does.
+## A garden with a moth along, three plants in it, on the second night.
+func with_moth(moth: String, where := "meadow") -> Object:
+	game.data.moths = [moth]
+	game.data.helper = moth
+	game.data.seen.erase(moth)
+	game.data.level = "gentle"
+	game._new_run(where)
+	var g: Object = game.r
+	g.moons = []
+	g.cells[7] = {"k": "hermit", "age": 1, "bonus": 0}
+	g.cells[12] = {"k": "huddle", "age": 0, "bonus": 0}
+	g.cells[11] = {"k": "candle", "age": 0, "bonus": 0}
+	g.night = 2
+	g.offer = ["wall", "candle", "elder"]
+	return g
+
+## Moths: a wish on the map, how close a garden is to it, the moth that then flies along, and what it does.
 func moths() -> void:
-	game.C.moths_fly = true
 	game.data.run = {}
 	game.data.road = {}
 	game.data.level = "gentle"
+	game.data.moths = []
+	game.data.helper = ""
+	game.screen = "menu"
+	# Before a first garden is finished there is enough to learn.
+	game.data.won = 0
+	game._to_road()
+	await process_frame
+	await process_frame
+	ensure(not game.areas.any(func(a): return a[1] == game._to_moths), "the first map shows no moths")
+	await press_go()
+	ensure(game.r.place == "meadow" and game.wisher == "", "nor does the first garden")
+	await end_garden(true)
+	ensure(game.r.phase == "won" and game.new_friend == "" and game.wisher == "", "and nothing is said of a wish that didn't come true in it")
+	game.data.won = 0
+	game._new_run("meadow")
+	game.r.cells[12] = {"k": "lantern", "age": 0, "bonus": 0}
+	await end_garden(true)
+	ensure(game.new_friend == "magpie" and game.wisher == "", "but one that did come true counts, as a surprise")
+	game.data.moths = []
+	game.data.helper = ""
+	game.data.road = {}
 	game.screen = "menu"
 	game._to_road()
 	await shot("40_wish_on_map")
-	var wrong := wild_room()
-	ensure(wrong == "", "wild plants have room under the higher closer look too " + wrong)
 	await press_go()
 	var g: Object = game.r
-	ensure(g.place == "meadow" and g.helper == "" and game._waiting() == "magpie", "a moth waits at the first place")
+	ensure(g.place == "meadow" and g.helper == "" and game.wisher == "magpie", "then a moth waits at the first place")
 	g.moons = []
+	await shot("50_wish_first_said")
 	g.night = 4
 	for i in 7: g.cells[[0, 1, 2, 5, 6, 10, 13][i]] = {"k": game.C.PLANTS.keys()[i], "age": 0, "bonus": 0}
 	g.offer = ["mirror", "candle", "elder"]
@@ -339,16 +373,15 @@ func moths() -> void:
 	await create_timer(2.0).timeout
 	await touch(game.Road.spot(game, "meadow"))
 	await shot("43_wish_on_map_granted")
-	# The next garden, with the moth beside the pot.
-	game._new_run("meadow")
-	g = game.r
-	ensure(g.helper == "magpie" and game._waiting() == "", "it comes along to the next garden, and wishes for nothing more")
-	g.moons = []
-	g.cells[7] = {"k": "hermit", "age": 1, "bonus": 0}
-	g.cells[12] = {"k": "huddle", "age": 0, "bonus": 0}
-	g.cells[11] = {"k": "candle", "age": 0, "bonus": 0}
-	g.night = 2
-	g.offer = ["wall", "candle", "elder"]
+	await trade()
+	await rest()
+	await sow()
+	await choose_moth()
+
+## Magpie: two plants trade places.
+func trade() -> void:
+	var g := with_moth("magpie")
+	ensure(g.helper == "magpie" and game.wisher == "", "it comes along to the next garden, and wishes for nothing more")
 	await create_timer(0.5).timeout
 	await shot("44_moth_helps")
 	var near_edge := Vector2(game.plot_size * 0.4, 0)
@@ -372,12 +405,7 @@ func moths() -> void:
 	await touch(game._perch().get_center())
 	ensure(game.asking and game.picked < 0, "a tap on the moth says what it does and puts the seed back")
 	await shot("45_moth_asked")
-	g.start(1, "gentle", "meadow", "", "magpie")
-	g.moons = []
-	g.cells[7] = {"k": "hermit", "age": 1, "bonus": 0}
-	g.cells[12] = {"k": "huddle", "age": 0, "bonus": 0}
-	g.cells[11] = {"k": "candle", "age": 0, "bonus": 0}
-	g.night = 2
+	g = with_moth("magpie")
 	var before: int = g.total()
 	for far in [0, 1]:
 		# First onto another plant, then on to a bare plot.
@@ -407,10 +435,138 @@ func moths() -> void:
 	g = game.r
 	await touch(plot(12), plot(24))
 	ensure(g.night == 3 and g.cells[24] != null and g.cells[24].k == "hermit" and g.cells[12] == null, "and again the next night, also after closing the game")
-	# The switch.
-	game.C.moths_fly = false
+
+## Brick: waits at the Fallen Wall for a garden without twins, and then rests on a plant.
+func rest() -> void:
+	game.data.moths = ["magpie"]
+	game._new_run("wall")
+	var g: Object = game.r
+	ensure(game.wisher == "brick" and g.helper == "magpie", "another moth waits at the next place")
+	g.moons = []
+	g.night = 7
+	for i in 25:
+		if g.can_grow(i) and i != 24: g.cells[i] = {"k": game.C.PLANTS.keys()[(i % 5 + i / 5 * 2) % 5], "age": 0, "bonus": 20}
+	g.cells[1] = {"k": g.cells[0].k, "age": 0, "bonus": 20}
+	g.offer = ["wall", "candle", "elder"]
+	ensure(g.wished("brick") == 18 and g.twins() == [[0, 1]], "a bare plot and two twins are missing from its wish")
+	await touch(Vector2(game.size.x * 0.44, game.top + 112))
+	await shot("51_no_twins")
+	game.note_until = 0.0
+	g.cells[1] = {"k": "gossip", "age": 0, "bonus": 20}
+	g.offer[2] = "gossip"
+	g.seeds_left = 1
+	await touch(game._card(2).get_center(), plot(24) + Vector2(0, game.DRAG_LIFT))
+	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	await create_timer(game.SETTLE + 2.2).timeout
+	ensure(g.phase == "won" and game.new_friend == "brick" and game.data.moths == ["magpie", "brick"] and game.data.helper == "brick", "a full garden without twins, and it flies along instead")
+	await shot("52_second_moth")
+	g = with_moth("brick")
+	await create_timer(0.4).timeout
+	await shot("53_brick_waits")
+	await touch(game._perch().get_center())
+	ensure(game.picked == 8 and g.rests == -1, "a tap picks the moth up like a seed")
+	await shot("54_brick_asked")
+	game._down(plot(3))
+	ensure(game._glows_ahead() == g.glows() and not game._planning(), "held over a bare plot it promises nothing")
+	game._up(plot(3))
+	ensure(g.rests == -1 and g.cells[3] == null and game.picked == 8, "it needs a plant to rest on")
+	await touch(game._perch().get_center(), game.pot.get_center())
+	ensure(g.saved == "" and g.offer.size() == 3 and game.note_until == 0.0, "and the pot has nothing to do with it")
+	game._down(plot(12))
+	var said: Array = game._glows_ahead()
+	await shot("55_brick_shown")
+	ensure(said[12] == 1 and said[7] == 9 and g.rests == -1, "held over a plant, the numbers show what it would do")
+	game._up(plot(12))
+	ensure(g.rests == 12 and g.glows() == said and game.picked < 0 and g.seeds_left == game.C.SEEDS_PER_NIGHT, "letting go makes them true, for no seed")
+	await create_timer(0.6).timeout
+	await shot("56_brick_rests")
+	await touch(plot(12))
+	ensure(game.armed == 12 and g.rests == 12, "a tap on its plant still says what that does")
+	await touch(plot(7), plot(3))
+	ensure(g.cells[7].k == "hermit" and g.rests == 12, "the other plants stay where they are")
+	game._down(plot(12))
+	for i in 5: game._drag(plot(12).lerp(plot(7), (i + 1) / 5.0))
+	await create_timer(0.2).timeout
+	ensure(game._glows_ahead() == g.if_rested(7, g.glows), "it can be dragged on from there")
+	await shot("57_brick_moves")
+	game._up(plot(7))
+	ensure(g.rests == 7, "and rests on the next plant")
+	await touch(game._perch().get_center(), plot(11) + Vector2(0, game.DRAG_LIFT))
+	ensure(g.rests == 11, "it can also be called from its place beside the pot")
+	game._down(game._perch().get_center() - Vector2(16, 10))
+	game._drag(game._perch().get_center() + Vector2(16, 10))
+	ensure(not game._carrying(), "a shaky tap there is no drag")
+	game._up(game._perch().get_center() + Vector2(16, 10))
+	ensure(game.picked == 8 and g.rests == 11, "and only picks it up")
+	await touch(game._card(0).get_center(), plot(13) + Vector2(0, game.DRAG_LIFT))
+	ensure(g.cells[13].k == "wall" and g.rests == 11, "seeds are planted as ever")
+	game._to_menu()
+	game._continue()
+	ensure(game.r.rests == 11, "closing the game leaves it where it was")
+	await end_garden(true)
+	ensure(game.r.phase == "won", "and a garden can be finished with it")
+	await shot("58_brick_at_the_end")
+
+## Drinker: grows a twin for a seed.
+func sow() -> void:
+	var g := with_moth("drinker", "pond")
+	g.cells = range(25).map(g.old_plant)
+	g.cells[13] = {"k": "elder", "age": 4, "bonus": 0}
+	g.cells[11] = {"k": "huddle", "age": 0, "bonus": 0}
+	ensure(game.wisher == "", "its place has no more wishes")
+	await create_timer(0.4).timeout
+	await shot("59_drinker")
+	game._down(plot(13))
+	for i in 5: game._drag(plot(13).lerp(plot(16), (i + 1) / 5.0))
+	await create_timer(0.3).timeout
+	var said: Array = game._glows_ahead()
+	ensure(said[16] == 11 and said[13] == 11 and g.cells[16] == null, "a plant held over another plot shows its twin there")
+	await shot("60_twin_shown")
+	game._up(plot(16))
+	ensure(g.cells[16].k == "elder" and g.cells[13].k == "elder" and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1, "letting go grows it, and takes a seed")
+	await create_timer(0.7).timeout
+	await shot("61_twin_grown")
+	await touch(plot(13), plot(18))
+	ensure(g.cells[18] == null, "only once a night")
+	g.helped = 0
+	g.seeds_left = 1
+	await touch(plot(13), plot(18))
+	ensure(g.cells[18] != null and g.phase == "dusk" and game.dusk_at > 0, "with the last seed, dusk falls")
+	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	await create_timer(game.SETTLE + 0.2).timeout
+
+## The page behind the button on the map.
+func choose_moth() -> void:
+	light_road(1)
+	game.data.moths = []
+	game.data.helper = ""
+	game._to_road()
+	await process_frame
+	await process_frame
+	await touch(Vector2(game.size.x - 100, game.top + 33))
+	ensure(game.screen == "moths", "a button on the map leads to the moths")
+	await shot("62_no_moth_yet")
+	game.data.moths = ["magpie", "drinker"]
+	game.data.helper = "magpie"
+	game.data.run = game.r.to_dict()
+	await shot("63_moths")
+	var rows: Array = game.areas.map(func(a): return a[0]).filter(func(b): return b.size.y > 120)
+	ensure(rows.size() == 3, "it has a row for each")
+	await touch(rows[2].get_center())
+	ensure(game.data.helper == "drinker" and game.Save.read().helper == "drinker" and game.screen == "moths", "a tap on one takes it along")
+	await shot("64_moth_chosen")
+	await touch(rows[1].get_center())
+	ensure(game.data.helper == "drinker" and game.screen == "road" and game.place == "wall", "a tap on one that waits shows its place")
+	await create_timer(1.0).timeout
+	await shot("65_wish_at_the_wall")
+	await touch(game.Road.spot(game, "meadow"))
+	await shot("66_moth_stays_behind")
+	game._to_moths()
+	game._back()
+	ensure(game.screen == "road" and game.place == "meadow", "back leads to the map")
+	game.data.run = {}
 	game._new_run("meadow")
-	ensure(game.r.helper == "" and game._waiting() == "", "with the switch off no moth waits, and none comes along")
+	ensure(game.r.helper == "drinker", "whoever was chosen comes along")
 	game.data.moths = []
 	game.data.helper = ""
 
@@ -706,7 +862,6 @@ func _go() -> void:
 	game._back()
 	await moons()
 	await road()
-	ensure(game.data.moths == [] and game.data.helper == "", "while the switch is off, no wish comes true")
 	await moths()
 	game.data.best = {}
 	await finish("wild", "9_lost")
