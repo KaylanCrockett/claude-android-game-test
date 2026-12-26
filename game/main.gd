@@ -7,6 +7,7 @@ const Art := preload("res://game/art.gd")
 const Save := preload("res://game/save.gd")
 const Sound := preload("res://game/sound.gd")
 const Road := preload("res://game/road.gd")
+const Update := preload("res://game/update.gd")
 const FONT := preload("res://game/fredoka.woff2")
 
 const SKY := Color("121629")
@@ -29,7 +30,7 @@ const DAWN := 2.4              # Seconds in which a new night shows what grew si
 var data := {}
 var r := Rules.new()
 var screen := "menu"           # menu, road, moths, pack, play
-var overlay := ""              # "", charms, leave (the menu and the road ask before a garden is replaced)
+var overlay := ""              # "", charms, leave (the menu and the road ask before a garden is replaced), update
 var place := ""                # The place on the road being looked at.
 var along_at := -1             # The plot of the plant that will come along to that place.
 var walk_at := 0.0             # When the moths set out for a new light. 0 if they are already there.
@@ -39,6 +40,8 @@ var map_speed := 0.0
 var map_was := 0.0
 var on_map := false            # Did this touch start on the map? Then it moves with the thumb.
 var sound: Node
+var updates: Node
+var just_updated := false      # Is this the first time this version runs here? The menu says so until you leave it.
 var t := 0.0
 var top := 0.0
 var bottom := 0.0
@@ -92,6 +95,10 @@ func _ready() -> void:
 	sound = Sound.new()
 	sound.on = data.sound
 	add_child(sound)
+	updates = Update.new()
+	add_child(updates)
+	just_updated = data.version < updates.version and data.played > 0
+	data.version = updates.version
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
 	stars = range(8).map(func(_i): return range(6).map(func(_k): return [Vector2(dice.randf(), dice.randf() * 0.62), dice.randf_range(1.0, 2.6)]))
@@ -107,6 +114,7 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_PAUSED and sound: _store()
 
 func _back() -> void:
+	if overlay == "update": return
 	if overlay != "": overlay = ""
 	elif screen in ["pack", "moths"]: screen = "road"
 	elif screen in ["play", "road"]: _to_menu()
@@ -261,10 +269,20 @@ func _to_menu() -> void:
 	ready_at = 0.0
 	screen = "menu"
 	overlay = ""
+	just_updated = false
 
 func _store() -> void:
 	if screen == "play": data.run = {} if r.phase in ["won", "lost"] else r.to_dict()
 	Save.write(data)
+
+## Starts the new version that waits. The garden in progress is in the save, like after closing the app.
+func _start_update() -> void:
+	_store()
+	overlay = "update"
+	sound.note(8, 0.5, true)
+	# Long enough to read the screen, because it may be the last thing seen of this version.
+	await get_tree().create_timer(1.0).timeout
+	updates.restart()
 
 func note(s: String) -> void:
 	note_text = s
@@ -704,6 +722,12 @@ func _button(rect: Rect2, label: String, act: Callable, main := false, px := 34)
 	_text(label, rect.get_center(), px, SKY if main else INK)
 	areas.append([rect, act])
 
+## Leads to the menu from the bottom of the map and of the end screen. The light says that a new version waits there.
+func _menu_button(y: float) -> void:
+	var at := Rect2(22, y, 170, 110)
+	_button(at, "Menu", _to_menu, false, 34)
+	if updates.waiting > 0: Art.dot(self, at.position + Vector2(at.size.x - 14, 14), 13, LEAF)
+
 func _card(i: int) -> Rect2:
 	var n := maxi(1, r.charm_offer.size() if r.phase == "charm" else r.offer.size())
 	var gap := 14.0
@@ -718,7 +742,10 @@ func _tile(i: int) -> Rect2:
 func _draw() -> void:
 	areas = []
 	_draw_sky()
-	if screen == "menu": _draw_menu()
+	if overlay == "update":
+		_text("Starting version %d" % updates.waiting, size / 2 - Vector2(0, 40), 50)
+		_text("If the game closes, just open it again.", size / 2 + Vector2(0, 30), 31, DIM)
+	elif screen == "menu": _draw_menu()
 	elif screen == "road": Road.draw(self)
 	elif screen == "pack": Road.draw_pack(self)
 	elif screen == "moths": Road.draw_moths(self)
@@ -790,6 +817,12 @@ func _draw_menu() -> void:
 		wide.position.y += 60
 		# The road starts on plain ground, so the very first garden can be its first place.
 		_button(wide, "Start a garden", _new_run.bind(Road.first()), true, 40)
+	var above := Rect2(60, y - 126, size.x - 120, 104)
+	if updates.waiting > 0:
+		_box(above, PANEL, 26, LEAF)
+		_text("Version %d is ready" % updates.waiting, above.get_center() - Vector2(0, 19), 36, LEAF)
+		_text("Tap to start it." if data.run.is_empty() else "Tap to start it. Your garden is kept.", above.get_center() + Vector2(0, 24), 27)
+	elif just_updated: _text("This is version %d now." % updates.version, above.get_center(), 32, LEAF)
 	y += 262
 	_draw_levels(Rect2(60, y, size.x - 120, 84), 14, 32)
 	var best = data.best.get(data.level, {})
@@ -802,10 +835,10 @@ func _draw_menu() -> void:
 	var half := (size.x - 134) / 2
 	_button(Rect2(60, y, half, 78), "Sound on" if data.sound else "Sound off", func(): data.sound = not data.sound; sound.on = data.sound; sound.note(5); _store(), false, 29)
 	_button(Rect2(74 + half, y, half, 78), "Buzz on" if data.buzz else "Buzz off", func(): data.buzz = not data.buzz; _buzz(30); _store(), false, 29)
-	var v := FileAccess.get_file_as_string("res://game/version.txt").strip_edges()
 	var early := FileAccess.file_exists("user://test_channel")
-	_text("Version %s%s" % [v, ", early updates on" if early else ""], Vector2(mid, bottom - 24), 24, Color(DIM, 0.8))
+	_text(updates.status() + (". Early updates on." if early else ""), Vector2(mid, bottom - 24), 24, Color(DIM, 0.8))
 	areas.append([Rect2(mid - 160, bottom - 56, 320, 64), _tap_version])
+	if updates.waiting > 0: areas.append([above, _start_update])
 
 ## Gentle, Steady and Wild, for the next garden.
 func _draw_levels(row: Rect2, gap: float, px: int, back := PANEL) -> void:
@@ -824,7 +857,9 @@ func _tap_version() -> void:
 	version_taps = 0
 	if FileAccess.file_exists("user://test_channel"): DirAccess.remove_absolute("user://test_channel")
 	else: FileAccess.open("user://test_channel", FileAccess.WRITE).store_string("1")
-	note("Early updates changed. Restart to check.")
+	# What was found so far is about the other updates.
+	updates.offered = 0
+	updates.look()
 
 func _draw_play() -> void:
 	var mid := size.x / 2
@@ -1354,7 +1389,7 @@ func _draw_end() -> void:
 		Art.friend(self, new_friend, Vector2(size.x * 0.5, -90).lerp(spot, smoothstep(0.3, 2.4, since)), 66, t)
 	var y := bottom - 110 + 320.0 * pow(_arriving(), 2.0)
 	var go := Rect2(206, y, size.x - 228, 110)
-	_button(Rect2(22, y, 170, 110), "Menu", _to_menu, false, 34)
+	_menu_button(y)
 	if r.place == "": _button(go, "Plant a new garden", _new_run, true, 40)
 	elif won: _button(go, "Follow the road", _to_road, true, 40)
 	else: _button(go, "Try again", _new_run.bind(r.place, r.traveler), true, 40)

@@ -37,7 +37,7 @@ A feature is only new if a player would notice it and have something new to do, 
 **Polish and tidy.** If nothing is worth changing, change nothing: a skipped hour is better than clutter.
 
 ## How it fits together
-- `game/`: everything that updates itself on phones. `rules.gd` has no graphics, `content.gd` is the data, `main.gd` is the screen, `road.gd` is the map between gardens, `art.gd` draws plants, `sound.gd` makes sounds.
+- `game/`: everything that updates itself on phones. `rules.gd` has no graphics, `content.gd` is the data, `main.gd` is the screen, `road.gd` is the map between gardens, `art.gd` draws plants, `sound.gd` makes sounds, `update.gd` says when a new version is ready and starts it.
 - `boot/`: the fixed shell in the APK. It loads the newest good pack, then downloads newer ones for the next launch. **Changes here, in project.godot or in export_presets.cfg only reach people who reinstall**, so avoid them. A pack that needs a new shell must raise `SHELL` in boot.gd; old shells then ignore it.
 - Pushing to `main` publishes a new version to phones with early updates on. `release/stable.txt` decides what everyone else gets.
 - To undo a bad version, ship the old code under a new, higher number. Phones never go down a number.

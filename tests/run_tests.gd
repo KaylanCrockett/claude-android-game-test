@@ -5,6 +5,7 @@ const C := preload("res://game/content.gd")
 const Save := preload("res://game/save.gd")
 const Road := preload("res://game/road.gd")
 const Packs := preload("res://boot/packs.gd")
+const Update := preload("res://game/update.gd")
 var bad := 0
 
 func check(got, want, what: String) -> void:
@@ -32,6 +33,72 @@ func bed(rows: Array, ground: Array, charms := []) -> Object:
 	for i in 25:
 		if r.is_old(i): r.cells[i] = r.old_plant(i)
 	return r
+
+## What the game sees of the shell's work, and when it asks for more. The shell here only counts and pretends to download.
+func _updates(body: PackedByteArray, sum: String) -> void:
+	var script := GDScript.new()
+	script.source_code = "extends Node\nvar looks := 0\nfunc _look_for_update():\n\tlooks += 1\n\tadd_child(HTTPRequest.new())"
+	script.reload()
+	var shell: Node = script.new()
+	var u: Node = Update.new()
+	u.shell = shell
+	u.version = 7
+	Packs.install(7, body, sum)
+	Packs.choose(1)
+	Packs.healthy()
+	u._process(1.0)
+	check([u.waiting, u.status()], [0, "Version 7"], "the version that runs is no news")
+	u.look()
+	u._process(1.0)
+	check(shell.looks, 0, "just after opening the app only the shell looks for updates")
+	u._process(1.0)
+	u.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	check(shell.looks, 0, "coming back is not the moment for it yet")
+	u._process(1.0)
+	check([shell.looks, u.looking()], [1, true], "but soon after, the game asks the shell to look")
+	u._process(1.0)
+	check(shell.looks, 1, "once is enough")
+	u.look()
+	for i in 3: u._process(1.0)
+	check(shell.looks, 1, "it never looks twice at the same time")
+	var web: HTTPRequest = shell.get_child(0)
+	u._listen(web)
+	web.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"version": 9, "shell": 1}'.to_utf8_buffer())
+	check(u.status(), "Version 7, version 9 is on its way", "the menu says what is being fetched")
+	web.free()
+	for i in 3: u._process(1.0)
+	check(shell.looks, 2, "but it does once more after that, for who came back meanwhile")
+	shell.get_child(0).free()
+	for i in 3: u._process(1.0)
+	check([u.status(), shell.looks], ["Version 7", 2], "then it is quiet until the next time")
+	Packs.install(9, body, sum)
+	u.look()
+	for i in 3: u._process(1.0)
+	check([u.waiting, u.status(), shell.looks], [9, "Version 7", 2], "a version that was fetched waits, and nothing newer is fetched meanwhile")
+	check(FileAccess.file_exists(Packs.path(7)), true, "so the one that runs stays, to go back to")
+	check(Packs.choose(1), 9, "what waits is what starts next")
+	u.version = 9
+	u.waiting = 0
+	u._process(1.0)
+	check([u.waiting, shell.looks], [0, 3], "after that nothing waits")
+	web = shell.get_child(0)
+	u._listen(web)
+	web.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"version": 9, "shell": 1}'.to_utf8_buffer())
+	check(u.status(), "Version 9, the newest", "the menu says that there is nothing newer")
+	web.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), PackedByteArray(range(256).map(func(i): return i % 7 + 1)) + "x".repeat(3000).to_utf8_buffer())
+	check(u.offered, 9, "a whole version is not read as words about one")
+	web.request_completed.emit(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+	check(u.status(), "Version 9", "without a connection it claims nothing")
+	DirAccess.remove_absolute(Packs.path(9))
+	u.version = 7
+	u._process(1.0)
+	check(u.waiting, 0, "a version whose file is gone is not offered")
+	FileAccess.open(Packs.STATE, FileAccess.WRITE).store_string("[1]")
+	u._process(1.0)
+	check(u.waiting, 0, "and a strange list of versions breaks nothing")
+	u.free()
+	shell.free()
+	for f in DirAccess.get_files_at(Packs.DIR): DirAccess.remove_absolute(Packs.DIR + f)
 
 func _init() -> void:
 	quit(1)  # Holds if an error stops this function before its end. Otherwise it would hang.
@@ -948,6 +1015,7 @@ func _init() -> void:
 	for name in DirAccess.get_files_at("res://tests/saves"):
 		var d := Save.parse(FileAccess.get_file_as_string("res://tests/saves/" + name))
 		check(d.is_empty(), false, "old save opens: " + name)
+		check(d.version, 22 if name == "v22.json" else 0, "it knows which version wrote it, since version 22: " + name)
 		if not d.get("run", {}).is_empty():
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
@@ -1001,6 +1069,7 @@ func _init() -> void:
 	Packs.healthy()
 	check(Packs.choose(5), 0, "a newer APK beats an older pack")
 	for f in DirAccess.get_files_at(Packs.DIR): DirAccess.remove_absolute(Packs.DIR + f)
+	_updates(body, sum)
 
 	for k in C.CHARM_NEEDS: check(C.CHARMS.has(k) and C.PLANTS.has(C.CHARM_NEEDS[k]), true, "charm data: " + k)
 	print("%d failed" % bad)

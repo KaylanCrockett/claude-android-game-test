@@ -8,7 +8,8 @@ const FORMAT := 1
 static func blank() -> Dictionary:
 	return {"format": FORMAT, "run": {}, "best": {}, "played": 0, "won": 0, "level": "gentle",
 		"sound": true, "buzz": true, "seen": [], "road": {},
-		"moths": [], "helper": ""}  # The moths whose wish came true, and the one that flies along.
+		"moths": [], "helper": "",  # The moths whose wish came true, and the one that flies along.
+		"version": 0}  # The game that wrote this, to notice when a newer one runs. 0 before version 22.
 
 static func parse(text: String) -> Dictionary:
 	var out := blank()

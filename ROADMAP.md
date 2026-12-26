@@ -5,11 +5,7 @@ One big feature at a time. The runs own this file: choose, split into steps, tic
 ## Asked for by the owner
 Do these before anything else, one per run, whatever kind of run it is. Tick them off when players have them.
 
-- [ ] **Make updates easy to get.** The owner had to close and reopen the game several times and wasn't sure they were doing it right. The game downloads a new version quietly and starts it at the next full launch, but never says so, and coming back from the home screen is not a launch.
-  - Say in the game when a new version is ready, with a button that gets the player into it in as few taps as possible. Never interrupt a garden, and lose nothing.
-  - Look for updates when the player comes back to the game too, not only at launch.
-  - It has to reach people who already have the app, so change `game/` and not `boot/`. `user://packs/state.json` says which version is waiting, and the shell is the parent node of the game.
-  - Not known: whether Godot can restart itself on Android. Try it in the emulator test. If it can't, close the game and say plainly to open it again.
+- [x] **Make updates easy to get.** Players have it since version 22. The menu says when a new version is ready, and one tap closes the game and opens it again with the new version. The game also looks for updates when you come back to it. Entry 24 in JOURNAL.md says how, and what is known about restarting on Android.
 
 ## Now
 **Moths with a wish.** At every place on the road waits one moth that wants a certain garden: seven Choirbells, or all nine kinds, or no two of a kind side by side. Finish a garden there that grants it, and the moth flies along from then on. One moth at a time helps you, and each gives you something new to do. So there is a reason to go back to every lit place, the two ways at a fork lead to different helpers, and gardens stop looking alike. Chosen in entry 15 of JOURNAL.md, where the numbers are.
@@ -116,6 +112,7 @@ What nights ask for stays as it is. A helper is what makes Wild and the far plac
 - From the owner, just an idea: more plants or modes, maybe unlocked along the road. Things to weigh: more kinds make it harder to get the seed you want, so players may need to choose which ones come along, and Magpie's wish counts on nine. Plants probably before modes.
 - From the owner, just an idea: a plant that spreads, and counts as negative glow or corrupts other plants, to make the game harder. Things to weigh: show where it spreads next, give ways to stop it, keep it to Wild and a few places so the calm stays, and maybe a reason to want it nearby. Strayberries spread already.
 - Another valley after Home, with its places and roads laid out anew.
+- After an update the menu says "This is version 22 now." and not what is new. A line about that would tell people what to try, but it needs a text in `game/`, because `release/notes.md` isn't in the pack.
 - Mirrorleaves are what the bots plant most, about 7 in a winning garden nearly everywhere. Wishes pull away from that. If people do the same, look at the plant itself.
 - Candlecaps are the weakest plant to take along almost everywhere, and with Hermit Lilies the hardest wish. Hermit Hill suits them best.
 - More ground, not tried yet: shade where plants glow half (a place for the ones that only help others), and brambles that give way once two plants grow beside them.

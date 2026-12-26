@@ -376,7 +376,7 @@ static func _draw_look(m: Control) -> void:
 		Art.friend(m, moth, Vector2(room.get_center().x - wide / 2 - 10, y), 24, m.t, 1.0, up)
 		for i in lines.size(): m._text(lines[i], Vector2(room.get_center().x + 22, y + (i - (lines.size() - 1) / 2.0) * 28), 24, Art.MOTH[moth])
 	var go := Rect2(206, m.bottom - 110, m.size.x - 228, 110)
-	m._button(Rect2(22, m.bottom - 110, 170, 110), "Menu", m._to_menu, false, 34)
+	m._menu_button(m.bottom - 110)
 	if run.get("place", "") == p:
 		m._text("On %s" % m.run_level(), Vector2(room.get_center().x, box.end.y - 47), 28, m.DIM)
 		m._button(go, "Continue night %d" % int(run.get("night", 1)), m._continue, true, 40)

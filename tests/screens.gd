@@ -1,9 +1,12 @@
 extends SceneTree
 ## Plays through the real screen with real touches and saves pictures.
 ## Usage: xvfb-run godot -s tests/screens.gd --resolution 540x1170 -- outdir
+const Save := preload("res://game/save.gd")
+const Packs := preload("res://boot/packs.gd")
 var out := "build/shots"
 var game: Control
 var bad := 0
+var done := false
 var busiest := [0, ""]         # The most draw calls of all pictures, and which one it was.
 var mark := "Screen test %d at %s" % [OS.get_process_id(), Time.get_datetime_string_from_system()]
 
@@ -31,6 +34,12 @@ func _watch() -> void:
 	while error() == "": await create_timer(1.0).timeout
 	print("FAIL " + error())
 	quit(1)
+
+## The game can close itself, and that would look like a test that went well.
+func _finalize() -> void:
+	if not done:
+		print("FAIL the test ended too early")
+		quit(1)
 
 func shot(name: String) -> void:
 	for i in 3: await process_frame
@@ -1389,6 +1398,67 @@ func finish(level: String, name: String) -> void:
 	await touch(button)
 	ensure(game.r.phase == "plant" and game.r.night == 1, "a tap after that starts a new garden")
 
+## A new version that waits: said on the menu, hinted at elsewhere, never in a garden, and one tap starts it.
+func updates() -> void:
+	var u: Node = game.updates
+	var script := GDScript.new()
+	script.source_code = "extends 'res://game/update.gd'\nvar restarts := 0\nfunc restart(): restarts += 1"
+	script.reload()
+	game.updates = script.new()
+	game.add_child(game.updates)
+	ensure(u.shell == null and u.version > 0 and u.status() == "Version %d" % u.version, "without a shell the menu shows just the version")
+	var next: int = u.version + 1
+	Packs.write({"current": next, "previous": 0, "bad": [], "tries": 0})
+	FileAccess.open(Packs.path(next), FileAccess.WRITE).store_string("pack")
+	game._new_run()
+	game.r.start(5, "gentle")
+	await touch(game._card(0).get_center())
+	await touch(plot(12))
+	await create_timer(1.0).timeout
+	ensure(game.updates.waiting == next, "the game notices a new version while you play")
+	var spot := Vector2(game.size.x / 2, game.bottom - 634)
+	await touch(spot)
+	ensure(game.overlay == "" and game.screen == "play", "but a garden is not interrupted")
+	game.note_until = 0.0
+	game._to_road()
+	await shot("140_update_hint")
+	await touch(Vector2(107, game.bottom - 55))
+	ensure(game.screen == "menu" and game.updates.restarts == 0, "the way from the map to the menu is the same")
+	await shot("141_update_ready")
+	var kept: Dictionary = game.data.run.duplicate(true)
+	await touch(spot)
+	await shot("142_update_starts")
+	game._back()
+	await touch(Vector2(game.size.x / 2, game.bottom - 508))
+	ensure(game.overlay == "update" and game.screen == "menu", "nothing else happens while it starts")
+	await create_timer(1.2).timeout
+	ensure(game.updates.restarts == 1, "one tap starts the new version")
+	ensure(kept.cells[12] != null and JSON.stringify(Save.read().run) == JSON.stringify(JSON.parse_string(JSON.stringify(kept))), "the garden is in the save by then")
+	for f in DirAccess.get_files_at(Packs.DIR): DirAccess.remove_absolute(Packs.DIR + f)
+	game.updates.queue_free()
+	# The next version opens that save.
+	var old := game
+	var save := Save.read()
+	ensure(int(save.version) == u.version, "the save knows which version wrote it")
+	save.version = u.version - 1
+	Save.write(save)
+	old.queue_free()
+	await process_frame
+	game = load("res://game/main.tscn").instantiate()
+	root.add_child(game)
+	await create_timer(0.3).timeout
+	game.sound.on = false
+	ensure(game.just_updated and game.updates.waiting == 0, "a version that is new here says so")
+	await shot("143_updated")
+	await press(0)
+	ensure(game.screen == "play" and game.r.cells[12] != null, "and the garden goes on")
+	game._to_menu()
+	ensure(not game.just_updated, "it says so until you leave the menu")
+	var again: Control = load("res://game/main.tscn").instantiate()
+	root.add_child(again)
+	ensure(not again.just_updated, "and only once")
+	again.queue_free()
+
 func _go() -> void:
 	create_timer(300.0).timeout.connect(func(): print("FAIL the screen test never finished"); quit(1))
 	game = load("res://game/main.tscn").instantiate()
@@ -1396,6 +1466,7 @@ func _go() -> void:
 	await create_timer(0.3).timeout
 	game.sound.on = false
 	await shot("1_menu")
+	ensure(not game.just_updated, "someone who never played hears nothing about versions")
 	await press(0)
 	ensure(game.screen == "play" and game.r.place == "meadow", "the start button opens the first garden on the road")
 	game._new_run()
@@ -1524,6 +1595,7 @@ func _go() -> void:
 	await moons()
 	await road()
 	await moths()
+	await updates()
 	game.data.best = {}
 	await finish("wild", "9_lost")
 	game.data.best = {"wild": {"night": 1, "glow": 20}}
@@ -1534,4 +1606,5 @@ func _go() -> void:
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")
+	done = true
 	quit(1 if bad else 0)

@@ -7,6 +7,25 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 24. The menu says when a new version is ready, and one tap starts it (version 22)
+- **What:** the owner's request. It was a polish run by its number, but requests come first.
+  - When a new version has arrived, a box on the menu says "Version 23 is ready. Tap to start it. Your garden is kept." One tap, and the app closes and opens again with it. In a garden nothing is said. On the map and at the end of a garden a small green light sits on the Menu button.
+  - The game looks for updates each time you come back to it from another app, and not only when it starts.
+  - The bottom line of the menu says "Version 22, the newest" if that is so, and "version 23 is on its way" while it is being fetched. Without a connection it says only the version, because it doesn't know.
+  - After an update the menu says "This is version 22 now." until you leave it.
+  - Seven taps on the version, for early updates, look for one right away. No restart needed.
+- **How:** all of it is in `game/update.gd`, and `boot/` is as it was, so it reaches everyone. It reads `state.json`, asks the shell for another look, and listens to the shell's downloads to learn what is online.
+- **Restarting on Android:** Godot 4.4.1 can do it. `OS.create_instance([])` ends the app and opens it anew there, found by reading the code in the Android template. `set_restart_on_exit` works only on computers. If it ever fails, the app closes after 5 seconds, and the screen has said to open it again.
+- **Only one version waits at a time.** The shell keeps two versions. Fetching a third while one waits would delete the one that runs, and leave nothing good to go back to. So the game asks for no more looks once a version waits, and never for two at once.
+- **Save:** new key "version", the game that wrote the save. `tests/saves/v22.json` is new.
+- **Tested here:** a real Linux app was given a waiting pack, and a real click on the box started it again. 23 parts of the new code were broken on purpose. Nine went unnoticed at first: four have a check now, two showed code that did nothing, now gone, and one does no harm. The last two made the game close itself in the middle of `screens.gd`, which counted as passed. It fails now if it ends too early.
+- **Tested in the Build:** the emulator goes to the home screen and back and has to look for updates without a new start. Then an old copy fetches the stable version, and one tap in the menu has to start it. Look at `4_ready.png` to `6_updated.png`.
+- **This version still comes the old way,** because the versions before it say nothing: close the game completely and open it again. Up to version 21 that stays so.
+- **Balance:** no rule changed, and no win range.
+- **Not known:** whether every phone opens the game again by itself, as the emulator has to. Phone makers change such things. The words on the screen are there for that.
+- **Nothing promoted:** version 11 is 18 hours old only from 10:21 UTC on the 26th, version 12 from 12:20.
+- **Next:** entry 25 is a tidy run. The bots and the screen test could be faster. Entry 26 goes on with step 5b, many helpers on the screen.
+
 ## 23. Many moths in one garden, in the rules (version 21, nothing to see yet)
 - **What:** step 5a in ROADMAP.md, for the last garden past the Lantern Gate. The rules can let any number of moths help in one garden, up to all thirteen. You turn to one, and what you drag is done its way. Each has its own night when it last helped. Herald, Footman, Luna, Emperor and Brick go on helping whoever you turned to.
 - **No switch in `content.gd`:** nothing in the game starts a garden with more than one moth, so there is nothing to turn off. The tests and the bots start them. The place on the map gets a switch when it comes.
