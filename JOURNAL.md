@@ -7,6 +7,25 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 30. What is there to decide before a garden (rethink, no game change)
+- **What:** looked at the game as someone who has grown 20 gardens. Chose the next big feature, **seeds from the road**: new plants stand wild at places along the road, and you choose which nine kinds come along. The plan is in ROADMAP.md, with numbers for four plants and where to find each. VISION.md has a new line for it: no plant is best everywhere.
+- **After 20 gardens** the road is nearly walked and there are some moths. Every garden still deals the same nine kinds as the first one, and the player has never decided anything about that. For the bots, Mirrorleaf, Lanternroot, Huddlebud and Wallflower are 19 of the 24 plants in a winning garden on plain ground. The moths and the ground bend the rules, but the pieces never change.
+- **Three ideas, all tried with bots:**
+  - *Seeds from the road.* Chosen. Eight new plants were tried, each in place of an old one, almost 30,000 gardens in all with the other questions. Four are good, and each is about something no old plant cares about: harm to its neighbors, the other side of the garden, standing between two of a kind, and its row. And the place decides: for Candlecap, Nightshade wins 83% on Hermit Hill and 51 at the Twin Pools, Echo 65 and 71.
+  - *Riddles.* A garden half grown, four seeds in the open, one goal. In half of them the greedy move is right each time, and the best answer is only 1 or 2 glow better on average. It would take a careful choice of the best ones. Kept under Later.
+  - *The murk everywhere.* Weeds at every place, as a level past Wild or once Home is lit. Alone it only makes the first night hard: with two weeds the bots won 9 to 17% on Wild at four of five places, and nearly all of the rest ended on night 1. With three new plants they won 84 to 93% there. So it needs the new plants, and they need it. It is step 4 now.
+- **Why this one:** it gives a new question before every garden, it makes old places worth another look, and it can grow by one plant at a time. It is also what the owner asked about: more plants, unlocked along the road.
+- **Finding a plant works like a wish.** One that stands at a spot that doesn't suit it is dug up sooner or later by anyone who only wants glow: kept by accident in 0 to 5% of gardens. A bot that never digs it up still wins with it in 37 to 63%. No new kind of goal to explain, only "keep it to the end". A Nightshade in the middle of The Ford was too hard, 13%, and an Arch at Murk Hollow anywhere but in a corner too easy.
+- **Always nine:** more kinds would make it harder to get the seed you want, and Magpie's wish counts on nine. Fewer kinds hardly win more, so there is no trick in leaving some out.
+- **The problem to solve on the way:** three new plants together win 81% on Wild instead of 34. That is what step 4 is for. Don't make the plants dull instead.
+- **Murkweed is finished on purpose** as one place, and moved to Done in ROADMAP.md. The murk creeping back over the lit road stays under Later.
+- **Rough screen:** a page with nine tiles, the plants found and one shown large was tried at 540x1170 and 540x960, and it fits with room for ten found ones. None of the trial code was kept.
+- **How it was tried,** for step 1: a list in `rules.gd` that says which kind is dealt instead of which, in `available_plants`, and the new rules in `_own_glow` and `glows`. A bot that plays 150 gardens takes 10 seconds, so ask it often.
+- **Not known:** the bots plant one move at a time. An Arch and a Moonflower ask for planning, so people may find both better than the table says. Nothing here says yet whether choosing nine is fun or a chore. If it is a chore, let the map suggest a swap.
+- **Checked:** nothing in `game/` changed, so the version stays at 27. All checks pass, and the bots print the same numbers as before.
+- **Promoted version 14:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Players see no difference, its moth is still hidden there. Version 15, with the first three moths, can go out from 18:34 UTC on the 26th, version 16 from 20:37.
+- **Next:** entry 31 is a build run: step 1 in ROADMAP.md.
+
 ## 29. After an update, the menu says what is new to do (version 27, polish run)
 - **What:** until now the menu only said "This is version 26 now." A box says "New: Murk Hollow, Moths with a wish" with it now. A tap opens a page with a card for each, and a tap on a card leads there: the map moves to that place, or the page of moths opens.
   - It tells only what this player can go to now and hasn't done yet. A place further on stays a secret, as on the map: "Something new waits further down the road."

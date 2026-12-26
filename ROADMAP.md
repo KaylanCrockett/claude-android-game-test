@@ -8,24 +8,57 @@ Do these before anything else, one per run, whatever kind of run it is. Tick the
 - [x] **Make updates easy to get.** Players have it since version 22. The menu says when a new version is ready, and one tap closes the game and opens it again with the new version. The game also looks for updates when you come back to it. Entry 24 in JOURNAL.md says how, and what is known about restarting on Android.
 
 ## Now
-**Murkweed: something in the garden that isn't on your side.** From the owner's idea of a plant that spreads and does harm. Until version 26 a garden only ever got better, and every moth makes it easier still. Entry 28 in JOURNAL.md says why the rule is what it is.
+**Seeds from the road: new plants to find, and you choose which nine come along.** From the owner's idea of more plants along the road. The nine kinds are the same from the first garden to the last, and nobody ever decides what can grow. Entry 30 in JOURNAL.md says why this and not something else.
 
-The rule: a weed takes 4 glow, can't be dug up, and every night one more grows beside each. A patch with no bare plot beside it withers overnight, and leaves rich soil, where whatever grows glows 4 more. It is meant as a danger and a chance. The bots show only the danger so far, see "Not solved" there.
+The rules:
+- **Nine kinds are dealt, always.** A plant you found takes the place of one you leave behind, and comes in on the same night: four kinds from night 1, three from night 2, two from night 3.
+- **How to find one:** it stands wild somewhere on the road, at a spot that doesn't suit it. Keep it to the end of a won garden, and its seeds are yours. It can be dug up like any other, and that is the temptation.
+- **The place decides which one is good.** For the bots Nightshade is the best of the four on Hermit Hill and the worst at the Twin Pools, and Echo the other way around. So the ground ahead is a reason to change your nine.
 
-- [x] 1. The rule, and one place where it grows: Murk Hollow, a second way on from the Ford. Players have it since version 26.
-- [ ] 2. More of it, somewhere people choose it. Two ways to try: a level past Wild with weeds at every place, or the murk creeping back over the road once Home is lit, so that every place can be freed again. The second answers "what makes them start another garden?" for those who brought everyone home. Try with bots how many weeds a place can bear, and where: four in the corners are easy to close in, four near the middle lost nearly every game with the usual needs. "first" in `PLACES` lets a garden start slowly.
-- [ ] 3. Something that wants weeds. For example a moth for the Hollow, or a plant that only grows on rich soil and comes along home from there. That one could be the first of the owner's plants to find along the road.
+| Plant | Rule | Stands wild at | Kept and won by a bot that wants it, and by accident |
+|---|---|---|---|
+| Nightshade | Glows 13. Neighbors lose 3. | Twin Pools, the middle plot | 37/0 |
+| Echo | Glows like the plant across the middle. | Standing Stones, the middle plot, where it copies nothing | 51/0 |
+| Arch | Glows 12 between two of a kind, or else 2. | Murk Hollow, in a corner instead of the weed there, where it is never between two | 63/5 |
+| Runner Bean | 2, plus 2 for each other plant in its row. | Elder Grove, the plot above the middle | 51/0 |
 
-Entry 30 is a rethink and may choose otherwise. Then finish it as one place, which it can stay.
+- [ ] 1. The rules, the four plants with their drawings, and bots, behind a switch. "Between two" means left and right, or above and below. An Echo and a Mirrorleaf never copy each other or their own kind. What has to know about the nine: `available_plants`, `choices` (Old Lady), the text for new kinds in the morning, and charms about a plant that stayed behind, which must not be offered. Each new plant brings a charm of its own, so that there are always enough. Magpie's wish is for any nine kinds.
+- [ ] 2. Finding them: the wild plant when the garden starts, a sign on the map, and the moment at the end. A place that is lit already has one too. Four places, so that two come early and lie on different sides of the fork.
+- [ ] 3. The page to choose your nine, tried roughly and it fits: nine tiles in three rows by night, those you found in one or two rows below, and the chosen one large above, with what it replaces. It is reached from the map and from "Which plant comes along?". A place whose moth wishes for a kind you left behind has to say so. Then the switch goes on, and a line goes in `NEWS`.
+- [ ] 4. A level past Wild, for those who have three of them or more. The bots win 81% on Wild then, 87 to 98 with a moth, so it is needed. Murkweed at every place: in two corners, or where the fewest plots touch if the corners aren't soil. About 1.3 times what Steady asks for, but half on the first night, or two weeds end most gardens right there. With three new plants and Magpie the greedy bot wins 29 to 78% like that, depending on the place, and with the old nine 28 instead of 78 on plain ground (90 games each, Nightshade still at 14).
+- [ ] 5. More plants, one at a time. Something for rich soil would be a good one. The table under "About plants" has what was tried.
 
 ## Later
-- From the owner, just an idea: more plants or modes, maybe unlocked along the road. Things to weigh: more kinds make it harder to get the seed you want, so players may need to choose which ones come along, and Magpie's wish counts on nine. Plants probably before modes.
+- From the owner, just an idea: more modes, maybe unlocked along the road. More plants came first, see "Now". Riddles are one way: a garden half grown, four seeds you can all see, and one goal. Made by chance they are too easy, in half of them the greedy move is right each time, and only 1 in 10 has just one or two answers that beat it by 3 glow or more. A solver takes half a second for each, so the best of thousands could be picked.
+- The murk creeping back over the road once Home is lit, so that every place can be freed again. The level in step 4 may already do this job.
 - Another valley after Home, with its places and roads laid out anew. The map ends at the house now, `last()` in `road.gd` finds it.
 - Home for longer: the house is the one place on the map that could change with what you do, for example with every kind of moth, plant or level. Only if it lets you do something new.
 - Mirrorleaves are what the bots plant most, about 7 in a winning garden nearly everywhere. Wishes pull away from that. If people do the same, look at the plant itself.
-- Candlecaps are the weakest plant to take along almost everywhere, and with Hermit Lilies the hardest wish. Hermit Hill suits them best.
+- Candlecaps are the weakest plant to take along almost everywhere, and with Hermit Lilies the hardest wish. Hermit Hill suits them best. Without them the greedy bot wins 73% instead of 64, so everyone will leave them behind first. Give them something of their own before "Seeds from the road" is done.
 - More ground, not tried yet: shade where plants glow half (a place for the ones that only help others), and brambles that give way once two plants grow beside them.
 - A Wide Moon on the last night is harder than the others at the Standing Stones (17 of 46 won, about 32 of 52 for the others), because stones leave few corners to touch.
+
+## About plants
+For whoever adds or changes one. Wins of the greedy bot on Steady, 135 to 150 games each. "In turn" means that the new plant takes the place of each of the nine in turn, and there the old nine win 64%.
+
+| Plant | On plain ground, in turn | For Candlecap: plain ground, Twin Pools, Hermit Hill, Causeway, Green Barrows |
+|---|---|---|
+| Chosen: Nightshade, 13, neighbors lose 3 | 56 | 70, 51, 83, 69, 75 |
+| Chosen: Echo, like the plant across the middle | 62 | 79, 71, 65, 70, 63 |
+| Chosen: Arch, 12 between two of a kind, or else 2 | 51 | 72, 61, 67, 60, 70 |
+| Chosen: Runner Bean, 2, plus 2 for each other plant in its row | 67 | 79, 71, 73, 64, 74 |
+| Strong on mounds: Nightshade with 14 | 64 | 76, 49, 87, 71, 76 (90 games) |
+| Too strong: Runner Bean, 3 for each other plant in its row | 82 | 91 on plain ground |
+| Too strong: takes 3 from each neighbor and glows 5 for it | 78 | wins 91 to 96% where there is water, and 77 to 89 with 4 instead of 5 |
+| Strong: every plant in its row glows 2 more | 65 | 89 on plain ground. Much like the bean, so only one of the two |
+| Weak for bots: 3, or 12 on a night with a moon | 41 | 60 on plain ground. They plant it for the moon and lose the night after. People may plan better |
+| Runs away: 3, and keeps half the glow of the plant it replaces | 60 | nearly twice the glow of other gardens at the end, on top of itself again and again |
+
+**The nine without one of them,** 64% with all: no Candlecap 73, no Eldermoss 69, no Hermit Lily 67, no Choirbell 67, no Gossipvine 65, no Wallflower 53, no Lanternroot 43, no Huddlebud 34, no Mirrorleaf 16. Fewer kinds don't help much further: 64 without three of them and 59 without four. An Echo can't replace the Mirrorleaf either, that wins 44. So nobody can afford to leave the Mirrorleaf behind, one more reason to look at it.
+
+**No single trick:** bots that love one of the four win 42 to 69% on plain ground (Nightshade tried with 14).
+
+**Together they are strong:** Nightshade, Runner Bean and Echo for Candlecap, Choirbell and Eldermoss win 88% on Steady and 81 on Wild, where the old nine win 34. That is why step 4 is there.
 
 ## About moths
 For whoever adds or changes one.
@@ -117,6 +150,8 @@ Wishes that don't work: one plant that glows very much, or many that glow 20. Wa
 What nights ask for stays as it is. A helper is what makes Wild and the far places friendlier.
 
 ## Done
+**Murkweed** (version 26). Something in the garden that isn't on your side, from the owner's idea of a plant that spreads and does harm. A weed takes 4 glow, can't be dug up, and every night one more grows beside each. A patch with no bare plot beside it withers overnight and leaves rich soil, where whatever grows glows 4 more. It grows in one place, Murk Hollow, a second way on from the Ford, and stays there for now. Entry 28 says why the rule is what it is. With weeds the first night is the hard one: `"first"` in `PLACES` lets a garden start slowly. After it, rich soil helps: on Wild the greedy bot won a little more often with one weed than with none at all five places tried.
+
 **Moths with a wish** (versions 14 to 25). At every place on the road but one waits a moth that wants a certain garden. Grant its wish, and it flies along and helps, one at a time, thirteen in all. Past the Lantern Gate stands the house: Home opens with five moths, all of them help there at once, and lighting it brings them home. A place in `PLACES` with "moths" is one where all help, and that number opens it. What was learned about wishes and helpers is under "About moths".
 
 **The road home** (versions 10 to 13). A map through a dark valley with fourteen places, each with ground of its own: stones, ponds, mounds and old plants. One plant comes along from garden to garden, and what grew at a place spreads into the land around it. New places go in `PLACES` in `game/content.gd`. The bots play every one, and `needs` is set so that the greedy bot wins 50 to 65% on Steady, with every kind of plant coming along in turn.
