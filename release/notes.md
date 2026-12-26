@@ -1,7 +1,5 @@
-Four more moths wait along the road, each with a wish and a new way to help.
-- Herald, at the Standing Stones, shows on every card which seed comes next.
-- Lackey, at the Twin Pools, plants a Strayberry: a new plant that spreads by itself, one more every night.
-- Footman, at The Ford, looks after the seed in your pot. It gains glow every night it waits there.
-- Luna, at the Moon Well, lights up a column for one night, once in a garden.
-- Two of them have a new kind of wish: for plants from certain nights. Small stars show which ones count.
-- The page behind the Moths button is new. Tap a moth to see what it does, then choose who comes along.
+When a new night begins, you can now see what happened since the last one.
+- Plants that grew overnight show it in green, and a line beside the pot says how much glow the night added.
+- Strayberries send out a runner to every new plant.
+- Footman flies to the pot and looks after your seed.
+- The moth that helped you stays until the end. It plays in a finished garden, and sits with you in a lost one.

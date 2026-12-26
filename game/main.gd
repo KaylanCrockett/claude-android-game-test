@@ -22,6 +22,9 @@ const ROSE := Color("ff8f9a")
 const LEAF := Color("8fe3a4")
 const DRAG_LIFT := 90.0        # The seed floats above the thumb so you can see it.
 const SETTLE := 0.8            # Seconds before a screen that appears by itself takes touches.
+const RUN := 0.35              # Seconds a runner takes to the plot where a new plant comes up.
+const FLIGHT := 0.45           # Seconds a moth takes from one place to the next.
+const DAWN := 2.4              # Seconds in which a new night shows what grew since the last one.
 
 var data := {}
 var r := Rules.new()
@@ -63,6 +66,10 @@ var wisher := ""               # The moth that waits here for the garden it wish
 var new_friend := ""           # The moth whose wish came true in the garden that just ended.
 var moth_at := ""              # The moth being looked at on their page.
 var pops := {}                 # plot -> time planted
+var dawn_at := -9.0            # When this night began, straight from the last one.
+var dawn_was := []             # The glow of every plot just before that. [] once something was done tonight.
+var dawn_gain := 0             # And what the whole garden gained since.
+var dawn_runs := []            # What grew by itself, see Rules.runners.
 var dusk_at := -1.0
 var dusk_order: Array = []
 var dusk_lit := 0
@@ -127,7 +134,7 @@ func _process(dt: float) -> void:
 	if dusk_at >= 0: _run_dusk()
 	_move_moon(dt)
 	# Smooth while something moves, gentle on the battery otherwise.
-	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or (screen == "road" and (t < walk_at + Road.WALK + Road.BLOOM or map_goal >= 0 or map_speed != 0)) else 30
+	Engine.max_fps = 60 if touching or dusk_at >= 0 or not pops.is_empty() or t < dawn_at + DAWN or (screen == "road" and (t < walk_at + Road.WALK + Road.BLOOM or map_goal >= 0 or map_speed != 0)) else 30
 	if screen == "road" and walk_at > 0 and t - dt < walk_at + Road.WALK and not Road.walking(self):
 		for i in [2, 5, 8]: sound.note(i, 1.2)
 		_buzz(30)
@@ -235,6 +242,9 @@ func _enter() -> void:
 	carry = -1
 	asking = false
 	helped_at = -9.0
+	dawn_at = -9.0
+	dawn_was = []
+	dawn_runs = []
 	pops = {}
 	dusk_at = -1.0
 	shown_glow = r.total()
@@ -300,6 +310,7 @@ func _plant(plot: int) -> void:
 	if not r.plant(picked, plot): return
 	picked = -1
 	armed = -1
+	dawn_was = []
 	pops[plot] = t
 	_buzz(18)
 	sound.note(clampi((r.total() - before) / 2, 0, 10))
@@ -313,6 +324,7 @@ func _help(a: int, b: int) -> void:
 	picked = -1
 	armed = -1
 	asking = false
+	dawn_was = []
 	helped_at = t
 	helped_on = [b if r.help() == "bring" else a, b]
 	if r.help() == "trade": pops[a] = t
@@ -397,12 +409,37 @@ func _tap_charm(slot: int) -> void:
 		charm_aim = slot
 		sound.note(3 + slot, 0.25, true)
 		return
-	var fresh := r.sprouts()
+	var kept := _aimed_charm()
+	if kept == "": return  # Tapped again in the very moment it was kept.
+	var was := r.glows_with(kept)
+	var total := r.total_with(kept)
+	var runs := r.runners()
 	if r.pick_charm(slot):
-		for i in fresh: pops[i] = t
+		dawn_at = t
+		dawn_was = was
+		dawn_gain = r.total() - total
+		dawn_runs = runs
 		sound.note(7)
+		for i in runs.size():
+			pops[runs[i][1]] = t + _run_time(i) + RUN
+			_note_later(_run_time(i) + RUN, i + 1)
+		if r.help() == "keep" and r.saved != "":
+			helped_at = t
+			helped_on = [Rules.IN_POT, Rules.IN_POT]
+			_note_later(FLIGHT, 9)
 		_buzz(18)
 		_store()
+
+## When the runner to a new plant sets out, in seconds after the night began. One after the other.
+func _run_time(i: int) -> float:
+	return 0.2 + minf(0.13, 0.8 / maxi(1, dawn_runs.size())) * i
+
+func _note_later(wait: float, step: int) -> void:
+	get_tree().create_timer(wait).timeout.connect(sound.note.bind(step, 0.5, true))
+
+## Do the numbers show what changed overnight? Anything the player looks at or does comes first.
+func _dawning() -> bool:
+	return not dawn_was.is_empty() and t < dawn_at + DAWN and look == 0 and not _planning()
 
 ## Shows what the garden would give under the moon of that night, until the next touch.
 func _look_at_moon(n: int) -> void:
@@ -812,6 +849,12 @@ func _draw_board() -> void:
 		var lit: float = beams.get(i % 5, 0.0)
 		Road.draw_plot(self, cell, r.ground[i], edge, lit * (_arriving() if won else 1.0))
 	Road.draw_ground(self, board, r.ground)
+	for i in dawn_runs.size():
+		var out := (t - dawn_at - _run_time(i)) / RUN
+		var fade := clampf(DAWN - (t - dawn_at), 0, 1)
+		if out <= 0 or fade <= 0: continue
+		var ends: Array = dawn_runs[i].map(func(k): return board.position + (Vector2(k % 5, k / 5) + Vector2(0.5, 0.66)) * plot_size)
+		Art.runner(self, ends[0], ends[1], smoothstep(0.0, 1.0, minf(out, 1.0)), plot_size * 0.05, fade)
 	var guest := _resting()
 	if wisher != "" and C.MOTHS[wisher].wish == "apart":
 		# What stands in the way of the wish.
@@ -821,8 +864,8 @@ func _draw_board() -> void:
 	if wisher != "":
 		# The plants that count, where that can't be seen from their kind.
 		for i in _planned(r.wished_plots.bind(wisher)): Art.spark(self, board.position + (Vector2(i % 5, i / 5) + Vector2(0.17, 0.17)) * plot_size, 13, Art.MOTH[wisher])
-	if not _ended():
-		# Where one more will grow by itself overnight.
+	if not _ended() and t > dawn_at + _run_time(dawn_runs.size()) + RUN:
+		# Where one more will grow by itself overnight, once last night's are up.
 		for i in _planned(r.sprouts): Art.sprout(self, "stray", board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.6)) * plot_size, plot_size * (0.17 + 0.012 * sin(t * 2.0 + i)))
 	if not won:
 		# Where plants touch the water, and so each other.
@@ -841,6 +884,7 @@ func _draw_board() -> void:
 			var to: Vector2i = Vector2i(guest % 5, guest / 5) + d
 			if Rect2i(0, 0, 5, 5).has_point(to) and r.can_touch(guest, to.x + to.y * 5):
 				Art.spark(self, board.position + (Vector2(guest % 5, guest / 5) + Vector2(0.5, 0.5) + Vector2(d) * 0.5) * plot_size, 15, Art.MOTH[r.helper])
+	var grown: Array = r.glows() if t < dawn_at + 0.7 and not dawn_was.is_empty() else []
 	for i in 25:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
 		var kind := ""
@@ -855,6 +899,8 @@ func _draw_board() -> void:
 		if pops.has(i):
 			var q := clampf((t - pops[i]) / 0.45, 0, 1)
 			grow = 1.0 + 0.28 * sin(q * PI) if r.phase == "dusk" else 1.0 + pow(1 - q, 3) * -1.0 + 0.2 * sin(q * PI)
+		elif not grown.is_empty() and grown[i] > dawn_was[i]:
+			grow += 0.24 * sin(clampf((t - dawn_at - 0.1) / 0.6, 0, 1) * PI)  # It grew overnight.
 		var lit := 1.0
 		if dark: lit = 1.7 if dusk_order.find(i) < dusk_lit else 0.15
 		elif won: lit = 1.3 + 0.4 * sin(t * 1.1 - (i % 5 + i / 5) * 0.7)  # Light passes slowly over the garden.
@@ -878,6 +924,12 @@ func _draw_board() -> void:
 		for i in 25:
 			if r.cells[i] != null:
 				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + spot) * plot_size + Vector2(0, sin(t * 1.4 + i) * 3), 12, t * 0.12 + i, 1.0)
+	elif t < dawn_at + 0.9:
+		# They fly off, and come back at dusk.
+		var since := t - dawn_at
+		for i in 25:
+			if r.cells[i] != null and r.cells[i].age > 0:
+				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + Vector2(0.2, 0.2)) * plot_size + Vector2(sin(i * 2.4) * 40 * since, -240 * since * since), 12, t * 0.6 + i, 1.0 - since / 0.9)
 	elif _ended():
 		# They play around their plants, or drift away.
 		var since := t - ready_at + SETTLE
@@ -908,9 +960,10 @@ func _draw_numbers() -> void:
 	# A garden that brought every moth home is only there to be looked at.
 	var a := _arriving() if r.phase == "won" else 1.0
 	if a <= 0: return
-	var g := r.glows()
+	var g: Array = dawn_was if _dawning() else r.glows()
 	var then := _glows_ahead()
 	for i in 25:
+		if t < pops.get(i, 0.0): continue  # Not up yet.
 		var was := _stand_in(i)
 		if r.cells[was] == null and (i != hover or _new_kind() == ""): continue
 		if r.help() == "sow": was = i  # A twin is new here.
@@ -934,12 +987,17 @@ func _perch() -> Rect2:
 func _perched() -> bool:
 	return r.helper != "" and _can_plant()
 
-## Where a moth sits on the plant in this plot, or beside the pot for -1.
+## Where a moth sits on the plant in this plot, on the pot, or beside it for -1.
 func _seat(i: int) -> Vector2:
+	if i == Rules.IN_POT: return pot.position + Vector2(18, 16)
 	return board.position + (Vector2(i % 5, i / 5) + Vector2(0.76, 0.22)) * plot_size if i >= 0 else _perch().get_center()
 
 func _draw_helper() -> void:
-	var q := (t - helped_at) / 0.45
+	if _ended() and r.helper != "" and _resting() < 0:
+		if r.phase == "won": Art.friend(self, r.helper, _company_at(), 46, t + 1.0)
+		else: Art.friend(self, r.helper, _company_at(), plot_size * 0.26, t * 0.4, 1.0 - _arriving())
+		return
+	var q := (t - helped_at) / FLIGHT
 	if r.help() == "rest":
 		# Its place beside the pot stays visible while it is out in the garden.
 		if _perched() and (r.rests >= 0 or picked == Rules.MOTH): Art.friend(self, r.helper, _seat(-1), 40, t, 0.3, false)
@@ -951,14 +1009,14 @@ func _draw_helper() -> void:
 			Art.friend(self, r.helper, at + Vector2(0, sin(t * 1.6) * 2), plot_size * 0.26, t * 0.4)
 		elif _perched() and picked != Rules.MOTH: Art.friend(self, r.helper, _seat(-1) + Vector2(0, sin(t * 1.6) * 3), 44, t)
 		return
+	if r.shining() >= 0:
+		var over := board.position + Vector2((r.shines + 0.5) * plot_size, sin(t * 1.6) * 3)
+		Art.friend(self, r.helper, _seat(-1).lerp(over, smoothstep(0.0, 1.0, minf(q, 1.0))), 27, t)
+		return
 	if not _perched(): return
 	if _carrying() and picked == Rules.MOTH:
 		# With what it brings, or in the light above the column.
 		Art.friend(self, r.helper, finger - Vector2(0, DRAG_LIFT) + (Vector2(-0.42, -0.42) * plot_size if _new_kind() != "" else Vector2.ZERO), 40, t)
-		return
-	if r.shining() >= 0:
-		var over := board.position + Vector2((r.shines + 0.5) * plot_size, sin(t * 1.6) * 3)
-		Art.friend(self, r.helper, _seat(-1).lerp(over, smoothstep(0.0, 1.0, minf(q, 1.0))), 27, t)
 		return
 	var at := _seat(-1) + Vector2(0, sin(t * 1.6) * 3 if r.can_help() else 6.0)
 	# To the one plant, on to the other, and back.
@@ -966,6 +1024,17 @@ func _draw_helper() -> void:
 		var way := ([-1] + helped_on + [-1]).map(_seat)
 		at = way[int(q)].lerp(way[int(q) + 1], smoothstep(0.0, 1.0, q - int(q)))
 	Art.friend(self, r.helper, at, 44, t, 1.0, r.can_help() or q < 3.0)
+
+## The moth that helped stays to the end. It plays in the garden that brought the others home,
+## and when they lose their way it sits with you on the brightest plant.
+func _company_at() -> Vector2:
+	var since := t - ready_at + SETTLE
+	if r.phase == "lost":
+		var g := r.glows()
+		return _seat(g.find(g.max())) + Vector2(0, sin(t * 1.6) * 2)
+	var a := since * 0.6 + 2.6
+	var spot := board.get_center() + Vector2(sin(a) * 0.36, sin(a * 1.4) * 0.34) * board.size
+	return Vector2(size.x * 0.2, -90).lerp(spot, smoothstep(0.0, 2.2, since))
 
 func _draw_info() -> void:
 	var plot := _aim()
@@ -1025,6 +1094,9 @@ func _draw_info() -> void:
 		line = "Drag a seed onto the garden." if picked < 0 else "Now tap a plot, or drag it there."
 		more = ""
 		col = INK
+	elif _dawning() and dawn_gain != 0:
+		line = "%+d glow overnight" % dawn_gain
+		col = LEAF if dawn_gain > 0 else ROSE
 	_say(line, more, col)
 
 func _say_look() -> void:
@@ -1050,7 +1122,10 @@ func _draw_pot() -> void:
 	if r.saved != "":
 		Art.plant(self, r.saved, Vector2(mid, pot.position.y + 38), 34, sin(t))
 		Art.pot(self, Vector2(mid, pot.position.y + 73), 23)
-		if r.ripe > 0: _text("+%d" % r.ripe, pot.position + Vector2(pot.size.x - 26, 24), 27, LEAF)
+		# What a moth adds overnight counts once it has landed on the pot.
+		var q := (t - helped_at) / FLIGHT if helped_on.has(Rules.IN_POT) else 9.0
+		var ripe: int = r.ripe - (C.MOTHS[r.helper].glow if q < 1 else 0)
+		if ripe > 0: _text("+%d" % ripe, pot.position + Vector2(pot.size.x - 26, 24), 27 + int(16 * sin(clampf(q - 1, 0, 1) * PI)), LEAF)
 	else:
 		Art.pot(self, Vector2(mid, pot.position.y + 38), 28)
 		_text("Save one", Vector2(mid, pot.position.y + 80), 23, INK if edge != SOIL_EDGE else DIM)

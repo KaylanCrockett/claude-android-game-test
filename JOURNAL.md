@@ -6,6 +6,21 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 19. What happened overnight (version 17, polish run)
+- **What:** a new night no longer just jumps to its new state. For about two seconds, plants that grew since the last night show it in green, and those that lost something in pink. A line beside the pot says "+12 glow overnight". The little moths fly off. Strayberries send out a runner, and the new plants come up one after the other, each with a soft note. Footman flies to the pot, and only then the "+2" goes up.
+- **And at the end:** the moth that flies along stays. It plays in a finished garden, and sits on the brightest plant of a lost one. Before, only Brick was still there. Luna now stays above her column at dusk too.
+- **Why:** a lot of the game happens overnight, Eldermosses, Strayberries and Footman's help, and none of it could be seen happening. Entry 18 wondered whether Footman is noticed at all.
+- **It never makes anyone wait.** Seeds can be picked and planted from the first moment. A seed held over the garden shows its own numbers first, and planting it ends the look back.
+- **What counts as overnight:** what changed since the numbers the charm showed. So the charm that was just kept is not in it, and neither is tomorrow's moon, which is up already while choosing.
+- **Balance:** no rule changed, and all bots print the same numbers as before.
+- **Found by random touches:** a third tap on a charm within one frame made the first version of this read an offer that was gone. 212,000 touches after the fix, over some 2,100 nights with restarts and every moth, found nothing more.
+- **Tested:** eleven parts of the new code were broken on purpose and all were noticed. A new night with half a garden of Strayberries takes 272 draw calls, less than a late garden.
+- **For more random touches:** a script with `RenderingServer.render_loop_enabled = false`, run with `--fixed-fps 60`, does about 15 times as many in the same time, because nothing is drawn. The same could make parts of `screens.gd` faster.
+- **Look at:** `80_spread`, `85_overnight`, `86_company_lost` and `87_company`.
+- **Not known:** whether two seconds are enough to read it all in a full garden. Not tried on an old phone, and the sounds were not listened to.
+- **Promoted version 5:** it is over 18 hours old, its Build passed and nobody reported a problem. Version 6 can go out from 03:35 UTC on the 26th, version 7 from 04:41.
+- **Next:** entry 20 is a tidy run. `screens.gd` should fail by itself after a script error, and the bots take 11 minutes here now, mostly Herald's. Entry 21 goes on with step 4 in ROADMAP.md.
+
 ## 18. Four more moths, and a plant that spreads (version 16)
 - **What:** step 3 of moths with a wish. The second fork, The Ford and the Moon Well have a moth now, seven in all.
   - *Herald* at the Standing Stones wishes for 5 Gossipvines. It shows on every card which seed comes next.

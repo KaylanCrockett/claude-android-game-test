@@ -381,6 +381,8 @@ func moths() -> void:
 	await bring()
 	await keep()
 	await shine()
+	await overnight()
+	await company()
 	await choose_moth()
 
 ## Magpie: two plants trade places.
@@ -676,6 +678,76 @@ func shine() -> void:
 	ensure(game.asking and game.picked < 0, "then it can't be picked up any more")
 	await end_garden(true)
 	ensure(g.phase == "won", "a garden can be finished with it")
+
+## Keeps the middle charm at the end of a night, with two taps.
+func next_night() -> void:
+	game.r.phase = "charm"
+	game.r.charm_offer = ["compost", "warm_soil", "long_dusk"]
+	for i in 2: await process_frame
+	await touch(game._card(1).get_center())
+	await touch(game._card(1).get_center())
+
+## What the picture shows around a point.
+func around(at: Vector2) -> Color:
+	await RenderingServer.frame_post_draw
+	var pic := root.get_texture().get_image()
+	var k: float = pic.get_width() / game.size.x
+	var sum := Color(0, 0, 0)
+	for i in 49: sum += pic.get_pixelv((at + Vector2(i % 7 - 3, i / 7 - 3) * 4) * k) / 49.0
+	return sum
+
+func apart(a: Color, b: Color) -> float:
+	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+
+## A new night shows what grew since the last one.
+func overnight() -> void:
+	var g := with_moth("footman")
+	g.cells[3] = {"k": "elder", "age": 0, "bonus": 0}
+	g.cells[17] = {"k": "stray", "age": 0, "bonus": 0}
+	g.cells[21] = {"k": "hermit", "age": 0, "bonus": 0}
+	g.saved = "wall"
+	await create_timer(0.3).timeout
+	await next_night()
+	# A bare plot beside the Strayberry gets a new one, between it and the Hermit Lily.
+	ensure(g.night == 3 and game.dawn_runs == [[17, 16]] and game.pops[16] > game.t, "a runner sets out to a new Strayberry")
+	ensure(game._dawning() and game.dawn_was[3] == 3 and g.glows()[3] == 5, "the numbers still know the last night")
+	ensure(game.dawn_was[11] == 7 and game.dawn_gain == g.total() - game.dawn_was.reduce(func(a, b): return a + b) and game.dawn_gain != 0, "a charm that was just kept is not what grew")
+	ensure(g.ripe == 2 and game.t < game.helped_at + game.FLIGHT, "the moth flies to the pot")
+	var middle: Vector2 = (plot(16) + plot(17)) / 2 + Vector2(0, 0.16 - 0.22) * game.plot_size
+	var bare: Color = await around(middle)
+	while game.t < game.dawn_at + 0.8: await process_frame
+	await shot("85_overnight")
+	ensure(apart(bare, await around(middle)) > 0.1, "the runner can be seen")
+	var number: Vector2 = plot(3) + Vector2(0.3, 0.32) * game.plot_size
+	var green: Color = await around(number)
+	await touch(game._card(0).get_center())
+	ensure(game._dawning(), "a seed can be picked meanwhile")
+	game._down(plot(24))
+	ensure(not game._dawning() and game._glows_ahead()[3] == 5, "but one held over the garden comes first")
+	game._up(plot(24))
+	ensure(g.cells[24] != null and not game._dawning(), "and once it is planted, the night has begun")
+	ensure(apart(green, await around(number)) > 0.05, "what grew had a number in another color")
+	await next_night()
+	game._to_menu()
+	game._continue()
+	ensure(not game._dawning() and game.dawn_runs.is_empty(), "a garden that is opened again shows nothing of it")
+	g = game.r
+	await next_night()
+	await create_timer(game.DAWN + 0.1).timeout
+	ensure(not game._dawning(), "after a moment it is over by itself")
+
+## The moth that helped is there when the garden ends.
+func company() -> void:
+	for win in [false, true]:
+		var g := with_moth("magpie")
+		await end_garden(win)
+		await create_timer(3.8).timeout
+		await shot("87_company" if win else "86_company_lost")
+		var at: Vector2 = game._company_at()
+		var there: Color = await around(at)
+		g.helper = ""
+		await process_frame
+		ensure(game.board.has_point(at) and apart(there, await around(at)) > 0.15, "the moth is still there when a garden is %s" % g.phase)
 
 ## The page behind the button on the map.
 func choose_moth() -> void:

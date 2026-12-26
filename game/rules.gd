@@ -544,16 +544,22 @@ func pick_charm(slot: int) -> bool:
 	_begin_night()
 	return true
 
-## The plots where one more will grow by itself overnight: beside each Strayberry, wherever there is room first.
-func sprouts() -> Array:
+## What will grow by itself overnight: from each Strayberry to one plot beside it, wherever there is room first.
+func runners() -> Array:
 	var found := []
+	var taken := {}
 	for i in CELLS if night < C.NIGHTS else 0:
 		if cells[i] == null or cells[i].k != "stray": continue
 		for n in _near_lists[0][i]:
-			if cells[n] == null and can_grow(n) and not n in found:
-				found.append(n)
+			if cells[n] == null and can_grow(n) and not taken.has(n):
+				taken[n] = true
+				found.append([i, n])
 				break
 	return found
+
+## Only the plots where that will be.
+func sprouts() -> Array:
+	return runners().map(func(r): return r[1])
 
 func to_dict() -> Dictionary:
 	return {"cells": cells.duplicate(true), "night": night, "seeds_left": seeds_left, "offer": offer.duplicate(), "saved": saved,

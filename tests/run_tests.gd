@@ -472,6 +472,8 @@ func _init() -> void:
 	var pair := garden([""])
 	for i in [0, 6]: pair.cells[i] = {"k": "stray", "age": 0, "bonus": 0}
 	check(pair.sprouts(), [1, 5], "two that would go to the same plot take one each")
+	check(pair.runners().map(func(run): return run[1]), pair.sprouts(), "each runner leads to one of them")
+	check(pair.runners().all(func(run): return pair.cells[run[0]].k == "stray" and run[1] in pair._near_lists[0][run[0]]), true, "from a Strayberry beside it")
 	moved.phase = "charm"
 	moved.charm_offer = ["harmony"]
 	moved.pick_charm(0)

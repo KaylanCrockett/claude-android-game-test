@@ -124,6 +124,15 @@ static func plant_shape(c: CanvasItem, kind: String, at: Vector2, r: float, sway
 static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
 	_show(c, kind, at, r, Color(1, 1, 1, 0.6))
 
+## The runner a plant sends over to a new one. much is how far it has come, from 0 to 1.
+static func runner(c: CanvasItem, from: Vector2, to: Vector2, much: float, width: float, a: float) -> void:
+	var line := PackedVector2Array()
+	var up := Vector2(0, -0.22 * from.distance_to(to))
+	for i in 13:
+		var q := much * i / 12.0
+		line.append(from.lerp(to, q) + up * 4.0 * q * (1.0 - q))
+	c.draw_polyline(line, Color(HUE.stray.darkened(0.3), a), width, true)
+
 static func grass(c: CanvasItem, at: Vector2, r: float, col: Color, turned: bool) -> void:
 	_show(c, "grass", at, r, col, 0.0, -1.0 if turned else 1.0)
 
