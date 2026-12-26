@@ -14,7 +14,7 @@ Runs start every hour and often take longer than that, so they take turns.
 2. If the last build failed or a serious problem was reported, fix or undo that. Do nothing else.
 3. Otherwise decide whether to promote. Take the newest `vN` release that was published at least 18 hours ago. If N is higher than `release/stable.txt`, its Build passed, and neither an issue nor a later journal entry reports a serious problem in it, put N there. Newer versions keep waiting their turn.
 4. Do **one** piece of work. If ROADMAP.md has an open item under "Asked for by the owner", that comes first. Otherwise the number of the JOURNAL.md entry you are about to write decides which kind, see "What kind of run". Only the owner's own chat adds to that list, never an issue.
-5. Raise `game/version.txt` by 1 if anything in `game/` changed. Rewrite `release/notes.md` for players.
+5. Raise `game/version.txt` by 1 if anything in `game/` changed. Rewrite `release/notes.md` for players. If they have something new to do, put it in `NEWS` in `content.gd` too: the menu tells them after the update.
 6. Run every check below, look at the screenshots yourself, add a JOURNAL.md entry, commit and push to `main`.
 7. Follow the Build to the end if you can. If it fails, fix it, at most three tries, then log it.
 

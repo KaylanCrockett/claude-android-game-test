@@ -1918,6 +1918,16 @@ func finish(level: String, name: String) -> void:
 	await touch(button)
 	ensure(game.r.phase == "plant" and game.r.night == 1, "a tap after that starts a new garden")
 
+## Closes the game and opens it again with this save.
+func reopen(save: Dictionary) -> void:
+	game.queue_free()
+	await process_frame
+	Save.write(save)
+	game = load("res://game/main.tscn").instantiate()
+	root.add_child(game)
+	await create_timer(0.3).timeout
+	game.sound.on = false
+
 ## A new version that waits: said on the menu, hinted at elsewhere, never in a garden, and one tap starts it.
 func updates() -> void:
 	var u: Node = game.updates
@@ -1956,18 +1966,12 @@ func updates() -> void:
 	ensure(kept.cells[12] != null and JSON.stringify(Save.read().run) == JSON.stringify(JSON.parse_string(JSON.stringify(kept))), "the garden is in the save by then")
 	for f in DirAccess.get_files_at(Packs.DIR): DirAccess.remove_absolute(Packs.DIR + f)
 	game.updates.queue_free()
-	# The next version opens that save.
-	var old := game
+	# The next version opens that save. Here it has nothing new to do, see whats_new.
 	var save := Save.read()
 	ensure(int(save.version) == u.version, "the save knows which version wrote it")
 	save.version = u.version - 1
-	Save.write(save)
-	old.queue_free()
-	await process_frame
-	game = load("res://game/main.tscn").instantiate()
-	root.add_child(game)
-	await create_timer(0.3).timeout
-	game.sound.on = false
+	save.news = u.version
+	await reopen(save)
 	ensure(game.just_updated and game.updates.waiting == 0, "a version that is new here says so")
 	await shot("143_updated")
 	await press(0)
@@ -1978,6 +1982,113 @@ func updates() -> void:
 	root.add_child(again)
 	ensure(not again.just_updated, "and only once")
 	again.queue_free()
+
+## After an update the menu says what there is to do now, and leads there.
+func whats_new() -> void:
+	var now: int = game.updates.version
+	var spot := Vector2(game.size.x / 2, game.bottom - 634)
+	var names := func(): return game.news.map(game.Road.news_name)
+	var tap_box := func():
+		for i in 2: await process_frame  # What can be touched is worked out when the menu is drawn.
+		await touch(spot)
+	var fits := func(text: String, px: int, room: float): return game.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= room
+	light_road(6)
+	game.data.moths = []
+	game.data.helper = ""
+	game.data.won = 6
+	var save: Dictionary = game.data.duplicate(true)
+	save.version = 26
+	save.erase("news")
+	await reopen(save)
+	ensure(game.data.news == 0 and names.call() == ["Murk Hollow", "Moths with a wish"] and game.news_ahead, "a save from before knows of no news, and what is further on stays a secret")
+	await shot("210_whats_new")
+	ensure(apart(color(spot + Vector2(0, -50.5)), game.LEAF) < 0.1, "a green box says that there is something new")
+	await tap_box.call()
+	ensure(game.screen == "news" and Save.read().news == now, "a tap tells more, and the save remembers that")
+	await shot("211_news")
+	# What is drawn on the left of a card, from its middle, in parts of its height.
+	var drawn := func(card: int, at: Vector2):
+		var box: Rect2 = game.areas[card][0]
+		return box.position + Vector2(box.size.y, box.size.y) / 2 + at * (box.size.y - 44)
+	ensure(brightest(drawn.call(0, Vector2(-0.4, -0.4))) > brightest(drawn.call(0, Vector2.ZERO)) + 0.1, "a card shows the ground of its place, here with a weed in the corner")
+	ensure(range(3).all(func(i): return brightest(drawn.call(1, Vector2.from_angle(TAU * i / 3 - PI / 2) * 0.41)) > 0.4), "three moths fly on the card about them")
+	game._back()
+	ensure(game.screen == "menu", "back leads to the menu")
+	await tap_box.call()
+	await press(0)
+	ensure(game.screen == "road" and game.place == "hollow", "a tap on a place leads there")
+	await create_timer(2.5).timeout
+	ensure(game.Road._window(game).x < game.Road.spot(game, "hollow").y and game.Road.spot(game, "hollow").y < game.Road._window(game).y, "and the map shows it")
+	await shot("212_shown_on_the_map")
+	game._back()
+	ensure(game.screen == "menu" and game.news.size() == 2, "the other one can still be looked at")
+	await shot("213_news_were_read")
+	ensure(apart(color(spot + Vector2(0, -50.5)), game.LEAF) > 0.3, "but the box is quiet now")
+	ensure(brightest(spot + Vector2(0, -19)) > 0.6, "and still says what it is")
+	await tap_box.call()
+	await press(1)
+	ensure(game.screen == "moths", "the moths have a page of their own")
+	game._back()
+	ensure(game.screen == "road" and game.place == "well", "from where the road goes on")
+	game.data.road.hollow = game.data.road.meadow
+	game._back()
+	ensure(names.call() == ["Moths with a wish"], "what was done is no news any more")
+	await reopen(Save.read())
+	ensure(game.news.is_empty() and not game.just_updated, "what was read isn't told again")
+	await tap_box.call()
+	ensure(game.screen == "menu", "and nothing is there to tap")
+	# All of it at once, for someone who comes back after a long time.
+	light_road(game.C.PLACES.size())
+	for p in ["hollow", "home"]: game.data.road.erase(p)
+	save = game.data.duplicate(true)
+	save.version = 0
+	save.news = 0
+	await reopen(save)
+	ensure(game.just_updated and not game.news_ahead and game.news == game.C.NEWS, "someone who comes back after a long time hears of everything")
+	await shot("214_all_the_news_on_the_menu")
+	var line: String = "New: " + ", ".join(names.call())
+	ensure(line.ends_with(game._news_names(game.size.x - 210)) and fits.call(line, 27, game.size.x - 130), "the names of it all fit on the box")
+	ensure(brightest(spot + Vector2(-game.FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x / 2, 24)) > 0.6, "and are called new")
+	await tap_box.call()
+	await shot("215_all_the_news")
+	var rest := Vector2(24 + game.FONT.get_string_size("Tap one to go there. More", HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, game.top + 72)
+	var bare := brightest(rest)
+	game.news.append(game.C.NEWS[0])
+	ensure(game._news_names(game.size.x - 210) == "Murk Hollow and 3 more", "and where they don't, it says how many more")
+	game.news.pop_back()
+	game.news_ahead = true
+	await shot("216_more_news_ahead")
+	ensure(brightest(rest) > bare + 0.3, "it says if there is more further down the road")
+	ensure(fits.call("Tap one to go there. More waits down the road.", 26, game.size.x - 48), "and so does the line above them")
+	ensure(game.areas[game.C.NEWS.size() - 1][0].end.y < game.areas[-1][0].position.y and game.areas[0][0].position.y > game.top + 90 and range(1, game.C.NEWS.size()).all(func(i): return game.areas[i - 1][0].end.y < game.areas[i][0].position.y), "every card has its place")
+	# Someone who has not come far, and has found a moth already.
+	light_road(1)
+	save = game.data.duplicate(true)
+	save.moths = ["magpie"]
+	save.version = 26
+	save.news = 0
+	await reopen(save)
+	ensure(game.news.is_empty() and game.news_ahead, "a place that can't be reached yet is only hinted at")
+	await shot("217_news_ahead")
+	ensure(brightest(spot + Vector2(0, 24)) > 0.4, "in a line under the version")
+	# Nothing gets between the player and the next version.
+	save.moths = []
+	await reopen(save)
+	ensure(game.news.size() == 1, "news again")
+	game.data.road = {}
+	game._read_news()
+	await shot("219_one_moth_near")
+	var side := range(-20, 21).map(func(i): return color(drawn.call(0, Vector2(-0.47, i * 0.01))).get_luminance())
+	ensure(brightest(drawn.call(0, Vector2.ZERO)) > 0.4 and side.max() < 0.3, "moths that are still far away aren't shown")
+	game._back()
+	game.data.news = 0
+	game.updates.waiting = now + 1
+	await shot("218_one_after_the_other")
+	ensure(not game.areas.any(func(a): return a[1] == game._read_news) and game.areas.any(func(a): return a[1] == game._start_update), "a version that waits comes first")
+	game.updates.waiting = 0
+	save.played = 0
+	await reopen(save)
+	ensure(game.news.is_empty() and not game.news_ahead and game.data.news == now, "for someone who never played nothing is new")
 
 func _go() -> void:
 	game = load("res://game/main.tscn").instantiate()
@@ -2125,6 +2236,7 @@ func _go() -> void:
 	await swarm()
 	await home()
 	await murk()
+	await whats_new()
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")

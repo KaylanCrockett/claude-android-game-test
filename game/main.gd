@@ -29,7 +29,7 @@ const DAWN := 2.4              # Seconds in which a new night shows what grew si
 
 var data := {}
 var r := Rules.new()
-var screen := "menu"           # menu, road, moths, pack, play
+var screen := "menu"           # menu, news, road, moths, pack, play
 var overlay := ""              # "", charms, leave (the menu and the road ask before a garden is replaced), update
 var place := ""                # The place on the road being looked at.
 var along_at := -1             # The plot of the plant that will come along to that place.
@@ -42,6 +42,8 @@ var on_map := false            # Did this touch start on the map? Then it moves 
 var sound: Node
 var updates: Node
 var just_updated := false      # Is this the first time this version runs here? The menu says so until you leave it.
+var news := []                 # What is new since the player last read about it, and can be tried now. See Road.news.
+var news_ahead := false        # Is there more, but further down the road?
 var t := 0.0
 var top := 0.0
 var bottom := 0.0
@@ -106,6 +108,11 @@ func _ready() -> void:
 	add_child(updates)
 	just_updated = data.version < updates.version and data.played > 0
 	data.version = updates.version
+	# Whoever never played finds everything new.
+	if data.played == 0: data.news = updates.version
+	var all := Road.news(data, updates.version)
+	news = all.filter(Road.can_go.bind(data))
+	news_ahead = news.size() < all.size()
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
 	stars = range(8).map(func(_i): return range(6).map(func(_k): return [Vector2(dice.randf(), dice.randf() * 0.62), dice.randf_range(1.0, 2.6)]))
@@ -125,7 +132,7 @@ func _back() -> void:
 	if overlay != "": overlay = ""
 	elif _gathering(): gathered = false
 	elif screen in ["pack", "moths"]: screen = "road"
-	elif screen in ["play", "road"]: _to_menu()
+	elif screen in ["play", "road", "news"]: _to_menu()
 	else: get_tree().quit()
 
 func _layout() -> void:
@@ -231,6 +238,24 @@ func _see_place(where: String) -> void:
 	_pick_place(where)
 	map_goal = Road.middle(self, where)
 
+## Once read, it is still on the menu until the game is closed, but doesn't ask for attention any more.
+func _read_news() -> void:
+	screen = "news"
+	data.news = updates.version
+	sound.note(4, 0.25, true)
+	_store()
+
+## What is new, by name, or only the newest of it by name where there is no room for that.
+func _news_names(room: float) -> String:
+	var names := news.map(Road.news_name)
+	var all := ", ".join(names)
+	return all if FONT.get_string_size(all, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x <= room else "%s and %d more" % [names[0], names.size() - 1]
+
+func _go_to_news(n: Dictionary) -> void:
+	_to_road()
+	if n.to == "moths": _to_moths()
+	else: _see_place(n.to)
+
 func _to_road() -> void:
 	var lit: Dictionary = data.road
 	# Straight from a garden that lit a place, the moths fly there.
@@ -283,6 +308,7 @@ func _to_menu() -> void:
 	screen = "menu"
 	overlay = ""
 	just_updated = false
+	news = news.filter(func(n): return not Road.was_there(n, data))
 
 func _store() -> void:
 	if screen == "play": data.run = {} if r.phase in ["won", "lost"] else r.to_dict()
@@ -838,6 +864,7 @@ func _draw() -> void:
 		_text("Starting version %d" % updates.waiting, size / 2 - Vector2(0, 40), 50)
 		_text("If the game closes, just open it again.", size / 2 + Vector2(0, 30), 31, DIM)
 	elif screen == "menu": _draw_menu()
+	elif screen == "news": Road.draw_news(self)
 	elif screen == "road": Road.draw(self)
 	elif screen == "pack": Road.draw_pack(self)
 	elif screen == "moths": Road.draw_moths(self)
@@ -920,7 +947,16 @@ func _draw_menu() -> void:
 		_box(above, PANEL, 26, LEAF)
 		_text("Version %d is ready" % updates.waiting, above.get_center() - Vector2(0, 19), 36, LEAF)
 		_text("Tap to start it." if data.run.is_empty() else "Tap to start it. Your garden is kept.", above.get_center() + Vector2(0, 24), 27)
-	elif just_updated: _text("This is version %d now." % updates.version, above.get_center(), 32, LEAF)
+	else:
+		var now := "This is version %d now." % updates.version if just_updated else ""
+		if not news.is_empty():
+			var unread: bool = data.news < updates.version
+			_box(above, PANEL, 26, LEAF if unread else Color.TRANSPARENT)
+			_text(now if now != "" else "What's new", above.get_center() - Vector2(0, 19), 36, LEAF if unread else INK)
+			_text(("New: " if now != "" else "") + _news_names(above.size.x - 90), above.get_center() + Vector2(0, 24), 27)
+		elif now != "":
+			_text(now, above.get_center() - Vector2(0, 19 if news_ahead else 0), 32, LEAF)
+			if news_ahead: _text("Something new waits further down the road.", above.get_center() + Vector2(0, 24), 27, DIM)
 	y += 262
 	_draw_levels(Rect2(60, y, size.x - 120, 84), 14, 32)
 	var best = data.best.get(data.level, {})
@@ -937,6 +973,7 @@ func _draw_menu() -> void:
 	_text(updates.status() + (". Early updates on." if early else ""), Vector2(mid, bottom - 24), 24, Color(DIM, 0.8))
 	areas.append([Rect2(mid - 160, bottom - 56, 320, 64), _tap_version])
 	if updates.waiting > 0: areas.append([above, _start_update])
+	elif not news.is_empty(): areas.append([above, _read_news])
 
 ## Gentle, Steady and Wild, for the next garden.
 func _draw_levels(row: Rect2, gap: float, px: int, back := PANEL) -> void:

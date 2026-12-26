@@ -119,6 +119,20 @@ static func planted(kept: Dictionary) -> Array:
 static func grown(letter: String) -> String:
 	return C.WEED if letter == Rules.WEEDY else C.OLD[letter].k if C.OLD.has(letter) else ""
 
+## What came with new versions since the player last read about it, the newest first. See NEWS in content.gd.
+static func news(data: Dictionary, version: int) -> Array:
+	return C.NEWS.filter(func(n): return n.version > data.news and n.version <= version and not was_there(n, data))
+
+static func was_there(n: Dictionary, data: Dictionary) -> bool:
+	return not data.moths.is_empty() if n.to == "moths" else data.road.has(n.to)
+
+## Can the player go there now? Places further on are still a secret, and moths show themselves after the first finished garden.
+static func can_go(n: Dictionary, data: Dictionary) -> bool:
+	return data.won > 0 if n.to == "moths" else is_open(n.to, data.road)
+
+static func news_name(n: Dictionary) -> String:
+	return n.name if n.has("name") else C.PLACES[n.to].name
+
 # --- Drawing -----------------------------------------------------------------
 
 ## One plot to plant on, or the bed of an old plant. lit is how much moonlight falls on it, from 0 to 1.
@@ -529,3 +543,29 @@ static func _draw_tile(m: Control, moth: String, tile: Rect2) -> void:
 		m._text(C.MOTHS[moth].name, Vector2(tile.get_center().x, tile.end.y - 20), 21, Art.MOTH[moth] if moth == m.friend() else m.DIM)
 	else: m._text("?", tile.get_center(), 46, Color(m.DIM, 0.4))
 	m.areas.append([tile, m._look_at_moth.bind(moth)])
+
+## What is new, each on a card that leads there.
+static func draw_news(m: Control) -> void:
+	var foot: float = m.bottom - 110
+	m._text("What's new", Vector2(24, m.top + 26), 42, m.INK, HORIZONTAL_ALIGNMENT_LEFT)
+	m._text("Tap one to go there." + (" More waits down the road." if m.news_ahead else ""), Vector2(24, m.top + 72), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	var space := Rect2(22, m.top + 112, m.size.x - 44, foot - 22 - m.top - 112)
+	var step := minf(270.0, space.size.y / m.news.size())
+	for i in m.news.size():
+		var n: Dictionary = m.news[i]
+		var card := Rect2(space.position.x, space.get_center().y + (i - m.news.size() / 2.0) * step + 8, space.size.x, step - 16)
+		m._box(card, m.PANEL, 26)
+		var side := card.size.y - 44
+		var left := Rect2(card.position + Vector2(22, 22), Vector2(side, side))
+		if n.to != "moths": _draw_bed(m, left, "".join(C.PLACES[n.to].ground), [])
+		else:
+			# Only those the player can meet already.
+			var near := C.MOTHS.keys().filter(func(o): return is_open(C.MOTHS[o].place, m.data.road)).slice(0, 3)
+			for k in near.size():
+				var at := left.get_center() + (Vector2.ZERO if near.size() == 1 else Vector2.from_angle(TAU * k / near.size() - PI / 2) * side * 0.27)
+				Art.friend(m, near[k], at + Vector2(0, sin(m.t * 1.6 + k * 2.0) * 4), side * (0.42 if near.size() == 1 else 0.24), m.t + k, 1.0, true)
+		var room := Rect2(left.end.x + 20, card.position.y, card.end.x - left.end.x - 40, card.size.y)
+		m._text(news_name(n), Vector2(room.get_center().x, room.get_center().y - 66), 38, m.GOLD)
+		m._para(n.text, Rect2(room.position.x, room.get_center().y - 32, room.size.x, 130), 27, m.INK)
+		m.areas.append([card, m._go_to_news.bind(n)])
+	m._button(Rect2(22, foot, m.size.x - 44, 110), "Back to the menu", m._back, true, 40)

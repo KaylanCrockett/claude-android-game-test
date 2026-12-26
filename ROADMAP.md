@@ -22,7 +22,6 @@ Entry 30 is a rethink and may choose otherwise. Then finish it as one place, whi
 - From the owner, just an idea: more plants or modes, maybe unlocked along the road. Things to weigh: more kinds make it harder to get the seed you want, so players may need to choose which ones come along, and Magpie's wish counts on nine. Plants probably before modes.
 - Another valley after Home, with its places and roads laid out anew. The map ends at the house now, `last()` in `road.gd` finds it.
 - Home for longer: the house is the one place on the map that could change with what you do, for example with every kind of moth, plant or level. Only if it lets you do something new.
-- After an update the menu says "This is version 22 now." and not what is new. A line about that would tell people what to try, but it needs a text in `game/`, because `release/notes.md` isn't in the pack.
 - Mirrorleaves are what the bots plant most, about 7 in a winning garden nearly everywhere. Wishes pull away from that. If people do the same, look at the plant itself.
 - Candlecaps are the weakest plant to take along almost everywhere, and with Hermit Lilies the hardest wish. Hermit Hill suits them best.
 - More ground, not tried yet: shade where plants glow half (a place for the ones that only help others), and brambles that give way once two plants grow beside them.

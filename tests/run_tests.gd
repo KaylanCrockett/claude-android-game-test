@@ -34,6 +34,30 @@ func bed(rows: Array, ground: Array, charms := []) -> Object:
 		if r.is_old(i): r.cells[i] = r.old_plant(i)
 	return r
 
+## What the menu tells after an update.
+func _news() -> void:
+	var now := FileAccess.get_file_as_string("res://game/version.txt").to_int()
+	var d := Save.blank()
+	d.won = 1
+	var told := func(): return Road.news(d, now).map(func(n): return n.to)
+	var all := C.NEWS.map(func(n): return n.version)
+	var down := all.duplicate()
+	down.sort()
+	down.reverse()
+	check([all, all[0] <= now], [down, true], "news come newest first, and never before their version")
+	check(C.NEWS.all(func(n): return Road.news_name(n) != "" and n.text.length() < 95 and (n.to == "moths" or C.PLACES.has(n.to))), true, "each has a name, leads somewhere and is short")
+	check([told.call(), Road.news(d, 25).size()], [["hollow", "home", "moths"], 2], "an older version knows nothing of later ones")
+	check(C.NEWS.filter(Road.can_go.bind(d)).map(func(n): return n.to), ["moths"], "only the first places are open at the start")
+	d.news = 25
+	check(told.call(), ["hollow"], "what was read is not told again")
+	d.news = 0
+	d.road = {"ford": {}, "home": {}}
+	d.moths = ["magpie"]
+	check([told.call(), Road.can_go(C.NEWS[0], d)], [["hollow"], true], "and neither is what was done already")
+	d.won = 0
+	d.moths = []
+	check(Road.can_go(C.NEWS[-1], d), false, "moths show themselves after the first finished garden")
+
 ## Weeds: what they take, where they spread, how they go, and what they leave.
 func _weeds() -> void:
 	var weed := {"k": C.WEED, "age": 0, "bonus": 0}
@@ -1133,7 +1157,8 @@ func _init() -> void:
 	for name in DirAccess.get_files_at("res://tests/saves"):
 		var d := Save.parse(FileAccess.get_file_as_string("res://tests/saves/" + name))
 		check(d.is_empty(), false, "old save opens: " + name)
-		check(d.version, int(name) if name in ["v22.json", "v25.json", "v26.json"] else 0, "it knows which version wrote it, since version 22: " + name)
+		check(d.version, int(name) if name in ["v22.json", "v25.json", "v26.json", "v27.json"] else 0, "it knows which version wrote it, since version 22: " + name)
+		check(d.news, 27 if name == "v27.json" else 0, "and which news were read, since version 27: " + name)
 		if not d.get("run", {}).is_empty():
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
@@ -1155,6 +1180,7 @@ func _init() -> void:
 			elif name == "v21_many.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.POND), range(25).map(func(i): return g.plants_in(i).size()).count(2), g.total()], ["elder", 13, 13, [[13, 16], [3, 6]], 2, 1, 2, 434], "what many moths did in one garden is still there: " + name)
 			elif name == "v25.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.HOUSE), g.ground.count(Rules.POND), g.total()], ["hermit", 3, 15, [[17, 21]], 2, 1, 1, 241], "the house stands, and what many moths did around it: " + name)
 			elif name == "v26.json": check([g.traveler, g.home, g.ground.count(Rules.RICH), g.weeds().map(func(patch): return patch.size()), g.withering().size(), g.ghosts, g.total()], ["hermit", Rules.NOWHERE, 8, [5], 5, [[2, "hermit", 3]], 164], "the weeds are still closed in, and the soil is rich where others were: " + name)
+			elif name == "v27.json": check([g.traveler, g.home, g.saved, g.weeds().size(), g.withering(), g.total()], ["huddle", Rules.IN_POT, "huddle", 4, [0], 5 + 3 + 9 - 4 * 4], "one weed is closed in, and the other three spread: " + name)
 			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
 			if not name.left(3) in ["v19", "v21", "v25", "v26"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
 			if name == "v15.json": check([g.helper, g.rests, g.place, d.moths, d.helper], ["brick", 13, "pond", ["magpie", "brick"], "brick"], "the moth still rests on its plant: " + name)
@@ -1166,6 +1192,7 @@ func _init() -> void:
 			elif name == "v26.json": check([g.helper, g.can_help(), g.place, Road.ground_of("hollow", d.road).count(Rules.RICH), Road.next(d.road)], ["ghost", true, "hollow", 8, ""], "the moth can help, and the map knows the soil: " + name)
 			elif name != "v14.json": check([g.helper, d.moths, d.helper], ["", [], ""], "and without a moth: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
+	_news()
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")
 	check(int(Save.parse('{"future": 3}').future), 3, "unknown keys are kept")
 	var p := "user://t_save.json"

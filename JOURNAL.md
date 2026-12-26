@@ -7,6 +7,24 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 29. After an update, the menu says what is new to do (version 27, polish run)
+- **What:** until now the menu only said "This is version 26 now." A box says "New: Murk Hollow, Moths with a wish" with it now. A tap opens a page with a card for each, and a tap on a card leads there: the map moves to that place, or the page of moths opens.
+  - It tells only what this player can go to now and hasn't done yet. A place further on stays a secret, as on the map: "Something new waits further down the road."
+  - The green edge goes once the page was opened. The box stays until the game is closed, so that one card can be tried and then the next. Unread, it is there again the next time.
+  - Someone who comes back after ten versions sees all they missed, on one page. A new player sees none of it.
+- **Why:** the owner found updating confusing, and entry 24 only solved how to get a version and not what for. There is a new version nearly every hour, and people get many at once. Murk Hollow is the best example: whoever is far past the Ford has no reason to look back there. ROADMAP.md had this under Later, and it is gone from there.
+- **For the next runs:** when players get something new to do, put a line on top of `NEWS` in `content.gd`. CLAUDE.md says so in step 5 now. "to" can be a place or "moths". Four cards were tried on a short phone and fit, so take old ones out when there are more. The box shortens to "Murk Hollow and 3 more" by itself. Better numbers or pictures are no news.
+- **Why three things are in it already:** nobody was told about any of them in the game, so everyone hears of them once if they haven't found them.
+- **Balance:** no rule changed, and no win range.
+- **Saves:** new key "news", the newest version whose news were read. `tests/saves/v27.json` is new, made by the real game: four places lit, the news read, and the garden they led to begun.
+- **Tested:** 24,000 random touches over the menu, the news, the map and the moths, with restarts and all kinds of saves, found nothing wrong. The new code was broken on purpose in 29 ways. Eight went unnoticed at first, all of them in what is drawn, and each has a check now.
+- **For breaking code on purpose:** a copy of the project with `XDG_DATA_HOME` set to a folder of its own doesn't get in the way of other tests. With only one step left in `_go` of `screens.gd`, a try takes 5 seconds and not 45. Tap twice as slowly after a change of screen in a new test: what can be touched is only worked out when it is drawn.
+- **Pictures:** of the 176 old ones only the six with a version number differ. Look at `210_whats_new` to `219_one_moth_near`.
+- **Cost:** the page takes fewer draw calls than the map, which is still the busiest with 240.
+- **Not known:** whether people notice the box or go straight on to "Continue". Not tried on an old phone.
+- **Nothing promoted:** version 14 is 18 hours old only from 16:37 UTC on the 26th, version 15 from 18:34.
+- **Next:** entry 30 is a rethink. Murkweed is in one place and its steps 2 and 3 are open, see ROADMAP.md: go on with it or finish it there on purpose.
+
 ## 28. Murkweed, the first thing in the garden that isn't on your side (version 26)
 - **What:** a new big feature, and its first step is out: one new place, Murk Hollow, a second way on from the Ford. Whoever is past the Ford finds it open on the map. A weed stands in each of its four corners.
   - A weed takes 4 glow, and every night one more grows beside each. It can't be dug up, and no moth will move it.

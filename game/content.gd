@@ -162,6 +162,13 @@ const PLACES := {
 	"home": {"name": "Home", "to": [], "at": Vector2(0.36, 2.76), "needs": 1.4, "moths": 5, "about": "All your moths help here at once.\nThe house counts as an edge.",
 		"ground": [".....", ".....", "..H..", ".....", "....."]},
 }
+## What the menu tells after an update, the newest first: something to do that wasn't there before "version". "to" is a place,
+## or "moths" for their page. It says so only to those who can go there now and haven't yet. A new entry goes on top.
+const NEWS := [
+	{"version": 26, "to": "hollow", "text": "Murkweed takes light and spreads every night. Close it in, and it leaves rich soil."},
+	{"version": 25, "to": "home", "text": "The end of the road. All your moths help here at once. It opens with 5 of them."},
+	{"version": 20, "to": "moths", "name": "Moths with a wish", "text": "They wait along the road. Grow the garden one wishes for, and it flies along and helps."},
+]
 ## How much of "needs" counts each night. The ground hardly matters while the garden is small.
 const GROUND_COUNTS := [0.0, 0.0, 0.15, 0.7, 1.0, 1.0, 1.0]
 ## And how much of "first" does, where a garden has a slow start.
