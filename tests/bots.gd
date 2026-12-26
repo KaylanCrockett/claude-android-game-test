@@ -8,6 +8,8 @@ const LOVE := 15
 ## a bot that wants it, at most the second for the greedy one. And how much more often a moth's help may win.
 const WISH := [30, 10]
 const HELP := [5, 30]
+## Allowed win rates on Steady at the place where all moths help: with as few as open it, and with everyone.
+const HOME := {"with 5": [10, 40], "with 13": [75, 99]}
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
@@ -134,7 +136,8 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 					best = i
 			return r.send(best)
 		"dig":
-			# At once, and where the most plots get to touch each other.
+			# At once, and where the most plots get to touch each other. With many moths there is no seed to spare on the first night.
+			if r.helpers.size() > 1 and r.night == 1: return false
 			var best := []
 			for i in 25:
 				if not r.can_send(i): continue
@@ -222,7 +225,8 @@ static func _groups() -> Array:
 	for level in C.DIFFICULTY:
 		for kind in ["random", "greedy"] + ([] if level == "gentle" else ["saver"]): out.append([level, kind, ""])
 	out.append(["steady", "bells", ""])
-	for place in C.PLACES.keys().slice(1): out.append(["steady", "greedy", place])
+	for place in C.PLACES.keys().slice(1):
+		for kind in HOME if C.PLACES[place].has("moths") else ["greedy"]: out.append(["steady", kind, place])
 	for m in C.MOTHS:
 		out.append_array([["steady", "wants " + m, C.MOTHS[m].place], ["steady", "with " + m, ""], ["wild", "with " + m, ""]])
 	return out
@@ -303,7 +307,10 @@ func _init() -> void:
 			if granted < WISH[0] or by_accident[moth] > WISH[1]:
 				print("FAIL a wish should come true for those who want it, and only for them")
 				bad = true
-		if kind.begins_with("with"):
+		if place != "" and HOME.has(kind) and (rate < HOME[kind][0] or rate > HOME[kind][1]):
+			print("FAIL this should be won %s%% of the time" % [HOME[kind]])
+			bad = true
+		if place == "" and kind.begins_with("with"):
 			var more: int = rate - (steady if level == "steady" else wild).greedy
 			if more < HELP[0] or more > HELP[1]:
 				print("FAIL a moth should help by %s%%, but this is %d%%" % [HELP, more])

@@ -40,6 +40,35 @@ static func next(lit: Dictionary) -> String:
 		if from != "" and C.PLACES[from].to.has(p): return p
 	return dark[0] if not dark.is_empty() else ""
 
+## Where the road ends.
+static func last() -> String:
+	return C.PLACES.keys().filter(func(p): return C.PLACES[p].to.is_empty())[0]
+
+## Every moth whose wish came true. A save can hold one that only a newer version knows.
+static func found(data: Dictionary) -> Array:
+	return data.moths.filter(func(o): return C.MOTHS.has(o))
+
+## Does it take more moths before a garden can be grown at this place?
+static func is_closed(place: String, data: Dictionary) -> bool:
+	return found(data).size() < int(C.PLACES[place].get("moths", 0))
+
+## Who helps in a garden at this place, or in one off the road for "": the moth that flies along, or all of them.
+static func company(place: String, data: Dictionary) -> Array:
+	return found(data) if C.PLACES.get(place, {}).has("moths") else [data.helper]
+
+## Does this moth help in the garden in progress? Before version 21 there was never more than one.
+static func helps_in(run: Dictionary, moth: String) -> bool:
+	return run.get("helpers", {run.get("helper", ""): 0}).has(moth)
+
+## Where a moth rests while another one flies along. Once the last place is lit, everyone who was found lives there.
+static func rests_at(moth: String, data: Dictionary) -> String:
+	return last() if data.road.has(last()) and data.moths.has(moth) else C.MOTHS[moth].place
+
+## How it stands with bringing everyone home, once the last place is lit.
+static func homecoming(data: Dictionary) -> String:
+	var out := C.MOTHS.size() - found(data).size()
+	return "Every moth is home." if out <= 0 else "%d moth%s still wait%s on the road." % [out, "" if out == 1 else "s", "s" if out == 1 else ""]
+
 ## The moth that belongs to a place, or "". The first garden of all is only about learning to plant,
 ## so moths show themselves once one was finished.
 static func moth_of(place: String, data: Dictionary) -> String:
@@ -71,8 +100,8 @@ static func ground_of(place: String, lit: Dictionary) -> String:
 
 ## What to know about a place, in a line for each kind of ground.
 static func about(place: String) -> String:
+	if C.PLACES[place].has("about"): return C.PLACES[place].about
 	var ground := "".join(C.PLACES[place].ground)
-	if place == first(): return "A good place to begin."
 	var lines := C.GROUND.keys().filter(func(g): return ground.contains(g)).map(func(g): return C.GROUND[g].text)
 	if C.OLD.keys().any(func(g): return ground.contains(g)): lines.append(C.OLD_TEXT)
 	return "\n".join(lines)
@@ -90,7 +119,7 @@ static func planted(kept: Dictionary) -> Array:
 
 ## One plot to plant on, or the bed of an old plant. lit is how much moonlight falls on it, from 0 to 1.
 static func draw_plot(m: Control, cell: Rect2, letter: String, edge := Color.TRANSPARENT, lit := 0.0) -> void:
-	if letter == Rules.STONE or letter == Rules.POND: return
+	if letter in [Rules.STONE, Rules.POND, Rules.HOUSE]: return
 	var col: Color = {Rules.SOIL: m.SOIL, Rules.MOUND: Art.GRASS}.get(letter, Art.MOSS).lerp(m.SOIL_LIT, lit)
 	var side := cell.size.x
 	if letter == Rules.MOUND:
@@ -98,8 +127,8 @@ static func draw_plot(m: Control, cell: Rect2, letter: String, edge := Color.TRA
 		m._box(Rect2(cell.position, cell.size - Vector2(0, side * 0.03)), col, int(side / 2), edge if edge.a > 0 else Art.GRASS.lightened(0.12))
 	else: m._box(cell, col, int(side * 0.17), edge)
 
-## Stones and water, for a garden of any size.
-static func draw_ground(m: Control, board: Rect2, ground: String) -> void:
+## Stones, water and the house, for a garden of any size. "warm" is for its windows, see Art.house.
+static func draw_ground(m: Control, board: Rect2, ground: String, warm := 0.0) -> void:
 	if ground == Rules.PLAIN: return
 	var step := board.size.x / 5.0
 	# Water in plots side by side runs together: one box for each row and column of it.
@@ -115,13 +144,15 @@ static func draw_ground(m: Control, board: Rect2, ground: String) -> void:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step
 		if ground[i] == Rules.STONE: Art.stones(m, at, step * 0.4, i)
 		elif ground[i] == Rules.POND: Art.ripples(m, at, step * 0.4, m.t + i * 1.7)
+		elif ground[i] == Rules.HOUSE: Art.house(m, at + Vector2(0, step * 0.05), step * 0.5, m.t, warm)
 
 ## A whole garden, large or small. The plot "chosen" is lit up. "others" are the second plants where two were joined.
+## A house has light in its windows once something grows around it.
 static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chosen := -1, others := []) -> void:
 	var step := bed.size.x / 5.0
 	for i in 25:
 		draw_plot(m, Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), ground[i], m.GOLD if i == chosen else Color.TRANSPARENT)
-	draw_ground(m, bed, ground)
+	draw_ground(m, bed, ground, 0.0 if cells.is_empty() else 1.0)
 	var plants := []
 	for i in 25:
 		var old := C.OLD.has(ground[i])
@@ -149,9 +180,9 @@ static func _at(m: Control, place: String) -> Vector2:
 static func spot(m: Control, place: String) -> Vector2:
 	return _at(m, place) + Vector2(0, m.map_y)
 
-## How far the map can move down, until the last place is at the top.
+## How far the map can move down, until there is room above the last place for the house and the moths around it.
 static func reach(m: Control) -> float:
-	return maxf(0.0, _window(m).x + _side(m) / 2 - C.PLACES.keys().map(func(p): return _at(m, p).y).min())
+	return maxf(0.0, _window(m).x + _side(m) * 1.85 - _at(m, last()).y)
 
 ## How far the map has to move down to show this place in the middle.
 static func middle(m: Control, place: String) -> float:
@@ -183,22 +214,22 @@ static func _bend(a: Vector2, b: Vector2, q: float) -> Vector2:
 	var way := b - a
 	return a.lerp(b, q) + Vector2(way.y, -way.x) * 0.16 * sin(q * PI) * (1.0 if way.x > 0 else -1.0)
 
-static func _trail(m: Control, a: Vector2, b: Vector2, col: Color, last := 1.0) -> void:
-	Art.dots(m, "trail %s %s %s" % [a, b, last], func():
+static func _trail(m: Control, a: Vector2, b: Vector2, col: Color) -> void:
+	Art.dots(m, "trail %s %s" % [a, b], func():
 		var n := int(a.distance_to(b) / 19.0)
-		return range(1, n).map(func(i): return [_bend(a, b, float(i) / n), 3.6, Color(1, 1, 1, lerpf(1.0, last, float(i) / n))]), col)
+		return range(1, n).map(func(i): return [_bend(a, b, float(i) / n), 3.6, Color.WHITE]), col)
 
-## Where the road ends for now.
-static func last() -> String:
-	return C.PLACES.keys().filter(func(p): return C.PLACES[p].to.is_empty())[0]
+## Where the path into the first place comes from, off the screen.
+static func _start(m: Control) -> Vector2:
+	return _at(m, first()) + Vector2(-150, 170)
 
-## Where the path into the first place and the one out of the last one end, off the screen.
-static func _ends(m: Control) -> Array:
-	return [_at(m, first()) + Vector2(-150, 170), Vector2(m.size.x + 10, _at(m, last()).y - _side(m))]
+## Where the house stands: behind the garden at the last place.
+static func _house(m: Control) -> Vector2:
+	return _at(m, last()) - Vector2(0, _side(m) * 0.82)
 
-## Every hill, the furthest first: middle, size, color. The last place stands on top of its own.
+## Every hill, the furthest first: middle, size, color. The last two places stand on top of their own.
 static func _hills(m: Control) -> Array:
-	return [[_at(m, last()) + Vector2(120, 420), 490.0, Color("2b2450")]] + HILLS.map(func(h):
+	return [[_at(m, last()) + Vector2(40, 330), 470.0, Color("33284f")], [_at(m, "gate") + Vector2(120, 420), 490.0, Color("2b2450")]] + HILLS.map(func(h):
 		return [Vector2(h[0] * m.size.x, m.top + h[1] * (m.bottom - m.top - LOOK) + h[2] * 0.62), h[2], h[3]])
 
 static func _name_box(m: Control, p: String) -> Rect2:
@@ -213,8 +244,8 @@ static func wild(m: Control) -> Dictionary:
 	_wild = {}
 	var side := _side(m)
 	var hills := _hills(m)
-	var ways := [[_ends(m)[0], _at(m, first())], [_at(m, last()), _ends(m)[1]]]
-	var kept := []
+	var ways := [[_start(m), _at(m, first())]]
+	var kept := [Rect2(_house(m), Vector2.ZERO).grow(side * 0.6 + 10)]
 	for p in C.PLACES:
 		kept.append_array([Rect2(_at(m, p) - Vector2(side, side) / 2, Vector2(side, side)).grow(24), _name_box(m, p).grow(20)])
 		for q in C.PLACES[p].to: ways.append([_at(m, p), _at(m, q)])
@@ -280,21 +311,21 @@ static func draw(m: Control) -> void:
 	m.draw_set_transform(Vector2(0, m.map_y))
 	# The hills get warmer with every light.
 	for h in _hills(m): m.draw_circle(h[0], h[1], h[2].lerp(m.GOLD, 0.06 * count / C.PLACES.size()), true, -1.0, true)
-	# The road comes from somewhere, and doesn't end here.
-	var before: Vector2 = _ends(m)[0]
+	# The road comes from somewhere, and ends at the house.
+	var before := _start(m)
 	_trail(m, before, _at(m, first()), Color(m.GOLD, 0.8))
-	_trail(m, _at(m, last()), _ends(m)[1], Color(m.GOLD, 0.7) if lit.has(last()) else Color(m.DIM, 0.35), 0.0)
 	for p in C.PLACES:
 		var from := _at(m, p)
 		for q in C.PLACES[p].to:
 			if _seen(m, minf(from.y, _at(m, q).y), absf(from.y - _at(m, q).y)): _trail(m, from, _at(m, q), Color(m.GOLD, 0.95 if lit.has(q) else 0.45) if lit.has(p) else Color(m.DIM, 0.22))
 	var seen := C.PLACES.keys().filter(func(p): return _seen(m, _at(m, p).y, side))
 	_draw_wild(m, lit, seen, here)
+	if is_open(last(), lit) and _seen(m, _house(m).y, side): Art.house(m, _house(m), side * 0.5, m.t, 1.0 if lit.has(last()) else 0.0)
 	for p in seen: _draw_place(m, p, lit, side)
 	# Moths that wait for their garden fly at the corner of their place. The ones that stay behind rest there.
 	for p in seen:
 		var moth := moth_of(p, m.data)
-		if moth == "" or moth == m.friend() or not is_open(p, lit): continue
+		if moth == "" or moth == m.friend() or not is_open(p, lit) or rests_at(moth, m.data) != p: continue
 		var up := waiting(p, m.data) != ""
 		Art.friend(m, moth, _at(m, p) - Vector2(side, side) * 0.52 + (Vector2(sin(m.t * 0.9) * 7, sin(m.t * 1.7) * 5) if up else Vector2.ZERO), 26, m.t, 1.0, up)
 	if here != "":
@@ -303,13 +334,18 @@ static func draw(m: Control) -> void:
 			if C.PLACES[p].to.has(here) and lit.has(p): from = _at(m, p)
 		var friend: String = m.friend()
 		var moths := []
-		for i in 5 + int(friend != ""):
-			var q := smoothstep(0.0, 1.0, clampf((m.t - m.walk_at) / WALK * 1.4 - i * 0.08, 0, 1)) if walking(m) else 1.0
+		for i in 5 + int(friend != "" and here != last()):
 			var a: float = m.t * (0.5 + i * 0.06) + i * 1.3
-			var at := _bend(from, _at(m, here), q) + Vector2(cos(a) * side * 0.62, sin(a * 1.6) * side * 0.4 - side * 0.3)
+			var at := _flight(m, from, _at(m, here), i, 5) + Vector2(cos(a) * side * 0.62, sin(a * 1.6) * side * 0.4 - side * 0.3)
 			if i < 5: moths.append([at, 12, m.t * 0.6 + i, 1.0])
 			else: Art.friend(m, friend, at, 24, m.t)
 		Art.moths(m, moths)
+		if m.data.road.has(last()):
+			# Everyone who lives there now, in a wide ring. The one that flies along is with them only if you are there too.
+			var home := _at(m, last())
+			var all: Array = found(m.data).filter(func(o): return o != friend or here == last())
+			if _seen(m, home.y, side * 2): Art.friends(m, range(all.size()).map(func(i):
+				return [all[i], (_flight(m, from, home, i, all.size()) if here == last() else home) + _ring(m, i, all.size()), 24, m.t + i, 1.0, true]))
 	m.draw_set_transform(Vector2.ZERO)
 	# The map fades out under the title and above the closer look, and can't be touched there.
 	_fade(m, 0.0, m.top + 84, view.x + 30, m.SKY)
@@ -317,13 +353,22 @@ static func draw(m: Control) -> void:
 	m.areas.append([Rect2(0, 0, m.size.x, m.top + 92), func(): pass])
 	m.areas.append([Rect2(0, view.y - 10, m.size.x, m.size.y), func(): pass])
 	m._text("The road home", Vector2(24, m.top + 26), 42, m.INK, HORIZONTAL_ALIGNMENT_LEFT)
-	m._text("%d of %d places lit" % [count, C.PLACES.size()] if count < C.PLACES.size() else "All lit. The road goes on.", Vector2(24, m.top + 68), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	m._text("%d of %d places lit" % [count, C.PLACES.size()] if count < C.PLACES.size() else homecoming(m.data), Vector2(24, m.top + 68), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
 	_draw_look(m)
 	if m.data.won == 0: return
 	var door := Rect2(m.size.x - 192, m.top, 170, 66)
 	m._button(door, "", m._to_moths)
 	m._text("Moths", door.get_center() + Vector2(26, 0), 28)
 	Art.friend(m, m.friend() if m.friend() != "" else C.MOTHS.keys()[0], door.position + Vector2(38, 33), 23, m.t, 1.0, m.friend() != "")
+
+## Where one of so many moths is between two places: they set out one after the other, and arrive together.
+static func _flight(m: Control, from: Vector2, to: Vector2, i: int, of: int) -> Vector2:
+	return _bend(from, to, smoothstep(0.0, 1.0, clampf((m.t - m.walk_at) / WALK * 1.4 - 0.4 * i / of, 0, 1)) if walking(m) else 1.0)
+
+## Where one of so many moths is around the house and its garden, seen from the middle of the garden. The ring turns slowly.
+static func _ring(m: Control, i: int, of: int) -> Vector2:
+	var a: float = m.t * 0.12 + TAU * i / of
+	return Vector2(cos(a) * 1.25, sin(a) * 1.3 - 0.4) * _side(m) + Vector2(0, sin(m.t * 1.6 + i * 1.9) * 5)
 
 ## A solid color from the edge of the screen to a height, which then fades to nothing.
 static func _fade(m: Control, edge: float, solid: float, none: float, col: Color) -> void:
@@ -343,7 +388,7 @@ static func _draw_place(m: Control, p: String, lit: Dictionary, side: float) -> 
 	var ground := ground_of(p, lit)
 	var cells: Array = lit.get(p, {}).get("cells", [])
 	Art.dots(m, "bed %s %s %s" % [bed, ground, cells], func(): return range(25).map(func(i):
-		var col: Color = {Rules.STONE: Art.ROCK, Rules.POND: Art.WATER.lightened(0.15), Rules.MOUND: Art.GRASS.lightened(0.25)}.get(ground[i], m.SOIL_EDGE)
+		var col: Color = {Rules.STONE: Art.ROCK, Rules.POND: Art.WATER.lightened(0.15), Rules.MOUND: Art.GRASS.lightened(0.25), Rules.HOUSE: Art.ROOF}.get(ground[i], m.SOIL_EDGE)
 		if C.OLD.has(ground[i]): col = Art.HUE[C.OLD[ground[i]].k]
 		if i < cells.size() and C.PLANTS.has(cells[i]): col = Art.HUE[cells[i]]
 		return [bed.position + (Vector2(i % 5, i / 5) * 0.8 / 5 + Vector2(0.18, 0.18)) * side, side * (0.075 if C.OLD.has(ground[i]) else 0.06), col]))
@@ -365,11 +410,16 @@ static func _draw_look(m: Control) -> void:
 	var room := Rect2(bed.end.x + 18, box.position.y, box.end.x - bed.end.x - 36, LOOK)
 	m._text(C.PLACES[p].name, Vector2(room.get_center().x, room.position.y + 42), 38, m.GOLD if not kept.is_empty() else m.INK)
 	var line := "%d glow on %s" % [int(kept.get("glow", 0)), C.DIFFICULTY.get(kept.get("level"), C.DIFFICULTY.gentle).name] if not kept.is_empty() else about(p)
+	var closed := is_closed(p, m.data)
+	if closed: line = "Opens with %d moths. You have %d.\nGrant more wishes on the road." % [C.PLACES[p].moths, found(m.data).size()]
 	m._para(line, Rect2(room.position + Vector2(0, 68), Vector2(room.size.x, 80)), 26, m.INK)
 	var moth := moth_of(p, m.data)
+	if p == last() and not kept.is_empty(): moth = m.friend()
 	if moth != "":
 		var up: bool = waiting(p, m.data) != "" or moth == m.friend()
-		var wish := "Wishes for %s." % C.MOTHS[moth].wants if waiting(p, m.data) != "" else "%s %s." % [C.MOTHS[moth].name, "flies with you" if up else "rests here"]
+		var wish := "Wishes for %s." % C.MOTHS[moth].wants
+		if p == last(): wish = homecoming(m.data)
+		elif waiting(p, m.data) == "": wish = "%s %s." % [C.MOTHS[moth].name, "flies with you" if up else "rests here" if rests_at(moth, m.data) == p else "lives at home now"]
 		var lines: Array = m._split(wish, 24, room.size.x - 56)
 		var wide: float = lines.map(func(s): return m.FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x).max()
 		var y := box.end.y - 108
@@ -377,6 +427,9 @@ static func _draw_look(m: Control) -> void:
 		for i in lines.size(): m._text(lines[i], Vector2(room.get_center().x + 22, y + (i - (lines.size() - 1) / 2.0) * 28), 24, Art.MOTH[moth])
 	var go := Rect2(206, m.bottom - 110, m.size.x - 228, 110)
 	m._menu_button(m.bottom - 110)
+	if closed:
+		m._button(go, "See the moths", m._to_moths, true, 40)
+		return
 	if run.get("place", "") == p:
 		m._text("On %s" % m.run_level(), Vector2(room.get_center().x, box.end.y - 47), 28, m.DIM)
 		m._button(go, "Continue night %d" % int(run.get("night", 1)), m._continue, true, 40)
@@ -421,7 +474,9 @@ static func draw_moths(m: Control) -> void:
 	var foot: float = m.bottom - 110
 	var mid: float = m.size.x / 2
 	m._text("Who flies with you?", Vector2(24, m.top + 26), 42, m.INK, HORIZONTAL_ALIGNMENT_LEFT)
-	m._text("One moth at a time comes along and helps.", Vector2(24, m.top + 72), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	var line := "One moth at a time comes along and helps."
+	if is_open(last(), m.data.road): line = "The way home opens with %d moths. You have %d." % [C.PLACES[last()].moths, found(m.data).size()] if is_closed(last(), m.data) else "One at a time comes along. At home, all of them help."
+	m._text(line, Vector2(24, m.top + 72), 26, m.DIM, HORIZONTAL_ALIGNMENT_LEFT)
 	# Five in a row, down where the thumb is.
 	var all := C.MOTHS.keys()
 	var side := minf((m.size.x - 44 - 4 * 12) / 5, 126.0)
@@ -442,7 +497,7 @@ static func draw_moths(m: Control) -> void:
 		var at := box.position + Vector2(box.size.x / 2, 122)
 		Art.friend(m, moth, at + Vector2(0, sin(m.t * 1.6) * 4 if mine or not found else 0.0), 92, m.t, 1.0, mine or not found)
 		m._text(it.name, Vector2(mid, at.y + 126), 46, Art.MOTH[moth])
-		m._text("Flies with you" if mine else ("Rests at %s" if found else "Waits at %s") % C.PLACES[it.place].name, Vector2(mid, at.y + 170), 27, m.GOLD if mine else m.DIM)
+		m._text("Flies with you" if mine else ("Rests at %s" if found else "Waits at %s") % C.PLACES[rests_at(moth, m.data)].name, Vector2(mid, at.y + 170), 27, m.GOLD if mine else m.DIM)
 		lines = m._split(it.text, 29, room).map(func(s): return [s, m.INK])
 		if it.has("brings"): lines += m._split(C.PLANTS[it.brings].text, 26, room).map(func(s): return [s, Art.HUE[it.brings].lightened(0.3)])
 		if it.help == "dig": lines += m._split(C.GROUND[Rules.POND].text, 26, room).map(func(s): return [s, Art.MOON.wide])
@@ -457,7 +512,7 @@ static func draw_moths(m: Control) -> void:
 	else:
 		m._text("?", box.get_center() - Vector2(0, 40), 110, Color(m.DIM, 0.4))
 		m._text("Another one waits further down the road.", box.get_center() + Vector2(0, 60), 28, m.DIM)
-	if mine and not m.data.run.is_empty() and m.data.run.get("helper", "") != moth: m._text("From your next garden on.", Vector2(mid, box.end.y - 26), 25, m.DIM)
+	if mine and not m.data.run.is_empty() and not helps_in(m.data.run, moth): m._text("From your next garden on.", Vector2(mid, box.end.y - 26), 25, m.DIM)
 	m._button(back, "Back to the road" if back.size.x > 200 else "Back", m._back, back.size.x > 200, 40 if back.size.x > 200 else 34)
 
 ## One of many on that page.

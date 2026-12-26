@@ -17,6 +17,7 @@ const SOIL := "."
 const STONE := "#"
 const POND := "o"
 const MOUND := "^"
+const HOUSE := "H"
 const PLAIN := "........................."
 ## Every row and column.
 static var LINES := range(SIZE).map(func(y): return range(y * SIZE, y * SIZE + SIZE)) + range(SIZE).map(func(x): return range(x, CELLS, SIZE))
@@ -244,12 +245,15 @@ func moonlit() -> Array:
 func shining() -> int:
 	return shines if shines >= 0 and helpers[who("shine")] == moon_night() else NOWHERE
 
-## On how many sides the garden ends here, at most 2. Stones count, water doesn't.
+## On how many sides the garden ends here, at most 2. Stones and the house count, water doesn't.
 static func _edge_count(i: int, g: String) -> int:
 	var x := i % SIZE
 	var y := i / SIZE
-	return mini(2, int(x == 0 or g[i - 1] == STONE) + int(x == SIZE - 1 or g[i + 1] == STONE)
-		+ int(y == 0 or g[i - SIZE] == STONE) + int(y == SIZE - 1 or g[i + SIZE] == STONE))
+	return mini(2, int(x == 0 or _walled(g[i - 1])) + int(x == SIZE - 1 or _walled(g[i + 1]))
+		+ int(y == 0 or _walled(g[i - SIZE])) + int(y == SIZE - 1 or _walled(g[i + SIZE])))
+
+static func _walled(letter: String) -> bool:
+	return letter == STONE or letter == HOUSE
 
 ## How many plots with bells a bell is linked to. Only as many as matter are looked for.
 func _linked(i: int, near: Array) -> int:

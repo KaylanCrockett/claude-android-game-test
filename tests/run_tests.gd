@@ -322,6 +322,30 @@ func _init() -> void:
 		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c) or C.OLD.has(c))
 		check(not odd_ground and C.PLACES[p].to.all(func(q): return C.PLACES.has(q)), true, "place data: " + p)
 
+	# The end of the road: a garden around a house, where all moths help.
+	var cottage := Rules.new()
+	cottage.start(5, "steady", Road.last(), "elder", ["magpie", "luna", "brick"])
+	check([Road.last(), cottage.ground[12], cottage.can_grow(12), cottage.plant(0, 12), cottage.can_grow(7)], ["home", Rules.HOUSE, false, false, true], "nothing can be planted on the house")
+	check([Road.about("meadow"), Road.about("home").get_slice("\n", 0)], ["A good place to begin.", "All your moths help here at once."], "what is special about a place is said before going there")
+	check([cottage.helpers.keys(), cottage.helper, cottage.home], [["magpie", "brick", "luna"], "", Rules.IN_POT], "several moths and a plant come along")
+	cottage.moons = []
+	for i in [6, 7, 11, 13, 17]: cottage.cells[i] = {"k": "wall", "age": 0, "bonus": 0}
+	check([6, 7, 11, 13, 17].map(func(i): return cottage.glows()[i]), [1, 5, 5, 5, 5], "the house is an edge for the plots beside it")
+	for i in [7, 11, 13, 17]: cottage.cells[i] = {"k": "huddle", "age": 0, "bonus": 0}
+	check([7, 11, 13, 17].map(func(i): return cottage.glows()[i]), [3, 3, 1, 1], "and nothing touches through it")
+	var everyone := C.MOTHS.keys()
+	var data := {"road": {}, "moths": everyone.slice(0, 4) + ["from version 99"], "helper": "luna"}
+	var need: int = C.PLACES.home.moths
+	check([need, Road.is_closed("home", data), Road.is_closed("gate", data)], [5, true, false], "four moths and an unknown one don't open the way home, and other places need none")
+	check([Road.company("", data), Road.company("gate", data), Road.company("home", data)], [["luna"], ["luna"], everyone.slice(0, 4)], "elsewhere one moth helps, and at home all that were found")
+	check([cottage.to_dict(), {"helper": "luna"}, {}].map(func(run): return Road.helps_in(run, "luna")), [true, true, false], "whoever helps in the garden in progress is known, in old saves too")
+	data.moths = everyone.slice(0, need)
+	check([Road.is_closed("home", data), Road.is_open("home", data.road), Road.is_open("home", {"gate": {}})], [false, false, true], "five do, once the road leads there")
+	check([Road.rests_at("magpie", data), Road.rests_at("emperor", data)], ["meadow", "gate"], "until then every moth rests where it was found")
+	data.road.home = {}
+	check([Road.rests_at("magpie", data), Road.rests_at("emperor", data)], ["home", "gate"], "after that at home, but not the ones that still wait")
+	check(range(11, 14).map(func(n): return Road.homecoming({"moths": everyone.slice(0, n)})), ["2 moths still wait on the road.", "1 moth still waits on the road.", "Every moth is home."], "how many are missing is said in words")
+
 	# The pot.
 	var q := Rules.new()
 	q.start(7)
@@ -1019,7 +1043,7 @@ func _init() -> void:
 	for name in DirAccess.get_files_at("res://tests/saves"):
 		var d := Save.parse(FileAccess.get_file_as_string("res://tests/saves/" + name))
 		check(d.is_empty(), false, "old save opens: " + name)
-		check(d.version, 22 if name == "v22.json" else 0, "it knows which version wrote it, since version 22: " + name)
+		check(d.version, int(name) if name in ["v22.json", "v25.json"] else 0, "it knows which version wrote it, since version 22: " + name)
 		if not d.get("run", {}).is_empty():
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
@@ -1039,13 +1063,15 @@ func _init() -> void:
 			elif name == "v20_pond.json": check([g.traveler, g.home, g.ground.count(Rules.POND), "".join(C.PLACES.causeway.ground).count(Rules.POND), g.total(), d.road.meadow.ground.count(Rules.POND)], ["huddle", 12, 7, 6, 308, 1], "the new pond is still there: " + name)
 			elif name == "v21.json": check([g.traveler, g.home, g.ghosts.size(), g.total()], ["elder", 23, 2, 236], "what the moth left is still there: " + name)
 			elif name == "v21_many.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.POND), range(25).map(func(i): return g.plants_in(i).size()).count(2), g.total()], ["elder", 13, 13, [[13, 16], [3, 6]], 2, 1, 2, 434], "what many moths did in one garden is still there: " + name)
+			elif name == "v25.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.HOUSE), g.ground.count(Rules.POND), g.total()], ["hermit", 3, 15, [[17, 21]], 2, 1, 1, 241], "the house stands, and what many moths did around it: " + name)
 			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
-			if not name.left(3) in ["v19", "v21"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
+			if not name.left(3) in ["v19", "v21", "v25"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
 			if name == "v15.json": check([g.helper, g.rests, g.place, d.moths, d.helper], ["brick", 13, "pond", ["magpie", "brick"], "brick"], "the moth still rests on its plant: " + name)
 			elif name == "v16.json": check([g.helper, g.can_help(), g.place, d.moths], ["footman", true, "well", ["magpie", "brick", "lackey", "footman"]], "the moth still looks after the pot: " + name)
 			elif name.begins_with("v19"): check([g.helper, g.can_help(), g.place, d.moths], ["ghost" if "ghost" in name else "truelove", true, "bells", ["magpie", "ghost", "truelove"]], "the moth can help tonight: " + name)
 			elif name.begins_with("v20"): check([g.helper, g.can_help(), g.place, d.moths], ["sallow" if "pond" in name else "alchymist", not "pond" in name, "causeway" if "pond" in name else "court", ["magpie", "alchymist", "sallow", "emperor"]], "the moth knows whether it has helped: " + name)
 			elif name.begins_with("v21"): check([g.helpers, g.helper, g.can_help(), g.can_help("ghost"), g.place], [{"brick": 0, "footman": 0, "luna": 0, "ghost": 5, "truelove": 6, "alchymist": 5, "sallow": 1}, "truelove", false, true, "grove"] if "many" in name else [{"ghost": 5}, "ghost", true, true, "hill"], "each moth knows when it helped: " + name)
+			elif name == "v25.json": check([g.place, g.helpers.size(), g.can_help("magpie"), g.can_help("sallow"), Road.next(d.road), Road.newest(d.road), Road.homecoming(d), Road.rests_at("brick", d)], ["home", 9, true, false, "", "home", "4 moths still wait on the road.", "home"], "nine moths live at home: " + name)
 			elif name != "v14.json": check([g.helper, d.moths, d.helper], ["", [], ""], "and without a moth: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")

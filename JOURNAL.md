@@ -7,6 +7,36 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 27. Home, the end of the road (version 25)
+- **What:** step 5c in ROADMAP.md, and players have it now. Past the Lantern Gate stands a house. Home opens with five moths, and all you have help there at once, in one garden around the house. It is the end the first line of the game promises.
+  - With fewer than five, the map says "Opens with 5 moths. You have 3." and the button leads to the page of moths.
+  - The house stands in the middle plot. Nothing grows there, and it counts as an edge, like stones. Its windows light up once there is enough glow for tonight, and go dark if the garden is lost.
+  - Lighting Home brings everyone home: the moths you have fly there along the road and circle the house from then on. The ones still missing wait at their places, and the map and the menu say how many. With all thirteen it says "Every moth is home."
+  - The menu has the house on its hill from then on, with your moths around it.
+- **Why five:** a reason to go back for wishes, and not a wall. Whoever has lit all fourteen places gets there by granting five of thirteen wishes, on any level.
+- **Balance:** it asks for 1.4 times the usual glow. Wins of the greedy bot, 200 games each and 120 for all thirteen:
+
+| Moths | Gentle | Steady | Wild |
+|---|---|---|---|
+| 5 | 81 | 23 | 10 |
+| 7 | 93 | 46 | 26 |
+| 9 | 97 | 67 | 55 |
+| 13 | 99 | 91 | 85 |
+
+  Elsewhere on the road the same bot wins 50 to 65% on Steady. So with five it is the hardest place, and every moth helps. With five, most gardens are lost on nights 4 and 5.
+- **The bots** play it in every Build, as "with 5" and "with 13", and must win 10 to 40% and 75 to 99% there. This time they won 22 and 96%, a little more with everyone than in the table, because there Luna waits for the last night. All other bots print the same numbers as before.
+- **The bot changed, not the rules:** with many moths it dug Sallow's pond on the first night, had only four seeds left and missed the 30 glow of night 1 in nearly half of all gardens with thirteen. A person would see that. It waits a night now. Bots with one moth play as before.
+- **No switch in `content.gd`,** because all of it was ready in one run.
+- **How:** a place in `PLACES` with "moths" is one where all help, and the number opens it. `road.gd` has small functions for the rest: `company`, `is_closed`, `rests_at`, `homecoming`. The path that led on from the last place is gone.
+- **Saves:** no new key, but a new place and a new letter for ground. `tests/saves/v25.json` is new, from the middle of a garden at Home with nine moths.
+- **For comparing pictures:** `light_road` in `screens.gd` starts chance anew, so a new place no longer changes what is dealt in all pictures after it. With that line in the old test too, only pictures with the map, the menu, the version number and the bot's garden with thirteen differ.
+- **Tested:** 55,000 random touches with restarts around Home, on both screen shapes, found nothing wrong. The new code was broken on purpose in 25 ways. Five went unnoticed at first: three have a check now, one is noticed only on the short screen, and one showed a condition that did nothing, now gone.
+- **Cost:** the map takes 243 draw calls at most, or 253 on a short phone, about as many as before. Its limit is 300. The busiest other screen takes 216.
+- **Look at:** `170_home_is_secret` to `185_everyone_is_home`.
+- **Not known:** whether people get five wishes granted, or give up before. Not tried on an old phone, and the few notes at the end were not listened to.
+- **Nothing promoted:** version 13 is 18 hours old only from 13:58 UTC on the 26th, version 14 from 16:37.
+- **Next:** entry 28 is a build run, and there is no big feature. Choose one first, see "Now" in ROADMAP.md.
+
 ## 26. Many moths on the screen, one after the other (version 24, nothing to see yet)
 - **What:** step 5b in ROADMAP.md, for the last garden past the Lantern Gate. The screen can show any number of moths in one garden, and lets you use every one of them.
   - Beside the pot, where one moth sits in other gardens, a small swarm waits. Those that rest are pale.

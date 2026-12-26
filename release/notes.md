@@ -1,2 +1,3 @@
-Nothing looks different this time. But a garden can now show many moths beside the pot, and lets you ask one after the other for help, up to all thirteen.
-You can't see that yet. It is for the last garden, past the Lantern Gate, which is still being made.
+The road leads home now. Past the Lantern Gate stands a house, and you can grow the garden around it once five moths have found you.
+All your moths help there at once. Tap them beside the pot, and choose who comes to you. It asks for more than any other garden, and every moth you bring makes it easier.
+Light it, and they move in.

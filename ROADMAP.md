@@ -8,26 +8,23 @@ Do these before anything else, one per run, whatever kind of run it is. Tick the
 - [x] **Make updates easy to get.** Players have it since version 22. The menu says when a new version is ready, and one tap closes the game and opens it again with the new version. The game also looks for updates when you come back to it. Entry 24 in JOURNAL.md says how, and what is known about restarting on Android.
 
 ## Now
-**Moths with a wish.** At every place on the road waits one moth that wants a certain garden: seven Choirbells, or all nine kinds, or no two of a kind side by side. Finish a garden there that grants it, and the moth flies along from then on. One moth at a time helps you, and each gives you something new to do. So there is a reason to go back to every lit place, the two ways at a fork lead to different helpers, and gardens stop looking alike. Chosen in entry 15 of JOURNAL.md, where the numbers are.
+**No big feature yet. The next build run chooses one,** splits it into steps here and takes the first. Entry 30 is a rethink, so a feature that starts with something small and playable fits best. The owner's two ideas under Later are good places to start: more plants along the road, and a plant that spreads and does harm. The question from entry 15 is open again for someone who has brought everyone home: what makes them start another garden?
 
-It takes the place of steps 4 and 5 of the road.
+## Later
+- From the owner, just an idea: more plants or modes, maybe unlocked along the road. Things to weigh: more kinds make it harder to get the seed you want, so players may need to choose which ones come along, and Magpie's wish counts on nine. Plants probably before modes.
+- From the owner, just an idea: a plant that spreads, and counts as negative glow or corrupts other plants, to make the game harder. Things to weigh: show where it spreads next, give ways to stop it, keep it to Wild and a few places so the calm stays, and maybe a reason to want it nearby. Strayberries spread already.
+- Another valley after Home, with its places and roads laid out anew. The map ends at the house now, `last()` in `road.gd` finds it.
+- Home for longer: the house is the one place on the map that could change with what you do, for example with every kind of moth, plant or level. Only if it lets you do something new.
+- After an update the menu says "This is version 22 now." and not what is new. A line about that would tell people what to try, but it needs a text in `game/`, because `release/notes.md` isn't in the pack.
+- Mirrorleaves are what the bots plant most, about 7 in a winning garden nearly everywhere. Wishes pull away from that. If people do the same, look at the plant itself.
+- Candlecaps are the weakest plant to take along almost everywhere, and with Hermit Lilies the hardest wish. Hermit Hill suits them best.
+- More ground, not tried yet: shade where plants glow half (a place for the ones that only help others), and brambles that give way once two plants grow beside them.
+- A Wide Moon on the last night is harder than the others at the Standing Stones (17 of 46 won, about 32 of 52 for the others), because stones leave few corners to touch.
 
-- [x] **1. The first moth.** Magpie at the Old Meadow wishes for all nine kinds, and can then trade two plants once a night (version 14, hidden).
-- [x] **2. The fork.** Brick waits at the Fallen Wall and Drinker at the Still Pond, and a page behind a button on the map shows everyone and lets you choose. Players have it since version 15.
-- [x] **3. On to the Moon Well.** Herald, Lackey, Footman and Luna at the next four places, and a page with room for everyone. Players have them since version 16.
-- [x] **4. The far road, up to Hermit Hill.** Ghost at the Green Barrows, Truelove at the Old Bells and Old Lady on Hermit Hill. Players have them since version 19.
-- [x] **4b. The rest of it.** Alchymist at the Mirror Court, Sallow on the Causeway and Emperor at the Lantern Gate. Players have them since version 20. The Elder Grove stays without a moth, unless an idea as good as these turns up. The page has room for two more.
-- [ ] **5. Home.** Past the Lantern Gate, once enough moths fly with you. One last garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises. Nobody sees it until 5c is done. The rules need no switch, because nothing in the game starts a garden with more than one moth yet. The way there on the map does.
-  - [x] **5a. Many helpers in the rules.** `helpers` in `rules.gd` is every moth in the garden with the last night it did something, and `helper` is the one you turned to. Done in entry 23, the numbers are below.
-  - [x] **5b. Many helpers on the screen.** Beside the pot waits a small swarm. A tap on it puts all your moths where the cards are, and a tap on one turns to it: from there everything works as with one moth, until it has helped. Nobody can see it yet, because no garden starts with more than one. Done in entry 26.
-  - [ ] **5c. The place and the end.** Its ground, when it opens, and what the map and the menu say once everyone is home. Seven nights, like every garden: with this many helpers they are long enough. Then the bots play it in every Build, as "with 5" and "with 13". What it needs:
-    - A place in `PLACES` with a switch in `content.gd`, and a way there from the Lantern Gate. No moth waits there and no plant needs to come along, but one can.
-    - `_new_run` in `main.gd` passes `[friend()]` to `r.start`. For this place it passes all of `data.moths`. The screen does the rest: `_many()` says whether there are several.
-    - The page about the moths says "One moth at a time comes along", and its last line looks at `helper` of the garden in progress.
-    - The end: `_draw_end` has the words, and all moths fly around in the garden already.
-    - `with_many` in `tests/screens.gd` starts a garden with several moths, and `152` to `168` show what it looks like.
+## About moths
+For whoever adds or changes one.
 
-**Many moths at once.** Wins of the greedy bot with moths picked by chance, on plain ground on Steady, if the garden asks for this many times the usual glow. 100 games each, 60 for all thirteen.
+**Many moths at once.** Wins of the greedy bot with moths picked by chance, on plain ground on Steady, if the garden asks for this many times the usual glow. 100 games each, 60 for all thirteen. Home has its own numbers, in entry 27 of JOURNAL.md.
 
 | Moths | 1.0 | 1.3 | 1.5 | 1.7 | 1.9 | Glow at the end |
 |---|---|---|---|---|---|---|
@@ -38,7 +35,7 @@ It takes the place of steps 4 and 5 of the road.
 | 11 | 92 | 89 | 66 | 50 | 38 | 855 |
 | 13 | 93 | 93 | 80 | 65 | 50 | 1056 |
 
-So "needs" around 1.4 or 1.5, and open from five moths or so. All thirteen are not too much, nobody has to leave any behind. No two of them together do much more than each alone. To find "needs" for new ground, let the bot play with a target of 0 and write down the glow of every night: then every "needs" can be worked out from the same games.
+All thirteen are not too much, nobody has to leave any behind. No two of them together do much more than each alone. To find "needs" for new ground, let the bot play with a target of 0 and write down the glow of every night: then every "needs" can be worked out from the same games.
 
 **Where two helps meet:** what belongs to a plant goes where it goes: its age, its thread, the moth on it. What belongs to a plot stays: ghosts and light. A ghost even stays over a new pond. When a plant goes away for good, its thread is gone and the moth on it needs another one.
 
@@ -113,15 +110,7 @@ Wishes that don't work: one plant that glows very much, or many that glow 20. Wa
 
 What nights ask for stays as it is. A helper is what makes Wild and the far places friendlier.
 
-## Later
-- From the owner, just an idea: more plants or modes, maybe unlocked along the road. Things to weigh: more kinds make it harder to get the seed you want, so players may need to choose which ones come along, and Magpie's wish counts on nine. Plants probably before modes.
-- From the owner, just an idea: a plant that spreads, and counts as negative glow or corrupts other plants, to make the game harder. Things to weigh: show where it spreads next, give ways to stop it, keep it to Wild and a few places so the calm stays, and maybe a reason to want it nearby. Strayberries spread already.
-- Another valley after Home, with its places and roads laid out anew.
-- After an update the menu says "This is version 22 now." and not what is new. A line about that would tell people what to try, but it needs a text in `game/`, because `release/notes.md` isn't in the pack.
-- Mirrorleaves are what the bots plant most, about 7 in a winning garden nearly everywhere. Wishes pull away from that. If people do the same, look at the plant itself.
-- Candlecaps are the weakest plant to take along almost everywhere, and with Hermit Lilies the hardest wish. Hermit Hill suits them best.
-- More ground, not tried yet: shade where plants glow half (a place for the ones that only help others), and brambles that give way once two plants grow beside them.
-- A Wide Moon on the last night is harder than the others at the Standing Stones (17 of 46 won, about 32 of 52 for the others), because stones leave few corners to touch.
-
 ## Done
+**Moths with a wish** (versions 14 to 25). At every place on the road but one waits a moth that wants a certain garden. Grant its wish, and it flies along and helps, one at a time, thirteen in all. Past the Lantern Gate stands the house: Home opens with five moths, all of them help there at once, and lighting it brings them home. A place in `PLACES` with "moths" is one where all help, and that number opens it. What was learned about wishes and helpers is under "About moths".
+
 **The road home** (versions 10 to 13). A map through a dark valley with fourteen places, each with ground of its own: stones, ponds, mounds and old plants. One plant comes along from garden to garden, and what grew at a place spreads into the land around it. New places go in `PLACES` in `game/content.gd`. The bots play every one, and `needs` is set so that the greedy bot wins 50 to 65% on Steady, with every kind of plant coming along in turn.

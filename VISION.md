@@ -4,7 +4,7 @@
 
 Every turn is one small, clear choice: which of three seeds, and where. The depth comes from how plants change each other. A good garden should feel like something you grew, and look like it too.
 
-The gardens lie along a road through a dark valley. Each one you finish is a light the moths can fly to, so garden by garden you bring them home. Every place on the road should ask for a different garden.
+The gardens lie along a road through a dark valley. Each one you finish is a light the moths can fly to, so garden by garden you bring them home. Every place on the road should ask for a different garden. It ends at your house, and there everyone you found helps at once.
 
 The moths are not a crowd. Each has a garden it dreams of, and one that finds it stays with you and helps with the next. No two help in the same way.
 
@@ -18,7 +18,7 @@ The moths are not a crowd. Each has a garden it dreams of, and one that finds it
 
 ## Directions worth exploring
 - More moons that bend one rule for a night (the first three came in version 8)
-- Moths with a wish: each wants a certain garden, and then flies along and helps (the big feature since entry 15)
+- Moths with a wish: each wants a certain garden, and then flies along and helps (thirteen of them since version 20, and a garden for all at the end of the road since version 25)
 - Ground that makes you garden differently (stones and ponds came in version 10, mounds and old plants in version 12)
 - A road worth traveling: choices between gardens, and something that comes along from one to the next (a plant does since version 11)
 - Planning ahead: seeing the next seeds (saving one came in version 3)

@@ -102,6 +102,7 @@ const GROUND := {
 	"#": {"name": "Stones", "text": "Stones count as an edge."},
 	"o": {"name": "Pond", "text": "Plants around a pond all touch."},
 	"^": {"name": "Mound", "text": "Mounds touch nothing."},
+	"H": {"name": "House", "text": "The house counts as an edge."},
 }
 
 ## Plants that were there long before you, by their letter in PLACES. They follow the same rules as any other.
@@ -117,9 +118,10 @@ const OLD_TEXT := "Old plants can't be dug up."
 ## Every place on the road is a garden with ground of its own. The first one is where the road starts.
 ## "to" is where it leads. "at" is its spot on the map: across from the left, and up from the bottom.
 ## "needs" is how many times the usual glow it asks for in the end. The bots set it,
-## with every kind of plant coming along in turn.
+## with every kind of plant coming along in turn. "about" is what to know before going there, if the ground doesn't say it all.
+## With "moths", all of yours help there at once, and the way is closed until you have that many.
 const PLACES := {
-	"meadow": {"name": "Old Meadow", "to": ["wall", "pond"], "at": Vector2(0.42, 0.0), "needs": 1.0,
+	"meadow": {"name": "Old Meadow", "to": ["wall", "pond"], "at": Vector2(0.42, 0.0), "needs": 1.0, "about": "A good place to begin.",
 		"ground": [".....", ".....", ".....", ".....", "....."]},
 	"wall": {"name": "Fallen Wall", "to": ["pillars"], "at": Vector2(0.1, 0.27), "needs": 0.91,
 		"ground": ["..#..", "..#..", ".....", "..#..", "..#.."]},
@@ -145,8 +147,10 @@ const PLACES := {
 		"ground": [".....", ".oo^.", ".o^o.", ".^oo.", "....."]},
 	"grove": {"name": "Elder Grove", "to": ["gate"], "at": Vector2(0.42, 2.12), "needs": 1.48,
 		"ground": [".....", ".E...", ".....", "...E.", "....."]},
-	"gate": {"name": "Lantern Gate", "to": [], "at": Vector2(0.64, 2.4), "needs": 1.05,
+	"gate": {"name": "Lantern Gate", "to": ["home"], "at": Vector2(0.64, 2.4), "needs": 1.05,
 		"ground": ["#.L.#", ".....", "L...L", ".....", "#.L.#"]},
+	"home": {"name": "Home", "to": [], "at": Vector2(0.36, 2.76), "needs": 1.4, "moths": 5, "about": "All your moths help here at once.\nThe house counts as an edge.",
+		"ground": [".....", ".....", "..H..", ".....", "....."]},
 }
 ## How much of "needs" counts each night. The ground hardly matters while the garden is small.
 const GROUND_COUNTS := [0.0, 0.0, 0.15, 0.7, 1.0, 1.0, 1.0]

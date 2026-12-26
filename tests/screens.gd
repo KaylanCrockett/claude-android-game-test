@@ -184,7 +184,7 @@ func land(place: String) -> float:
 	found.sort()
 	return found[found.size() / 2]
 
-## Is there room for wild plants around every place, and are they out of the way of beds, names and roads?
+## Is there room for wild plants around every place, and are they out of the way of beds, names, roads and the house?
 func wild_room() -> String:
 	var wrong := ""
 	var all := []
@@ -193,6 +193,7 @@ func wild_room() -> String:
 		if spots.size() < 4: wrong += "only %d around %s. " % [spots.size(), p]
 		all += spots
 	for i in all.size():
+		if all[i].distance_to(game.Road._house(game)) < game.Road._side(game) * 0.5 + 16: wrong += "one on the house. "
 		for k in i:
 			if all[i].distance_to(all[k]) < 32: wrong += "two at %s. " % all[i]
 		for p in game.C.PLACES:
@@ -321,7 +322,7 @@ func road() -> void:
 	# The whole road, lit.
 	light_road(game.C.PLACES.size())
 	game._to_road()
-	ensure(game.place == "gate", "with every place lit, the moths rest at the last")
+	ensure(game.place == "home", "with every place lit, the moths rest at the last")
 	await shot("26_road_lit")
 	var most := 0
 	for i in 8:
@@ -1496,6 +1497,123 @@ func choose_moth() -> void:
 	game.data.moths = []
 	game.data.helper = ""
 
+## How yellow the light in the windows of a house is, from 0 to 1. at is its middle, and r its size.
+func windows(at: Vector2, r: float) -> float:
+	await look()
+	var there := color(at + Vector2(-0.36, 0.22) * r)
+	return clampf(there.r - there.b, 0, 1)
+
+## The windows of the one in the garden.
+func garden_windows() -> float:
+	return await windows(plot(12) + Vector2(0, game.plot_size * 0.05), game.plot_size * 0.5)
+
+## The last place: closed without enough moths, then a garden where all of them help, and the end of the road.
+func home() -> void:
+	var all: Array = game.C.MOTHS.keys()
+	light_road(13)
+	game.data.moths = all.slice(0, 4)
+	game.data.helper = "brick"
+	game._to_road()
+	game.map_y = game.Road.reach(game)
+	var house: Vector2 = game.Road._house(game) + Vector2(0, game.map_y)
+	await shot("170_home_is_secret")
+	await touch(game.Road.spot(game, "home"))
+	ensure(game.place == "gate", "home is a secret until the gate is lit")
+	light_road(14)
+	game._to_road()
+	game.map_y = game.Road.reach(game)
+	game.data.level = "gentle"
+	await shot("171_home_closed")
+	ensure(game.place == "home" and in_view("home") and house.y > game.top + 104, "then the road leads there, and the house can be seen")
+	ensure(await windows(house, game.Road._side(game) * 0.5) < 0.1, "its windows are dark")
+	await press_go()
+	ensure(game.screen == "moths" and game.data.run.is_empty(), "four moths are too few, and the button shows where the others are")
+	await shot("172_way_home")
+	game.data.moths = all.slice(0, 5)
+	game._back()
+	await process_frame
+	await process_frame
+	await shot("173_home_open")
+	await press_go()
+	ensure(game.screen == "pack", "with five it can be tried, and a plant comes along as always")
+	await shot("174_pack_for_home")
+	await touch(packed(5))
+	await press_go()
+	var g: Object = game.r
+	ensure(g.place == "home" and g.helpers.keys() == all.slice(0, 5) and g.helper == "" and game._many(), "all five come along")
+	await create_timer(0.4).timeout
+	await shot("175_home_begins")
+	var corner: Vector2 = Vector2(-0.38, -0.38) * game.plot_size
+	var gap := color((plot(12) + plot(6)) / 2)
+	ensure(apart(gap, color(plot(12) + corner)) < 0.02 and apart(gap, color(plot(6) + corner)) > 0.05, "the house stands on the grass and not in a plot")
+	var left: int = g.seeds_left
+	await touch(game._card(0).get_center())
+	await touch(plot(12))
+	ensure(g.seeds_left == left and game.note_text == game.C.GROUND["H"].text, "a tap on the house says what it does, and plants nothing")
+	await touch(plot(7))
+	ensure(g.cells[7] != null, "around it seeds grow as anywhere")
+	ensure(game.said[1] == "Tap your moths, and one will help." and await garden_windows() < 0.1, "there isn't enough light for the windows yet")
+	g.cells[1] = {"k": "candle", "age": 0, "bonus": g.target() - 4}
+	await create_timer(1.5).timeout
+	ensure(game.shown_glow >= g.target() - 1 and await garden_windows() > 0.3, "they light up once there is enough for tonight")
+	await shot("176_enough_for_tonight")
+	game._to_moths()
+	await process_frame
+	ensure(game.data.run.helpers.has("brick"), "the moths help in the garden in progress")
+	game._to_menu()
+	game._continue()
+	g = game.r
+	ensure(g.place == "home" and g.helpers.size() == 5 and g.ground[12] == "H", "closing the game keeps all that")
+	await end_garden(false)
+	await create_timer(1.0).timeout
+	ensure(g.phase == "lost" and not game.data.road.has("home") and await garden_windows() < 0.1, "when the garden is lost the house stays dark")
+	await shot("177_home_lost")
+	await press_go()
+	g = game.r
+	ensure(g.place == "home" and g.night == 1 and g.helpers.size() == 5, "and trying again brings all of them again")
+	await end_garden(true)
+	await create_timer(3.0).timeout
+	ensure(g.phase == "won" and game.new_light and game.data.road.has("home"), "a finished garden lights the last place")
+	await shot("178_home_lit")
+	await press_go()
+	await create_timer(0.8).timeout
+	ensure(game.Road.walking(game) and in_view("home"), "everyone flies home along the road")
+	await shot("179_flying_home")
+	await create_timer(3.4).timeout
+	ensure(game.place == "home" and await windows(house, game.Road._side(game) * 0.5) > 0.3, "and then there is light in the house")
+	await shot("180_five_at_home")
+	game.data.moths = all.duplicate()
+	game.data.helper = "luna"
+	await create_timer(0.3).timeout
+	await shot("181_all_at_home")
+	var ring := range(13).map(func(i): return game.Road.spot(game, "home") + game.Road._ring(game, i, 13))
+	var seen := []
+	for at in ring: seen.append(await around(at))
+	game.data.moths = []
+	var gone := 0
+	for i in 13: gone += int(apart(seen[i], await around(ring[i])) > 0.1)
+	ensure(gone > 10, "all thirteen fly around the house (%d)" % gone)
+	game.data.moths = all.duplicate()
+	await touch(game.Road.spot(game, "gate"))
+	await shot("182_emperor_lives_at_home")
+	game._to_moths()
+	game.moth_at = "brick"
+	await shot("183_brick_lives_at_home")
+	game._to_menu()
+	await shot("184_menu_at_home")
+	ensure(await windows(Vector2(game.size.x / 2, game.top + (game.bottom - game.top) * 0.37 - 60), 112) > 0.3, "the house is on the menu from then on")
+	game._new_run("meadow")
+	ensure(game.r.helpers.keys() == ["luna"], "anywhere else, one moth at a time still helps")
+	# Once more, with all thirteen.
+	game._new_run("home", "elder")
+	await end_garden(true)
+	await create_timer(2.0).timeout
+	await shot("185_everyone_is_home")
+	ensure(not game.new_light and game.r.helpers.size() == 13, "it can be grown again, with everyone")
+	game.data.moths = []
+	game.data.helper = ""
+	game.data.road = {}
+
 ## Lights the first places on the road, each with a full garden, and leaves for the menu.
 func light_road(n: int) -> void:
 	game.data.road = {}
@@ -1507,6 +1625,7 @@ func light_road(n: int) -> void:
 		game.Road.remember(game.data.road, game.r)
 	game.data.run = {}
 	game.screen = "menu"
+	seed(1)  # So that a new place on the road doesn't change what is dealt in the pictures after this.
 
 func in_view(place: String) -> bool:
 	var y: float = game.Road.spot(game, place).y
@@ -1540,7 +1659,7 @@ func far_road() -> void:
 	for far in [4000.0, -4000.0]:
 		await touch(Vector2(300, 400), Vector2(300, 400 + far))
 		await create_timer(0.1).timeout
-		ensure(game.map_y == (game.Road.reach(game) if far > 0 else 0.0) and in_view("gate" if far > 0 else "meadow"), "it stops at the %s of the road" % ("end" if far > 0 else "start"))
+		ensure(game.map_y == (game.Road.reach(game) if far > 0 else 0.0) and in_view("home" if far > 0 else "meadow"), "it stops at the %s of the road" % ("end" if far > 0 else "start"))
 	# Move the pond behind the closer look, and try to tap it there.
 	game.map_y += game.bottom - 340 - game.Road.spot(game, "pond").y
 	var place_was: String = game.place
@@ -1856,6 +1975,7 @@ func _go() -> void:
 	await finish("gentle", "8_won")
 	ensure(game.data.best.gentle.night == 8, "a finished garden is remembered")
 	await swarm()
+	await home()
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")

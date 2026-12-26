@@ -17,6 +17,7 @@ const PALE := Color("a4b7ff")      # What is left of a plant. Blue, because a Mi
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
 const ROCK := Color("707a9c")
+const ROOF := Color("a8584f")
 const WATER := Color("2b5c94")
 const GRASS := Color("2c4d52")     # Mounds.
 const MOSS := Color("233f45")      # Under old plants.
@@ -189,6 +190,16 @@ static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 
 static func stones(c: CanvasItem, at: Vector2, r: float, turn: int) -> void:
 	_show(c, "stones" if turn % 2 == 0 else "stones2", at, r)
+
+## The house at the end of the road. "warm" is how much light there is in its windows, from 0 to 1. Smoke goes up with it.
+static func house(c: CanvasItem, at: Vector2, r: float, t: float, warm: float) -> void:
+	if warm > 0:
+		glow(c, at + Vector2(0, 0.15) * r, r * 2.3, HUE.candle, 0.75 * warm)
+		for i in 3:
+			var q := fmod(t * 0.2 + i / 3.0, 1.0)
+			dot(c, at + Vector2(0.4 + sin(t * 0.7 + i * 2.0) * 0.16 * q, -0.95 - 0.75 * q) * r, (0.08 + 0.12 * q) * r, Color(0.8, 0.83, 0.95, 0.4 * warm * sin(q * PI)))
+	_show(c, "house", at, r)
+	if warm > 0: _show(c, "windows", at, r, Color(1, 1, 1, warm))
 
 ## Light that wanders over the water.
 static func ripples(c: CanvasItem, at: Vector2, r: float, t: float) -> void:
@@ -469,6 +480,24 @@ static func _draw(p: Pen, name: String) -> void:
 				p.oval(at + Vector2(-0.12, -0.3) * q[1], q[1] * Vector2(0.55, 0.42), 0, ROCK.lightened(0.16))
 			p.oval(Vector2(-0.5 * s, 0.42), Vector2(0.24, 0.12), 0.2 * s, STEM)
 			p.oval(Vector2(0.36 * s, -0.1), Vector2(0.2, 0.09), 0, STEM.lightened(0.1))
+		"house":
+			var wall := Color("9a8d86")
+			p.shape([Vector2(0.28, -0.94), Vector2(0.52, -0.94), Vector2(0.52, -0.4), Vector2(0.28, -0.4)], wall.darkened(0.35))
+			p.shape([Vector2(-0.68, -0.16), Vector2(0.68, -0.16), Vector2(0.68, 0.72), Vector2(-0.68, 0.72)], wall)
+			p.shape([Vector2(-0.68, -0.1), Vector2(0.68, -0.1), Vector2(0.68, 0.04), Vector2(-0.68, 0.04)], wall.darkened(0.3))
+			p.shape([Vector2(-0.94, -0.04), Vector2(-0.5, -0.74), Vector2(0.5, -0.74), Vector2(0.94, -0.04)], ROOF, 1.0)
+			for q in [[0.8, -0.24], [0.66, -0.46]]: p.stroke([Vector2(-q[0], q[1]), Vector2(q[0], q[1])], 0.035, ROOF.darkened(0.3))
+			p.shape([Vector2(-0.17, 0.72), Vector2(-0.17, 0.28), Vector2(-0.1, 0.19), Vector2(0.1, 0.19), Vector2(0.17, 0.28), Vector2(0.17, 0.72)], Color("5b3d42"))
+			for s in [-1.0, 1.0]:
+				p.shape([Vector2(0.27 * s, 0.14), Vector2(0.57 * s, 0.14), Vector2(0.57 * s, 0.46), Vector2(0.27 * s, 0.46)], Color("2b3156"), 1.0)
+				for q in [[0.3, 0.17], [0.5, 0.2], [0.68, 0.15]]: p.dot(Vector2(q[0] * s, 0.74), q[1], STEM.darkened(0.15) if q[0] == 0.5 else STEM)
+		"windows":
+			var light := Color("ffe08a")
+			p.oval(Vector2(0, 0.34), Vector2(0.075, 0.075), 0, light)
+			for s in [-1.0, 1.0]:
+				p.shape([Vector2(0.27 * s, 0.14), Vector2(0.57 * s, 0.14), Vector2(0.57 * s, 0.46), Vector2(0.27 * s, 0.46)], light, 1.0)
+				p.stroke([Vector2(0.42 * s, 0.13), Vector2(0.42 * s, 0.47)], 0.035, Color("8a5a3c"))
+				p.stroke([Vector2(0.26 * s, 0.3), Vector2(0.58 * s, 0.3)], 0.035, Color("8a5a3c"))
 		"moss":
 			for q in [[-0.66, 0.68, 0.2], [-0.34, 0.78, 0.24], [0.02, 0.8, 0.2], [0.36, 0.77, 0.25], [0.7, 0.68, 0.19]]:
 				p.dot(Vector2(q[0], q[1]), q[2], STEM.darkened(0.2))

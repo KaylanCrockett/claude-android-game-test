@@ -179,7 +179,7 @@ func _move_moon(dt: float) -> void:
 ## A garden at a place on the road, with a plant from the last one, or a garden of its own.
 func _new_run(where := "", along := "") -> void:
 	r = Rules.new()
-	r.start(randi(), data.level, where, along, [friend()])
+	r.start(randi(), data.level, where, along, Road.company(where, data))
 	data.played += 1
 	_enter()
 
@@ -473,6 +473,8 @@ func _end_dusk() -> void:
 	if r.phase == "won" and r.place != "":
 		new_light = not data.road.has(r.place)
 		new_best = Road.remember(data.road, r) and not new_light
+		if new_light and r.place == Road.last():
+			for i in 6: _note_later(0.7 + i * 0.22, [3, 5, 7, 8, 7, 10][i])
 		# Not just the wisher: even the very first garden can be one that a moth wished for.
 		var moth := Road.waiting(r.place, data)
 		if moth != "" and r.grants(moth):
@@ -869,14 +871,20 @@ func _draw_menu() -> void:
 	var mid := size.x / 2
 	var h := bottom - top
 	_text("Gloam Garden", Vector2(mid, top + h * 0.09), 82)
-	_text("Grow enough light to guide the moths home.", Vector2(mid, top + h * 0.09 + 68), 29, DIM)
+	# Once the end of the road is lit, the house stands on the hill, and whoever was found flies around it.
+	var home: bool = data.road.has(Road.last())
+	_text(Road.homecoming(data) if home else "Grow enough light to guide the moths home.", Vector2(mid, top + h * 0.09 + 68), 29, DIM)
 	var kinds := ["hermit", "choir", "candle", "huddle", "elder"]
 	var ground := top + h * 0.37
 	draw_circle(Vector2(mid, ground + 560), 520, SOIL, true, -1.0, true)
-	Art.plants(self, range(5).map(func(i): return [kinds[i], Vector2(mid + (i - 2) * 122.0, ground - 26 + absf(i - 2) * 13), 72 + (2 - absi(i - 2)) * 8, sin(t * 0.9 + i), 1.0, ""]))
-	Art.moths(self, range(3).map(func(i):
-		var a: float = t * (0.35 + i * 0.07) + i * 2.1
-		return [Vector2(mid + cos(a) * (170 + i * 40), ground - 150 + sin(a * 1.7) * 46), 17, t + i, 0.9]))
+	if home: Art.house(self, Vector2(mid, ground - 60), 112, t, 1.0)
+	var across := [-285.0, -168.0, 0.0, 168.0, 285.0] if home else [-244.0, -122.0, 0.0, 122.0, 244.0]
+	Art.plants(self, range(5).filter(func(i): return i != 2 or not home).map(func(i): return [kinds[i], Vector2(mid + across[i], ground - 26 + absf(i - 2) * 13), 72 + (2 - absi(i - 2)) * 8, sin(t * 0.9 + i), 1.0, ""]))
+	var way := func(i):
+		var a: float = t * (0.35 + i % 4 * 0.07) + i * 2.1
+		return Vector2(mid + cos(a) * (170 + i % 4 * 40), ground - 150 + sin(a * 1.7) * 46)
+	if home: Art.friends(self, range(Road.found(data).size()).map(func(i): return [Road.found(data)[i], way.call(i), 27, t + i, 1.0, true]))
+	else: Art.moths(self, range(3).map(func(i): return [way.call(i), 17, t + i, 0.9]))
 	var y := bottom - 560.0
 	var wide := Rect2(60, y, size.x - 120, 104)
 	if not data.run.is_empty():
@@ -1033,7 +1041,7 @@ func _draw_board() -> void:
 		elif i in fresh: edge = Color(Art.MOON.harvest, 0.7)
 		var lit: float = beams.get(i % 5, 0.0)
 		Road.draw_plot(self, cell, ground[i], edge, lit * (_arriving() if won else 1.0))
-	Road.draw_ground(self, board, ground)
+	Road.draw_ground(self, board, ground, _warmth())
 	for i in dawn_runs.size():
 		var out := (t - dawn_at - _run_time(i)) / RUN
 		var fade := clampf(DAWN - (t - dawn_at), 0, 1)
@@ -1144,6 +1152,10 @@ func _draw_board() -> void:
 			if won: moths.append([home + Vector2(sin(a) * 0.46, sin(a * 1.7 + i) * 0.3) * far * plot_size, 13, t * 0.35 + i, 1.0])
 			elif since < 3.5: moths.append([home + Vector2(sin(a * 3.0) * 30 * far, -26 * since * since), 13, t * 0.6 + i, 1.0 - since / 3.5])
 	Art.moths(self, moths)
+
+## How much light there is in the windows of the house: they light up once there is enough for tonight.
+func _warmth() -> float:
+	return smoothstep(0.92, 1.0, shown_glow / r.target()) if r.phase != "lost" else 0.0
 
 ## Every two plots side by side where a plant touches the water.
 func _shores() -> Array:
@@ -1506,6 +1518,11 @@ func _draw_end() -> void:
 	elif not won: lines.push_front("%d glow short on night %d." % [r.target() - r.last_glow, r.night])
 	elif not new_best: lines = ["Your best on %s is %d glow." % [level, int(data.best.get(r.difficulty, {}).get("glow", r.last_glow))]]
 	var title := ("The moths can rest here" if r.place != "" else "Every moth is home") if won else "The moths lost their way"
+	if won and r.place == Road.last():
+		var all := Road.found(data).size() == C.MOTHS.size()
+		title = "Every moth is home" if all else "The moths are home"
+		if new_light: lines = ["You grew enough light to guide them."]
+		if not all: lines.append(Road.homecoming(data))
 	if new_friend != "":
 		var moth = C.MOTHS[new_friend]
 		title = "%s flies with you now" % moth.name
