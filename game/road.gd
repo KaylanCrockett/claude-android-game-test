@@ -111,23 +111,27 @@ static func behind(lit: Dictionary) -> Dictionary:
 	var kept: Dictionary = lit.get(newest(lit), {})
 	return {} if planted(kept).is_empty() else kept
 
-## The kind of every plant in a garden from the map.
+## The kind of every plant in a garden from the map. Weeds don't count: they stay where they are.
 static func planted(kept: Dictionary) -> Array:
-	return kept.get("cells", []).filter(func(k): return C.PLANTS.has(k))
+	return kept.get("cells", []).filter(func(k): return C.PLANTS.has(k) and k != C.WEED)
+
+## What grows in a plot of this ground before anyone has planted there, or "".
+static func grown(letter: String) -> String:
+	return C.WEED if letter == Rules.WEEDY else C.OLD[letter].k if C.OLD.has(letter) else ""
 
 # --- Drawing -----------------------------------------------------------------
 
 ## One plot to plant on, or the bed of an old plant. lit is how much moonlight falls on it, from 0 to 1.
 static func draw_plot(m: Control, cell: Rect2, letter: String, edge := Color.TRANSPARENT, lit := 0.0) -> void:
 	if letter in [Rules.STONE, Rules.POND, Rules.HOUSE]: return
-	var col: Color = {Rules.SOIL: m.SOIL, Rules.MOUND: Art.GRASS}.get(letter, Art.MOSS).lerp(m.SOIL_LIT, lit)
+	var col: Color = {Rules.SOIL: m.SOIL, Rules.WEEDY: m.SOIL, Rules.RICH: Art.LOAM, Rules.MOUND: Art.GRASS}.get(letter, Art.MOSS).lerp(m.SOIL_LIT, lit)
 	var side := cell.size.x
 	if letter == Rules.MOUND:
 		m._box(Rect2(cell.position + Vector2(0, side * 0.05), cell.size), Art.GRASS.darkened(0.45), int(side / 2))
 		m._box(Rect2(cell.position, cell.size - Vector2(0, side * 0.03)), col, int(side / 2), edge if edge.a > 0 else Art.GRASS.lightened(0.12))
 	else: m._box(cell, col, int(side * 0.17), edge)
 
-## Stones, water and the house, for a garden of any size. "warm" is for its windows, see Art.house.
+## Stones, water, crumbs of rich soil and the house, for a garden of any size. "warm" is for its windows, see Art.house.
 static func draw_ground(m: Control, board: Rect2, ground: String, warm := 0.0) -> void:
 	if ground == Rules.PLAIN: return
 	var step := board.size.x / 5.0
@@ -143,6 +147,7 @@ static func draw_ground(m: Control, board: Rect2, ground: String, warm := 0.0) -
 	for i in 25:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step
 		if ground[i] == Rules.STONE: Art.stones(m, at, step * 0.4, i)
+		elif ground[i] == Rules.RICH: Art.loam(m, at, step * 0.42, i % 2 == 0)
 		elif ground[i] == Rules.POND: Art.ripples(m, at, step * 0.4, m.t + i * 1.7)
 		elif ground[i] == Rules.HOUSE: Art.house(m, at + Vector2(0, step * 0.05), step * 0.5, m.t, warm)
 
@@ -156,7 +161,7 @@ static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chos
 	var plants := []
 	for i in 25:
 		var old := C.OLD.has(ground[i])
-		var kind: String = cells[i] if i < cells.size() else C.OLD[ground[i]].k if old else ""
+		var kind: String = cells[i] if i < cells.size() else grown(ground[i])
 		if not C.PLANTS.has(kind): continue
 		var plant := [kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3, "old" if old else ""]
 		if i < others.size() and C.PLANTS.has(others[i]): plants.append_array(Art.pair(plant, others[i]))
@@ -388,10 +393,10 @@ static func _draw_place(m: Control, p: String, lit: Dictionary, side: float) -> 
 	var ground := ground_of(p, lit)
 	var cells: Array = lit.get(p, {}).get("cells", [])
 	Art.dots(m, "bed %s %s %s" % [bed, ground, cells], func(): return range(25).map(func(i):
-		var col: Color = {Rules.STONE: Art.ROCK, Rules.POND: Art.WATER.lightened(0.15), Rules.MOUND: Art.GRASS.lightened(0.25), Rules.HOUSE: Art.ROOF}.get(ground[i], m.SOIL_EDGE)
-		if C.OLD.has(ground[i]): col = Art.HUE[C.OLD[ground[i]].k]
+		var col: Color = {Rules.STONE: Art.ROCK, Rules.POND: Art.WATER.lightened(0.15), Rules.MOUND: Art.GRASS.lightened(0.25), Rules.HOUSE: Art.ROOF, Rules.RICH: Art.LOAM.lightened(0.15)}.get(ground[i], m.SOIL_EDGE)
+		if grown(ground[i]) != "": col = Art.HUE[grown(ground[i])]
 		if i < cells.size() and C.PLANTS.has(cells[i]): col = Art.HUE[cells[i]]
-		return [bed.position + (Vector2(i % 5, i / 5) * 0.8 / 5 + Vector2(0.18, 0.18)) * side, side * (0.075 if C.OLD.has(ground[i]) else 0.06), col]))
+		return [bed.position + (Vector2(i % 5, i / 5) * 0.8 / 5 + Vector2(0.18, 0.18)) * side, side * (0.075 if grown(ground[i]) != "" else 0.06), col]))
 	var sign := _name_box(m, p)
 	m._box(sign, Color(m.SKY, 0.75), 16)
 	m._text(C.PLACES[p].name, sign.get_center(), 25, m.INK if m.place == p else m.DIM)
@@ -455,7 +460,7 @@ static func draw_pack(m: Control) -> void:
 	m._text("Which plant comes along?", Vector2(m.size.x / 2, bed.position.y - 36), 38, m.INK)
 	_draw_bed(m, bed, kept.ground, kept.cells, m.along_at, kept.get("with", []))
 	for i in 25:
-		if C.PLANTS.has(kept.cells[i]): m.areas.append([Rect2(bed.position + Vector2(i % 5, i / 5) * side / 5, Vector2(side, side) / 5), m.note.bind(C.OLD_TEXT) if C.OLD.has(kept.ground[i]) else m._pick_traveler.bind(i)])
+		if C.PLANTS.has(kept.cells[i]): m.areas.append([Rect2(bed.position + Vector2(i % 5, i / 5) * side / 5, Vector2(side, side) / 5), m.note.bind(C.OLD_TEXT) if C.OLD.has(kept.ground[i]) else m.note.bind(C.WEED_TEXT) if kept.cells[i] == C.WEED else m._pick_traveler.bind(i)])
 	m._button(Rect2(22, foot, 170, 110), "Back", m._back, false, 34)
 	if m.along_at < 0:
 		m._text("Tap one in your garden.", Vector2(m.size.x / 2, foot - 88), 30, m.DIM)

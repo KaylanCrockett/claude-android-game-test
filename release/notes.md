@@ -1,3 +1,3 @@
-The road leads home now. Past the Lantern Gate stands a house, and you can grow the garden around it once five moths have found you.
-All your moths help there at once. Tap them beside the pot, and choose who comes to you. It asks for more than any other garden, and every moth you bring makes it easier.
-Light it, and they move in.
+There is a second way on from the Ford, to a place called Murk Hollow. Murkweed grows there. It takes light instead of giving it, and every night it spreads.
+You can't dig it up, but you can close it in: with no bare plot beside it, it withers overnight. Where it stood the soil is rich, and whatever you plant there glows more.
+If you have been past the Ford already, the Hollow is open on your map now.

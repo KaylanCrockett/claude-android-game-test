@@ -1397,7 +1397,7 @@ func overnight() -> void:
 	await create_timer(0.3).timeout
 	await next_night()
 	# A bare plot beside the Strayberry gets a new one, between it and the Hermit Lily.
-	ensure(g.night == 3 and game.dawn_runs == [[17, 16]] and game.pops[16] > game.t, "a runner sets out to a new Strayberry")
+	ensure(g.night == 3 and game.dawn_runs == [[17, 16, "stray"]] and game.pops[16] > game.t, "a runner sets out to a new Strayberry")
 	ensure(game._dawning() and game.dawn_was[3] == 3 and g.glows()[3] == 5, "the numbers still know the last night")
 	ensure(game.dawn_was[11] == 7 and game.dawn_gain == g.total() - game.dawn_was.reduce(func(a, b): return a + b) and game.dawn_gain != 0, "a charm that was just kept is not what grew")
 	ensure(g.ripe == 2 and game.t < game.helped_at + game.FLIGHT, "the moth flies to the pot")
@@ -1510,7 +1510,7 @@ func garden_windows() -> float:
 ## The last place: closed without enough moths, then a garden where all of them help, and the end of the road.
 func home() -> void:
 	var all: Array = game.C.MOTHS.keys()
-	light_road(13)
+	light_road(14)
 	game.data.moths = all.slice(0, 4)
 	game.data.helper = "brick"
 	game._to_road()
@@ -1519,7 +1519,7 @@ func home() -> void:
 	await shot("170_home_is_secret")
 	await touch(game.Road.spot(game, "home"))
 	ensure(game.place == "gate", "home is a secret until the gate is lit")
-	light_road(14)
+	light_road(15)
 	game._to_road()
 	game.map_y = game.Road.reach(game)
 	game.data.level = "gentle"
@@ -1614,6 +1614,154 @@ func home() -> void:
 	game.data.helper = ""
 	game.data.road = {}
 
+## The place where weeds grow: what they are, closing them in, and what the night does to them.
+func murk() -> void:
+	light_road(6)
+	game._to_road()
+	ensure(game.place == "well", "the road goes on to the Moon Well")
+	await create_timer(0.1).timeout
+	await touch(game.Road.spot(game, "hollow"))
+	ensure(game.place == "hollow" and game.Road.is_open("hollow", game.data.road), "and there is another way")
+	await create_timer(0.3).timeout
+	await shot("190_hollow_on_the_map")
+	var step: float = (game.Road.LOOK - 72) / 5
+	var bed := Vector2(22 + 18, game.bottom - 134 - game.Road.LOOK + 36)
+	ensure(apart(color(bed + Vector2(0.14, 0.14) * step), color(bed + Vector2(2.14, 0.14) * step)) < 0.06, "a weed stands on plain soil and not on moss")
+	await press_go()
+	await touch(packed(1))
+	await shot("191_pack_for_the_hollow")
+	game.data.seen = ["pot"]
+	await press_go()
+	var g: Object = game.r
+	ensure(g.place == "hollow" and range(25).filter(g.is_weed) == [0, 4, 20, 24], "a weed grows in every corner")
+	await shot("192_murkweed")
+	ensure(color(game._in_plot(4, 0.86, 0.3)).get_luminance() < color(game._in_plot(2, 0.86, 0.3)).get_luminance() - 0.005, "it is darker around a weed, not brighter")
+	var small: Color = await around(game._in_plot(1, 0.5, 0.6))
+	ensure(small.b > small.g and apart(small, await around(game._in_plot(2, 0.5, 0.6))) > 0.05, "a small weed shows where it will spread")
+	await touch(plot(4))
+	ensure(game.armed == 4 and game.said[0] == "Murkweed" and game.said[1] == game.C.PLANTS.murk.text, "a tap on one says what it does")
+	await shot("193_what_it_does")
+	g.saved = ""
+	g.home = game.Rules.NOWHERE
+	g.offer = ["huddle", "wall", "candle"]
+	var before: Dictionary = g.to_dict()
+	await touch(game._card(0).get_center())
+	await touch(plot(4))
+	ensure(game.note_text == game.C.WEED_TEXT and g.to_dict() == before, "a seed can't replace it")
+	await touch(game._card(0).get_center(), plot(4) + Vector2(0, game.DRAG_LIFT))
+	ensure(g.to_dict() == before, "nor can one that is dragged there")
+	game.note_until = 0.0
+	await touch(game._card(1).get_center())
+	await touch(plot(1))
+	ensure(g.withering().is_empty() and g.runners()[0] == [0, 5], "with one way left, it will go there")
+	g.offer = ["huddle", "wall", "candle"]
+	await touch(game._card(1).get_center())
+	game._down(plot(5))
+	await process_frame
+	await process_frame
+	ensure(game._planned(g.withering) == [0] and g.withering().is_empty() and game.said[1] == "The murkweed is closed in.", "a seed held over the last bare plot shows that this closes it in")
+	await shot("194_closing_it_in")
+	ensure(apart(color(game._in_plot(0, 0.2, 0.2)), game.LEAF) < 0.2 and apart(color(game._in_plot(4, 0.2, 0.2)), game.LEAF) > 0.5, "a green star says which weed will wither")
+	ensure(range(225).any(func(i): return apart(color(game._in_plot(4, 0.8, 0.82) + Vector2(i % 15 - 7, i / 15 - 7) * 1.5), game.ROSE) < 0.15), "what it takes is written in red")
+	ensure(game._planned(g.total) < 0 and apart(color(Vector2(34, game.top + 159)), game.SOIL) < 0.06, "less than nothing fills no bar")
+	game._up(plot(5))
+	ensure(g.withering() == [0], "and it does")
+	g.offer = ["huddle", "wall", "candle"]
+	await touch(game._card(2).get_center())
+	await touch(plot(3))
+	g.seeds_left = 1
+	await touch(game._card(0).get_center())
+	await touch(plot(12))
+	ensure(g.phase == "dusk" and not 0 in game.dusk_order and 1 in game.dusk_order, "at dusk no moth comes to a weed")
+	await create_timer(0.3).timeout
+	ensure(game.shown_glow == [0, 4, 20, 24].reduce(func(sum, i): return sum + g.glows()[i], 0) and game.shown_glow < 0, "the glow it takes comes first (%d)" % game.shown_glow)
+	await shot("195_dusk_with_weeds")
+	while g.phase == "dusk": await process_frame
+	await create_timer(game.SETTLE + 0.1).timeout
+	ensure(g.last_glow == g.total(), "and the rest as always")
+	await next_night()
+	ensure(g.cells[0] == null and g.ground[0] == game.Rules.RICH and game.dawn_gone == [0], "the one that was closed in is gone, and leaves rich soil")
+	ensure(game.dawn_runs == [[4, 9, "murk"], [20, 15, "murk"], [24, 19, "murk"]], "the others spread")
+	while game.t < game.dawn_at + 0.45: await process_frame
+	await shot("196_withering")
+	var going: Color = await around(plot(0))
+	game.dawn_gone = []
+	await process_frame
+	ensure(apart(going, await around(plot(0))) > 0.05, "it can be seen withering")
+	game.dawn_gone = [0]
+	while game.t < game.dawn_at + 1.4: await process_frame
+	await shot("197_rich_soil")
+	await create_timer(game.DAWN).timeout
+	await process_frame
+	ensure(game.said[1] == game.C.GROUND["+"].text, "what rich soil does is said until something grows there")
+	var dark: Color = await around(plot(6) + Vector2(0.36, 0.36) * game.plot_size)
+	ensure(apart(await around(plot(0) + Vector2(0.36, 0.36) * game.plot_size), dark) > 0.12, "it looks different from other soil")
+	await touch(plot(0))
+	ensure(game.note_text == game.C.GROUND["+"].text, "and says so when tapped")
+	g.offer = ["candle", "wall", "huddle"]
+	await touch(game._card(0).get_center())
+	await touch(plot(0))
+	ensure(g.charms == ["warm_soil"] and g.glows()[0] == 7 + 4 and "rich" in game.data.seen, "a Candlecap glows 4 more there, and nothing more needs to be said")
+	# A patch with one bare plot left, and moths that want nothing to do with it.
+	g.invite(["magpie", "truelove", "brick", "ghost"])
+	g.night = 4
+	for i in [2, 6, 7, 8, 11, 13, 14, 16, 17, 21, 22]: g.cells[i] = {"k": ["huddle", "gossip", "lantern"][i % 3], "age": 1, "bonus": 0}
+	g.cells[23] = {"k": "murk", "age": 0, "bonus": 0}
+	g.cells[18] = {"k": "murk", "age": 0, "bonus": 0}
+	g.cells[10] = null
+	ensure(g.withering() == [4, 9, 18, 19, 23, 24] and g.runners() == [[15, 10]], "two patches are closed in, and the third has one plot left")
+	g.helper = "magpie"
+	await touch(plot(9), plot(10))
+	ensure(g.is_weed(9) and g.cells[10] == null, "it can't be carried away")
+	g.helper = "truelove"
+	game.note_until = 0.0
+	await touch(plot(7), plot(9))
+	ensure(g.ties.is_empty() and game.note_text == "No moth will touch murkweed.", "or be tied to anything")
+	game.note_until = 0.0
+	g.invite([])
+	await touch(plot(12))
+	await shot("198_three_patches")
+	# With the last seed of a garden, and then on the map.
+	for i in 25:
+		if g.can_grow(i): g.cells[i] = {"k": "elder", "age": 4, "bonus": 9}
+	g._lay("+..++.......+...........+")
+	g.offer = ["candle"]
+	g.night = 7
+	g.seeds_left = 1
+	await touch(game._card(0).get_center(), plot(12) + Vector2(0, game.DRAG_LIFT))
+	if g.phase == "plant":
+		game.armed = 12
+		game.picked = 0
+		game._plant(12)
+	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	await create_timer(game.SETTLE + 1.5).timeout
+	ensure(g.phase == "won" and game.new_light and game.data.best.get(g.difficulty, {}).get("glow", 0) != g.last_glow, "the garden can be finished with weeds in it, and is no record")
+	await shot("199_hollow_lit")
+	await press_go()
+	await create_timer(game.Road.WALK + game.Road.BLOOM + 1.0).timeout
+	await touch(game.Road.spot(game, "hollow"))
+	await shot("200_hollow_on_the_map_lit")
+	ensure(game.Road.ground_of("hollow", game.data.road).count("+") == 5 and not "murk" in game.Road.planted(game.data.road.hollow), "the map keeps the rich soil, and no weed grows on into the land")
+	await touch(game.Road.spot(game, "well"))
+	await press_go()
+	await touch(packed(9))
+	ensure(game.screen == "pack" and game.along_at < 0 and game.note_text == game.C.WEED_TEXT, "a weed doesn't come along")
+	await shot("201_weeds_stay")
+	# Without rich soil the ground is plain, but it is no garden to compare with others.
+	game.data.best = {}
+	game._new_run("hollow")
+	game.note_until = 0.0
+	await create_timer(0.1).timeout
+	ensure(game.said == ["Murk Hollow", game.C.PLACES.hollow.about], "without a plant that came along, the first line is about the weeds")
+	game.r.night = 2
+	game.r.seeds_left = 1
+	game.picked = 0
+	game._plant(12)
+	while game.r.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	ensure(game.r.phase == "lost" and game.r.ground == game.Rules.PLAIN and game.data.best.is_empty(), "a lost garden with weeds is no record either")
+	game._to_menu()
+	game.data.road = {}
+
 ## Lights the first places on the road, each with a full garden, and leaves for the menu.
 func light_road(n: int) -> void:
 	game.data.road = {}
@@ -1690,7 +1838,7 @@ func far_road() -> void:
 	ensure(game.r.glows()[6] == 9 and game.r.glows()[7] == 1, "a plant on a mound touches nothing")
 	await shot("33_mounds")
 	# Old plants.
-	light_road(9)
+	light_road(10)
 	game._to_road()
 	await touch(game.Road.spot(game, "court"))
 	await press_go()
@@ -1976,6 +2124,7 @@ func _go() -> void:
 	ensure(game.data.best.gentle.night == 8, "a finished garden is remembered")
 	await swarm()
 	await home()
+	await murk()
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")

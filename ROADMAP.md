@@ -8,11 +8,18 @@ Do these before anything else, one per run, whatever kind of run it is. Tick the
 - [x] **Make updates easy to get.** Players have it since version 22. The menu says when a new version is ready, and one tap closes the game and opens it again with the new version. The game also looks for updates when you come back to it. Entry 24 in JOURNAL.md says how, and what is known about restarting on Android.
 
 ## Now
-**No big feature yet. The next build run chooses one,** splits it into steps here and takes the first. Entry 30 is a rethink, so a feature that starts with something small and playable fits best. The owner's two ideas under Later are good places to start: more plants along the road, and a plant that spreads and does harm. The question from entry 15 is open again for someone who has brought everyone home: what makes them start another garden?
+**Murkweed: something in the garden that isn't on your side.** From the owner's idea of a plant that spreads and does harm. Until version 26 a garden only ever got better, and every moth makes it easier still. Entry 28 in JOURNAL.md says why the rule is what it is.
+
+The rule: a weed takes 4 glow, can't be dug up, and every night one more grows beside each. A patch with no bare plot beside it withers overnight, and leaves rich soil, where whatever grows glows 4 more. It is meant as a danger and a chance. The bots show only the danger so far, see "Not solved" there.
+
+- [x] 1. The rule, and one place where it grows: Murk Hollow, a second way on from the Ford. Players have it since version 26.
+- [ ] 2. More of it, somewhere people choose it. Two ways to try: a level past Wild with weeds at every place, or the murk creeping back over the road once Home is lit, so that every place can be freed again. The second answers "what makes them start another garden?" for those who brought everyone home. Try with bots how many weeds a place can bear, and where: four in the corners are easy to close in, four near the middle lost nearly every game with the usual needs. "first" in `PLACES` lets a garden start slowly.
+- [ ] 3. Something that wants weeds. For example a moth for the Hollow, or a plant that only grows on rich soil and comes along home from there. That one could be the first of the owner's plants to find along the road.
+
+Entry 30 is a rethink and may choose otherwise. Then finish it as one place, which it can stay.
 
 ## Later
 - From the owner, just an idea: more plants or modes, maybe unlocked along the road. Things to weigh: more kinds make it harder to get the seed you want, so players may need to choose which ones come along, and Magpie's wish counts on nine. Plants probably before modes.
-- From the owner, just an idea: a plant that spreads, and counts as negative glow or corrupts other plants, to make the game harder. Things to weigh: show where it spreads next, give ways to stop it, keep it to Wild and a few places so the calm stays, and maybe a reason to want it nearby. Strayberries spread already.
 - Another valley after Home, with its places and roads laid out anew. The map ends at the house now, `last()` in `road.gd` finds it.
 - Home for longer: the house is the one place on the map that could change with what you do, for example with every kind of moth, plant or level. Only if it lets you do something new.
 - After an update the menu says "This is version 22 now." and not what is new. A line about that would tell people what to try, but it needs a text in `game/`, because `release/notes.md` isn't in the pack.

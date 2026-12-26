@@ -34,6 +34,95 @@ func bed(rows: Array, ground: Array, charms := []) -> Object:
 		if r.is_old(i): r.cells[i] = r.old_plant(i)
 	return r
 
+## Weeds: what they take, where they spread, how they go, and what they leave.
+func _weeds() -> void:
+	var weed := {"k": C.WEED, "age": 0, "bonus": 0}
+	var r := Rules.new()
+	r.start(3, "steady", "hollow")
+	check([r.ground, range(25).filter(r.is_weed), r.total(), r.phase], [Rules.PLAIN, [0, 4, 20, 24], 4 * C.WEED_GLOW, "plant"], "a garden can start with weeds")
+	check([r.target(1), r.target(2), r.target(3), r.target(5)], [15, 36, int(round(98 * 1.03 * 0.775)), 228], "it asks for less in the first nights, and for more later")
+	check([r.can_grow(0), r.plant(0, 0), r.can_grow(1), r.seeds_left], [false, false, true, C.SEEDS_PER_NIGHT], "a weed can't be dug up")
+	check([r.runners(), r.sent_by(0), r.withering()], [[[0, 1], [4, 3], [20, 15], [24, 19]], C.WEED, []], "each spreads to one plot beside it")
+	# Two that touch are one patch, and it stays as long as one of them has room.
+	r = garden(["", " h", "", "   c"])
+	r.cells[0] = weed.duplicate()
+	r.cells[1] = weed.duplicate()
+	check([r.weeds(), r.room_for([0, 1]), r.withering(), r.runners()], [[[0, 1]], [2, 5], [], [[0, 5], [1, 2]]], "a patch has the room of all its weeds")
+	check([r.glows()[6], r.glows()[0]], [3, C.WEED_GLOW], "a weed is a neighbor")
+	r.cells[5] = {"k": "lantern", "age": 0, "bonus": 0}
+	check([r.glows()[0], r.withering(), r.runners()], [C.WEED_GLOW + 2, [], [[1, 2]]], "light falls on it too")
+	r.cells[2] = {"k": "gossip", "age": 0, "bonus": 0}
+	r.night = C.NIGHTS
+	check(r.withering(), [], "on the last night there is no tomorrow to wither in")
+	r.night = 1
+	check([r.withering(), r.runners(), r.glows()[2]], [[0, 1], [], 3], "without a bare plot beside it the whole patch will wither, and until then it is a kind like any other")
+	var before: Dictionary = r.to_dict()
+	check([r.if_put("mirror", 7, false, r.withering), r.to_dict()], [[0, 1], before], "trying a seed changes nothing")
+	r.phase = "charm"
+	r.charm_offer = ["compost"]
+	r.pick_charm(0)
+	check([r.night, r.cells[0], r.cells[1], r.ground, r.weeds(), r.can_grow(0)], [2, null, null, "++" + ".".repeat(23), [], true], "overnight they are gone, and the soil there is rich")
+	check([r.if_put("candle", 0, false, r.glows)[0], r.if_put("candle", 20, false, r.glows)[20], r.if_put("mirror", 0, false, r.glows)[0]], [4 + 2 + C.RICH_GLOW, 4, 1 + 2 + C.RICH_GLOW], "whatever grows there glows more")
+	check([r.if_put("huddle", 1, false, r.glows)[1], r.glows()[0]], [1 + 2 * 2 + C.RICH_GLOW, 0], "it touches like other soil, and by itself gives nothing")
+	check(bed(["cm"], ["+"]).glows().slice(0, 2), [4 + C.RICH_GLOW, 4 + C.RICH_GLOW], "a Mirrorleaf copies that as well")
+	r.cells[0] = weed.duplicate()
+	check([r.glows()[0], r.runners()], [C.WEED_GLOW + 2 + C.RICH_GLOW, [[0, 1]]], "a weed can come back there")
+	var later := Rules.new()
+	later.from_dict(JSON.parse_string(JSON.stringify(r.to_dict())))
+	check([later.to_dict(), later.total(), later.runners()], [r.to_dict(), r.total(), r.runners()], "closing the game keeps weeds and soil")
+	r.night = C.NIGHTS
+	check(r.runners(), [], "after the last night nothing spreads")
+	# Whatever isn't bare soil closes them in: stones, the edge, mounds, old plants. Water leads on to the other shore.
+	r = bed(["", "", "  c"], ["..#..", "..^", "", ".B", "o"])
+	r.cells[1] = weed.duplicate()
+	r.cells[0] = {"k": "candle", "age": 0, "bonus": 0}
+	r.cells[7] = weed.duplicate()
+	r.cells[16] = r.old_plant(16)
+	r.cells[15] = weed.duplicate()
+	check([r.room_for([1]), r.room_for([7]), r.room_for([15])], [[6], [], [10, 21]], "it doesn't leave a mound or grow on one, and it crosses water")
+	check([r.withering(), r.runners()], [[7], [[1, 6], [15, 10]]], "one on a mound is closed in by itself")
+	r.phase = "charm"
+	r.charm_offer = ["compost"]
+	r.pick_charm(0)
+	check([r.ground[7], r.cells[7], r.cells[6], r.cells[10]], [Rules.MOUND, null, weed, weed], "a mound stays a mound")
+	# Strayberries want the same plots. The one that comes first gets it, and they close each other in.
+	r = garden(["", " c"])
+	r.cells[0] = {"k": "stray", "age": 0, "bonus": 0}
+	r.cells[2] = weed.duplicate()
+	check([r.runners(), r.sent_by(0), r.sent_by(2)], [[[0, 1], [2, 3]], "stray", C.WEED], "a Strayberry and a weed take a plot each")
+	r.phase = "charm"
+	r.charm_offer = ["compost"]
+	r.pick_charm(0)
+	check([r.cells[1].k, r.cells[3].k, r.cells[2].age, r.cells[3].age], ["stray", C.WEED, 1, 0], "and each grows its own kind")
+	# Moths. Only one that rests can have to do with weeds.
+	r = garden(["c", "cc"])
+	r.cells[1] = weed.duplicate()
+	for who in C.MOTHS:
+		r.invite([who])
+		var can: bool = range(25).any(func(i): return i != 1 and (r.can_carry(1, i) or r.can_carry(i, 1))) or (r.can_send(1) and r.help() != "shine")
+		check(can, who == "brick", "no moth can do anything with a weed but rest on it: " + who)
+	r.invite(["brick"])
+	r.send(1)
+	r.cells[2] = {"k": "candle", "age": 0, "bonus": 0}
+	r.phase = "charm"
+	r.charm_offer = ["compost"]
+	check([r.withering(), r.pick_charm(0), r.rests], [[1], true, Rules.NOWHERE], "a moth on one that withers needs another plant")
+	r = garden(["c"])
+	r.cells[1] = weed.duplicate()
+	r.ghosts = [[1, "candle", 5]]
+	later.from_dict(JSON.parse_string(JSON.stringify(r.to_dict())))
+	check([r.glows()[1], later.ghosts], [C.WEED_GLOW + 5, [[1, "candle", 5]]], "a ghost stays where a weed grew over it")
+	# On the map.
+	var kept := {"cells": [C.WEED, "candle", "", C.WEED]}
+	check([Road.planted(kept), Road.behind({"meadow": {"cells": [C.WEED]}}), Road.grown("w"), Road.grown("B"), Road.grown("+")], [["candle"], {}, C.WEED, "choir", ""], "a weed never comes along")
+	var lit := {}
+	for p in ["meadow", "pond", "pools"]: lit[p] = {"n": lit.size()}
+	check(Road.is_open("hollow", lit), false, "the Hollow is past the Ford")
+	lit["ford"] = {"n": 3}
+	check([Road.is_open("hollow", lit), Road.next(lit)], [true, "well"], "and one of two ways from there")
+	lit["well"] = {"n": 4}
+	check([Road.is_open("hollow", lit), Road.next(lit)], [true, "barrows"], "nobody has to go there")
+
 ## What the game sees of the shell's work, and when it asks for more. The shell here only counts and pretends to download.
 func _updates(body: PackedByteArray, sum: String) -> void:
 	var script := GDScript.new()
@@ -319,7 +408,7 @@ func _init() -> void:
 	check([Road.planted({}), Road.planted({"cells": ["", "elder", "gone", "wall", "elder"]})], [[], ["elder", "wall", "elder"]], "only plants this version knows spread around a place")
 	for p in C.PLACES:
 		var g := "".join(C.PLACES[p].ground)
-		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c == Rules.SOIL or C.GROUND.has(c) or C.OLD.has(c))
+		var odd_ground: bool = g.length() != 25 or C.PLACES[p].ground.size() != 5 or not Array(g.split("")).all(func(c): return c in [Rules.SOIL, Rules.WEEDY] or C.GROUND.has(c) or C.OLD.has(c))
 		check(not odd_ground and C.PLACES[p].to.all(func(q): return C.PLACES.has(q)), true, "place data: " + p)
 
 	# The end of the road: a garden around a house, where all moths help.
@@ -880,6 +969,7 @@ func _init() -> void:
 	check([moved.helper, moved.can_help()], ["magpie", true], "a known one does, from the first night")
 	moved.carry(0, 1)
 	check(moved.helpers, {"magpie": 0}, "a move that isn't possible uses nothing up")
+	_weeds()
 	# Many at once. What belongs to a plant goes with it, and what belongs to the plot stays.
 	moved.start(4, "steady", "", "", ["truelove", "nobody", "magpie", ""])
 	check([moved.helpers, moved.helper, moved.can_help(), moved.can_help("magpie"), moved.can_help("brick"), moved.can_help("")], [{"magpie": 0, "truelove": 0}, "", false, true, false, false], "with more than one, you turn to them first")
@@ -1043,7 +1133,7 @@ func _init() -> void:
 	for name in DirAccess.get_files_at("res://tests/saves"):
 		var d := Save.parse(FileAccess.get_file_as_string("res://tests/saves/" + name))
 		check(d.is_empty(), false, "old save opens: " + name)
-		check(d.version, int(name) if name in ["v22.json", "v25.json"] else 0, "it knows which version wrote it, since version 22: " + name)
+		check(d.version, int(name) if name in ["v22.json", "v25.json", "v26.json"] else 0, "it knows which version wrote it, since version 22: " + name)
 		if not d.get("run", {}).is_empty():
 			var g := Rules.new()
 			check(g.from_dict(d.run), true, "old garden continues: " + name)
@@ -1064,14 +1154,16 @@ func _init() -> void:
 			elif name == "v21.json": check([g.traveler, g.home, g.ghosts.size(), g.total()], ["elder", 23, 2, 236], "what the moth left is still there: " + name)
 			elif name == "v21_many.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.POND), range(25).map(func(i): return g.plants_in(i).size()).count(2), g.total()], ["elder", 13, 13, [[13, 16], [3, 6]], 2, 1, 2, 434], "what many moths did in one garden is still there: " + name)
 			elif name == "v25.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.HOUSE), g.ground.count(Rules.POND), g.total()], ["hermit", 3, 15, [[17, 21]], 2, 1, 1, 241], "the house stands, and what many moths did around it: " + name)
+			elif name == "v26.json": check([g.traveler, g.home, g.ground.count(Rules.RICH), g.weeds().map(func(patch): return patch.size()), g.withering().size(), g.ghosts, g.total()], ["hermit", Rules.NOWHERE, 8, [5], 5, [[2, "hermit", 3]], 164], "the weeds are still closed in, and the soil is rich where others were: " + name)
 			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
-			if not name.left(3) in ["v19", "v21", "v25"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
+			if not name.left(3) in ["v19", "v21", "v25", "v26"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
 			if name == "v15.json": check([g.helper, g.rests, g.place, d.moths, d.helper], ["brick", 13, "pond", ["magpie", "brick"], "brick"], "the moth still rests on its plant: " + name)
 			elif name == "v16.json": check([g.helper, g.can_help(), g.place, d.moths], ["footman", true, "well", ["magpie", "brick", "lackey", "footman"]], "the moth still looks after the pot: " + name)
 			elif name.begins_with("v19"): check([g.helper, g.can_help(), g.place, d.moths], ["ghost" if "ghost" in name else "truelove", true, "bells", ["magpie", "ghost", "truelove"]], "the moth can help tonight: " + name)
 			elif name.begins_with("v20"): check([g.helper, g.can_help(), g.place, d.moths], ["sallow" if "pond" in name else "alchymist", not "pond" in name, "causeway" if "pond" in name else "court", ["magpie", "alchymist", "sallow", "emperor"]], "the moth knows whether it has helped: " + name)
 			elif name.begins_with("v21"): check([g.helpers, g.helper, g.can_help(), g.can_help("ghost"), g.place], [{"brick": 0, "footman": 0, "luna": 0, "ghost": 5, "truelove": 6, "alchymist": 5, "sallow": 1}, "truelove", false, true, "grove"] if "many" in name else [{"ghost": 5}, "ghost", true, true, "hill"], "each moth knows when it helped: " + name)
-			elif name == "v25.json": check([g.place, g.helpers.size(), g.can_help("magpie"), g.can_help("sallow"), Road.next(d.road), Road.newest(d.road), Road.homecoming(d), Road.rests_at("brick", d)], ["home", 9, true, false, "", "home", "4 moths still wait on the road.", "home"], "nine moths live at home: " + name)
+			elif name == "v25.json": check([g.place, g.helpers.size(), g.can_help("magpie"), g.can_help("sallow"), Road.next(d.road), Road.newest(d.road), Road.homecoming(d), Road.rests_at("brick", d)], ["home", 9, true, false, "hollow", "home", "4 moths still wait on the road.", "home"], "nine moths live at home: " + name)
+			elif name == "v26.json": check([g.helper, g.can_help(), g.place, Road.ground_of("hollow", d.road).count(Rules.RICH), Road.next(d.road)], ["ghost", true, "hollow", 8, ""], "the moth can help, and the map knows the soil: " + name)
 			elif name != "v14.json": check([g.helper, d.moths, d.helper], ["", [], ""], "and without a moth: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")

@@ -7,6 +7,37 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 28. Murkweed, the first thing in the garden that isn't on your side (version 26)
+- **What:** a new big feature, and its first step is out: one new place, Murk Hollow, a second way on from the Ford. Whoever is past the Ford finds it open on the map. A weed stands in each of its four corners.
+  - A weed takes 4 glow, and every night one more grows beside each. It can't be dug up, and no moth will move it.
+  - A patch of weeds with no bare plot beside it withers overnight and leaves rich soil. Whatever grows there glows 4 more.
+  - The garden shows it all beforehand: a small weed where the next one comes up, and a green star on every weed that will wither, also while a seed is only held over the garden.
+- **Why this feature:** it was the owner's idea. It also fills a gap: until now a garden only ever got better, and thirteen moths make it easier still. The owner's other idea, more plants along the road, stays under Later and fits this one, see step 3 in ROADMAP.md.
+- **Why this rule:** Strayberries already spread one a night, so the danger needs no new word. If a weed could be dug up, a seed planted on it would do that for free. Closing it in asks where you plant, which is what this game is about. And rich soil makes a weed worth something once it is gone.
+- **Tried with bots,** 40 to 60 games each: weeds that take 3 or 5, rich soil that gives nothing, 2, 3 or 4, one weed a night for each patch instead of each weed, and eleven gardens. Weeds make nights 1 to 3 much harder and the last ones easier. One weed hardly matters to someone careful, and four near the middle or on the edges lost nearly every game with the usual needs. A corner takes two plants to close, which is easy to see and leaves something to do with the other three.
+- **Balance:** the Hollow asks for half as much on the first night and for 1.2 times the usual in the end. "first" in `PLACES` and `START_COUNTS` in `content.gd` are new for that. Wins of the greedy bot, 150 games each. The careless one plants as if there were no weeds:
+
+| Bot | Gentle | Steady | Wild |
+|---|---|---|---|
+| closes weeds in | 99 | 62 | 39 |
+| careless | 71 | 33 | 16 |
+
+  The Build plays both bots on Steady, and the careful one has to win 15% more. Careless gardens are lost on nights 2 and 3, careful ones on any night.
+- **What grows there:** a winning garden ends with 10 plots of rich soil and the same mix of plants as on plain ground. So the weeds change where you plant and not what. A layout that asks for certain plants would be a good next step.
+- **The bots** print the same numbers as before for everything else. With all thirteen moths they now play 60 games and not 150, as entry 27 asked. The range they have to stay in is the same.
+- **At dusk** the glow that weeds take comes first, so the count starts below zero. No moth comes to a weed.
+- **Records** on the menu were for plain ground. The Hollow is plain until a weed withers, so it is left out by name.
+- **Saves:** no new key, but a new plant and a new letter for ground, "+". `tests/saves/v26.json` is new. A "w" in `PLACES` is only for the start and never saved.
+- **Changed checks:** the save of version 25 had every place lit, and now the Hollow is next for it. Runners know what kind they bring, so one check in `screens.gd` compares that too.
+- **Tested:** 104,000 random touches with restarts, with one moth and with all, on both screen shapes, found nothing wrong. A ghost under a weed was lost when the game was closed. An older test found that, and it is fixed. The new code was broken on purpose in 32 ways. Twelve went unnoticed at first: ten have a check now, and two showed changes that did nothing, now gone.
+- **Mind your filters:** a wrong line in `screens.gd` failed for half an hour here without being seen, because only the end of its output was printed. Search the whole output for FAIL.
+- **Pictures:** of the old ones only those with the map differ. The new ones are `190_hollow_on_the_map` to `201_weeds_stay`.
+- **Cost:** 240 draw calls at most, on the map with the Hollow lit. Looking for weeds that wither takes 0.05 ms.
+- **Not solved:** letting weeds grow for more rich soil should tempt people, but for the bots it gains nothing: both kinds end at about 520 glow when they win. If it should be a real choice, try soil that gives more, or weeds that leave more the older they are.
+- **Not known:** whether a person feels hunted or challenged. Not tried on an old phone, and the notes at dawn were not listened to.
+- **Promoted version 13:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone sees the land around lit places in bloom now. Version 14 can go out from 16:37 UTC on the 26th, version 15 from 18:34.
+- **Next:** entry 29 is a polish run, entry 30 a rethink. Steps 2 and 3 of murkweed are in ROADMAP.md.
+
 ## 27. Home, the end of the road (version 25)
 - **What:** step 5c in ROADMAP.md, and players have it now. Past the Lantern Gate stands a house. Home opens with five moths, and all you have help there at once, in one garden around the house. It is the end the first line of the game promises.
   - With fewer than five, the map says "Opens with 5 moths. You have 3." and the button leads to the page of moths.

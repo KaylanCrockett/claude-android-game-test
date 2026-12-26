@@ -6,8 +6,9 @@ const HUE := {
 	"candle": Color("ffb454"), "huddle": Color("ff7e8a"), "hermit": Color("b99cff"),
 	"wall": Color("7ddf8c"), "choir": Color("6cc7ff"), "lantern": Color("ffe27a"),
 	"gossip": Color("ff9ad9"), "mirror": Color("d5e6f5"), "elder": Color("4fd6b8"),
-	"stray": Color("c6e85c"),
+	"stray": Color("c6e85c"), "murk": Color("a56f9c"),
 }
+const SHADE := Color("05060f")     # Around a weed it's dark, not light.
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
 const MOTH := {"magpie": Color("ffd89a"), "brick": Color("ff9f7d"), "drinker": Color("e8dc6a"),
 	"herald": Color("f2a7c3"), "lackey": Color("e3b98c"), "footman": Color("b9cfe6"), "luna": Color("b4f0b8"),
@@ -21,6 +22,7 @@ const ROOF := Color("a8584f")
 const WATER := Color("2b5c94")
 const GRASS := Color("2c4d52")     # Mounds.
 const MOSS := Color("233f45")      # Under old plants.
+const LOAM := Color("4d3a3a")      # Rich soil.
 const FOOT := Vector2(0, 0.62)     # Where a plant stands. It sways above this.
 const SOFT := 1.25                 # How many pixels an edge takes to fade out.
 static var _halo: GradientTexture2D
@@ -143,19 +145,19 @@ static func _plant(c: CanvasItem, kind: String, foot: Vector2, side: float, sway
 		at.y -= 0.06 * side
 		r *= 1.2
 		sway *= 0.4
-	if light: glow(c, at + Vector2(sway * 0.1, -0.12) * r, r * 1.5, HUE.get(kind, Color.WHITE), 0.55 * lit)
+	if light: glow(c, at + Vector2(sway * 0.1, -0.12) * r, r * 1.5, HUE.get(kind, Color.WHITE) if kind != "murk" else SHADE, 0.55 * lit)
 	else:
 		_show(c, kind, at, r, Color.WHITE, sway * 0.08)
 		if how == "came": pot(c, foot + Vector2(0, 0.62) * side, side * 0.46)
 		elif how == "old": _show(c, "moss", foot, side)
 
-## A faint small one, where a plant will grow.
-static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
-	_show(c, kind, at, r, Color(1, 1, 1, 0.6))
+## A faint small one, where a plant will grow, or where one just went.
+static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float, a := 0.6) -> void:
+	_show(c, kind, at, r, Color(1, 1, 1, a))
 
 ## The runner a plant sends over to a new one. much is how far it has come, from 0 to 1.
-static func runner(c: CanvasItem, from: Vector2, to: Vector2, much: float, width: float, a: float) -> void:
-	c.draw_polyline(_arc(from, to, Vector2(0, -0.22 * from.distance_to(to)), much), Color(HUE.stray.darkened(0.3), a), width, true)
+static func runner(c: CanvasItem, kind: String, from: Vector2, to: Vector2, much: float, width: float, a: float) -> void:
+	c.draw_polyline(_arc(from, to, Vector2(0, -0.22 * from.distance_to(to)), much), Color(HUE[kind].darkened(0.3), a), width, true)
 
 ## A thread that ties two plants, with a knot in the middle. It bends away from the middle of the garden,
 ## so that one along a row isn't hidden behind the plants there.
@@ -200,6 +202,10 @@ static func house(c: CanvasItem, at: Vector2, r: float, t: float, warm: float) -
 			dot(c, at + Vector2(0.4 + sin(t * 0.7 + i * 2.0) * 0.16 * q, -0.95 - 0.75 * q) * r, (0.08 + 0.12 * q) * r, Color(0.8, 0.83, 0.95, 0.4 * warm * sin(q * PI)))
 	_show(c, "house", at, r)
 	if warm > 0: _show(c, "windows", at, r, Color(1, 1, 1, warm))
+
+## Crumbs of rich soil.
+static func loam(c: CanvasItem, at: Vector2, r: float, turned: bool) -> void:
+	_show(c, "loam", at, r, Color.WHITE, 0.0, -1.0 if turned else 1.0)
 
 ## Light that wanders over the water.
 static func ripples(c: CanvasItem, at: Vector2, r: float, t: float) -> void:
@@ -503,6 +509,9 @@ static func _draw(p: Pen, name: String) -> void:
 				p.dot(Vector2(q[0], q[1]), q[2], STEM.darkened(0.2))
 				p.dot(Vector2(q[0] - 0.03, q[1] - 0.05), q[2] * 0.72, STEM.lightened(0.08))
 			for q in [[-0.5, 0.56], [0.2, 0.68], [0.56, 0.58]]: p.dot(Vector2(q[0], q[1]), 0.05, Color("cfe8a8"))
+		"loam":
+			for q in [[-0.62, -0.58, 0.09], [-0.2, -0.72, 0.06], [0.52, -0.66, 0.08], [0.74, -0.2, 0.06], [-0.76, 0.02, 0.06], [-0.6, 0.6, 0.08], [0.1, 0.74, 0.07], [0.3, -0.36, 0.05], [-0.3, 0.2, 0.05]]:
+				p.dot(Vector2(q[0], q[1]), q[2], LOAM.lightened(0.24))
 		"grass":
 			for q in [[-0.34, -0.5, 0.1], [-0.14, -0.2, -0.28], [0.06, 0.12, -0.5], [0.24, 0.52, -0.08]]:
 				p.shape([FOOT + Vector2(q[0] - 0.08, 0), Vector2(q[1], q[2]), FOOT + Vector2(q[0] + 0.08, 0)], col)
@@ -575,3 +584,20 @@ static func _draw(p: Pen, name: String) -> void:
 			p.shape([Vector2(-0.26, 0.2), Vector2(-0.12, 0.1), Vector2(0.12, 0.1), Vector2(0.26, 0.2), Vector2(0.22, 0.44), Vector2(0, 0.7), Vector2(-0.22, 0.44)], berry, 1.5)
 			for q in [[-0.12, 0.28], [0.1, 0.26], [0.0, 0.42], [-0.12, 0.46], [0.13, 0.44]]: p.dot(Vector2(q[0], q[1]), 0.035, Color("ffe9a0"))
 			p.shape([Vector2(-0.22, 0.12), Vector2(0, 0.02), Vector2(0.22, 0.12), Vector2(0, 0.2)], STEM.lightened(0.25))
+		"murk":
+			# Dark brambles that arch over each other, with thorns, and buds that never open.
+			var cane := Color("2c1f45")
+			var rim := Color("7c619c")
+			p.oval(FOOT - Vector2(0, 0.04), Vector2(0.72, 0.15), 0, Color("191330"))
+			for line in [[[-0.56, 0.62], [-0.7, 0.2], [-0.62, -0.2], [-0.32, -0.5], [0.04, -0.52], [0.3, -0.28], [0.3, 0.08]],
+					[[0.54, 0.62], [0.72, 0.28], [0.7, -0.06], [0.44, -0.28], [0.1, -0.2], [-0.16, 0.06], [-0.2, 0.36]]]:
+				var way := PackedVector2Array(line.map(func(q): return Vector2(q[0], q[1])))
+				for i in [1, 2, 4, 5]:
+					var along := (way[i + 1] - way[i - 1]).normalized()
+					var out := along.orthogonal() * (0.32 if (way[i] + along.orthogonal()).length() > way[i].length() else -0.32)
+					p.shape([way[i] - along * 0.13, way[i] + out, way[i] + along * 0.13], rim)
+				p.stroke(way, 0.27, rim)
+				p.stroke(way, 0.17, cane)
+			for q in [[0.3, 0.12, 0.16], [-0.2, 0.4, 0.16], [0.02, -0.5, 0.13]]:
+				p.dot(Vector2(q[0], q[1]), q[2], col.darkened(0.3))
+				p.dot(Vector2(q[0] - 0.03, q[1] - 0.04), q[2] * 0.55, col.lightened(0.1))

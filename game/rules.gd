@@ -18,6 +18,8 @@ const STONE := "#"
 const POND := "o"
 const MOUND := "^"
 const HOUSE := "H"
+const RICH := "+"              # Where a weed withered.
+const WEEDY := "w"             # Only in PLACES: soil with a weed on it when the garden starts.
 const PLAIN := "........................."
 ## Every row and column.
 static var LINES := range(SIZE).map(func(y): return range(y * SIZE, y * SIZE + SIZE)) + range(SIZE).map(func(x): return range(x, CELLS, SIZE))
@@ -56,8 +58,11 @@ func start(seed_value: int, level := "steady", where := "", along := "", moths :
 	rng.seed = seed_value
 	difficulty = level if C.DIFFICULTY.has(level) else "steady"
 	place = where if C.PLACES.has(where) else ""
-	_lay("".join(C.PLACES[place].ground) if place != "" else PLAIN)
+	var land := "".join(C.PLACES[place].ground) if place != "" else PLAIN
+	_lay(land.replace(WEEDY, SOIL))
 	cells = range(CELLS).map(old_plant)
+	for i in CELLS:
+		if land[i] == WEEDY: cells[i] = _fresh(C.WEED)
 	night = 1
 	traveler = along if C.PLANTS.has(along) else ""
 	saved = traveler
@@ -138,12 +143,14 @@ func target(n := -1) -> int:
 	if n < 0: n = night
 	var need: float = C.TARGETS[clampi(n - 1, 0, C.TARGETS.size() - 1)] * C.DIFFICULTY[difficulty].scale
 	if moon_on(n) != "": need *= C.MOONS[moon_on(n)].needs[0 if n < C.NIGHTS else 1]
-	if place != "": need *= lerpf(1.0, C.PLACES[place].needs, C.GROUND_COUNTS[clampi(n - 1, 0, 6)])
+	if place != "":
+		need *= lerpf(1.0, C.PLACES[place].needs, C.GROUND_COUNTS[clampi(n - 1, 0, 6)])
+		need *= lerpf(1.0, C.PLACES[place].get("first", 1.0), C.START_COUNTS[clampi(n - 1, 0, 6)])
 	return int(round(need))
 
 ## Do plants on this ground touch the ones beside them?
 static func _open(letter: String) -> bool:
-	return letter == SOIL or C.OLD.has(letter)
+	return letter == SOIL or letter == RICH or C.OLD.has(letter)
 
 ## Do these two plots, side by side or corner to corner, have anything to do with each other?
 func can_touch(a: int, b: int) -> bool:
@@ -212,9 +219,15 @@ func _near() -> Array:
 			if not near[tie[i]].has(tie[1 - i]): near[tie[i]] = near[tie[i]] + [tie[1 - i]]
 	return near
 
-## Can something be planted here?
+## Can something be planted here? A weed can't be dug up.
 func can_grow(i: int) -> bool:
-	return i >= 0 and i < CELLS and (ground[i] == SOIL or ground[i] == MOUND)
+	return i >= 0 and i < CELLS and _is_soil(i) and not is_weed(i)
+
+func _is_soil(i: int) -> bool:
+	return ground[i] == SOIL or ground[i] == MOUND or ground[i] == RICH
+
+func is_weed(i: int) -> bool:
+	return cells[i] != null and cells[i].k == C.WEED
 
 ## The plant that was here before the garden, or null. It can't be dug up.
 func old_plant(i: int) -> Variant:
@@ -276,6 +289,7 @@ func _own_glow(k: String, c: Dictionary, i: int, near: Array) -> int:
 	if k == "gossip": return 3 * _kinds_in(near[i])
 	if k == "elder": return 3 + int(c.age) * (3 if has("deep_time") else 2)
 	if k == "stray": return 4
+	if k == C.WEED: return C.WEED_GLOW
 	return 0  # A Mirrorleaf only copies, see glows.
 
 func _beside(i: int, near: Array) -> int:
@@ -304,6 +318,7 @@ func glows() -> Array:
 	var near := _near()
 	var lift := 3 if has("long_wick") else 2
 	var stones := has("cornerstone")
+	var rich := ground.contains(RICH)
 	var mirrors := []
 	for i in CELLS:
 		var c = cells[i]
@@ -318,6 +333,7 @@ func glows() -> Array:
 					if cells[n] != null: g[n] += lift
 			c = c.get("with")
 		if stones and _edges[i] == 2: g[i] += 4
+		if rich and ground[i] == RICH: g[i] += C.RICH_GLOW
 	for i in mirrors:
 		var best := 0
 		for n: int in near[i]:
@@ -367,6 +383,10 @@ func _if_kept(charm: String, also: String, what: Callable) -> Variant:
 
 func _make(kind: String, plot: int) -> Dictionary:
 	return {"k": kind, "age": 0, "bonus": 4 if cells[plot] != null and has("compost") else 0}
+
+## A plant that came up by itself.
+func _fresh(kind: String) -> Dictionary:
+	return {"k": kind, "age": 0, "bonus": 0}
 
 ## The plant that grows from the seed in a slot, with what it gained in the pot.
 func _seedling(slot: int, plot: int) -> Dictionary:
@@ -517,6 +537,7 @@ func can_help(moth := helper) -> bool:
 ## or it's the moth itself that moves.
 func can_carry(a: int, b: int) -> bool:
 	if not can_help() or a == b or a < 0 or b < 0 or a >= CELLS or b >= CELLS or cells[a] == null: return false
+	if (is_weed(a) or is_weed(b)) and help() != "rest": return false
 	match help():
 		"trade": return can_grow(a) and can_grow(b)
 		"sow": return can_grow(b)
@@ -715,29 +736,62 @@ func pick_charm(slot: int, also := -1) -> bool:
 		helpers[who("reign")] = night
 	charm_offer = []
 	# The plants that grow by themselves are new tomorrow.
-	var fresh := sprouts()
+	var fresh := runners().map(func(run): return [run[1], sent_by(run[0])])
+	for i in withering():
+		_clear(i)
+		if ground[i] == SOIL: _lay(ground.left(i) + RICH + ground.substr(i + 1))
 	night += 1
 	for c in cells:
 		if c == null: continue
 		c.age += 1
 		if c.has("with"): c["with"].age += 1
-	for i in fresh: cells[i] = {"k": "stray", "age": 0, "bonus": 0}
+	for new in fresh: cells[new[0]] = _fresh(new[1])
 	if saved != "" and who("keep") != "": ripe += C.MOTHS[who("keep")].glow
 	_begin_night()
 	return true
 
-## What will grow by itself overnight: from each Strayberry to one plot beside it, wherever there is room first.
+## What will grow by itself overnight: from each Strayberry and each weed to one plot beside it, wherever there is room first.
 func runners() -> Array:
 	var found := []
 	var taken := {}
 	for i in CELLS if night < C.NIGHTS else 0:
-		if not grows("stray", i): continue
+		if not (grows("stray", i) or is_weed(i)): continue
 		for n in _near_lists[0][i]:
 			if cells[n] == null and can_grow(n) and not taken.has(n):
 				taken[n] = true
 				found.append([i, n])
 				break
 	return found
+
+## The kind that comes up where a runner from this plot goes.
+func sent_by(i: int) -> String:
+	return C.WEED if is_weed(i) else "stray"
+
+## The weeds, in patches of those side by side.
+func weeds() -> Array:
+	var found := []
+	var seen := {}
+	for i in CELLS:
+		if not is_weed(i) or seen.has(i): continue
+		var patch := [i]
+		for one: int in patch:
+			seen[one] = true
+			for n: int in _near_lists[0][one]:
+				if is_weed(n) and not n in patch: patch.append(n)
+		found.append(patch)
+	return found
+
+## The bare plots beside a patch of weeds, where it can go on growing.
+func room_for(patch: Array) -> Array:
+	return range(CELLS).filter(func(n): return cells[n] == null and can_grow(n) and patch.any(func(i): return n in _near_lists[0][i]))
+
+## Weeds that will be gone tomorrow, because no plot beside their patch is bare.
+func withering() -> Array:
+	var gone := []
+	if night < C.NIGHTS:
+		for patch in weeds():
+			if room_for(patch).is_empty(): gone.append_array(patch)
+	return gone
 
 ## Only the plots where that will be.
 func sprouts() -> Array:
@@ -763,7 +817,7 @@ func from_dict(d: Dictionary) -> bool:
 	cells = range(CELLS).map(func(i):
 		var c = plots[i]
 		var real := _real(c)
-		if real.is_empty() or not (can_grow(i) or is_old(i)): return old_plant(i)
+		if real.is_empty() or not (_is_soil(i) or is_old(i)): return old_plant(i)
 		var other := _real(c.get("with"))
 		if not other.is_empty(): real["with"] = other
 		return real)
@@ -789,7 +843,7 @@ func from_dict(d: Dictionary) -> bool:
 	for tie in d.get("ties", []):
 		var two: Array = tie.map(func(i): return clampi(int(i), 0, CELLS - 1))
 		if two.size() == 2 and two[0] != two[1] and two.all(func(i): return _threads(i) < plants_in(i).size()): ties.append(two)
-	ghosts = d.get("ghosts", []).filter(func(left): return left.size() == 3 and (can_grow(int(left[0])) or ground[int(left[0])] == POND) and C.PLANTS.has(left[1])).map(func(left): return [int(left[0]), left[1], int(left[2])])
+	ghosts = d.get("ghosts", []).filter(func(left): return left.size() == 3 and (_is_soil(int(left[0])) or ground[int(left[0])] == POND) and C.PLANTS.has(left[1])).map(func(left): return [int(left[0]), left[1], int(left[2])])
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))

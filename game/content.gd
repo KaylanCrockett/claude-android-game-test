@@ -13,9 +13,16 @@ const PLANTS := {
 	"mirror": {"name": "Mirrorleaf", "text": "Copies its brightest neighbor.", "night": 3},
 	"elder": {"name": "Eldermoss", "text": "Glows 3, and 2 more every night it lives.", "night": 2},
 	"stray": {"name": "Strayberry", "text": "Glows 4. Every night one more grows beside it.", "night": NEVER},
+	"murk": {"name": "Murkweed", "text": "Takes 4 glow, and spreads every night. Closed in, it withers and leaves rich soil.", "night": NEVER},
 }
-## Not dealt with the other seeds: a moth brings it. Keep these last in the list.
+## Not dealt with the other seeds: a moth brings it, or it was there before you. Keep these last in the list.
 const NEVER := 99
+## This one can't be dug up, and no moth will move it. Every night one more grows beside each of them. A patch of them
+## with no bare plot beside it is gone the next day, and whatever grows there from then on glows more.
+const WEED := "murk"
+const WEED_GLOW := -4
+const RICH_GLOW := 4
+const WEED_TEXT := "Murkweed can't be dug up. Close it in."
 
 const CHARMS := {
 	"warm_soil": {"name": "Warm Soil", "text": "Candlecaps glow 3 more."},
@@ -97,11 +104,12 @@ const MOTHS := {
 		"help": "reign", "text": "Once a garden, keep two charms of a night and not just one."},
 }
 
-## Ground that isn't soil, by its letter in PLACES.
+## Ground that isn't soil, by its letter in PLACES. A "w" there is soil too, with a weed on it when the garden starts.
 const GROUND := {
 	"#": {"name": "Stones", "text": "Stones count as an edge."},
 	"o": {"name": "Pond", "text": "Plants around a pond all touch."},
 	"^": {"name": "Mound", "text": "Mounds touch nothing."},
+	"+": {"name": "Rich soil", "text": "Plants on rich soil glow 4 more."},
 	"H": {"name": "House", "text": "The house counts as an edge."},
 }
 
@@ -117,7 +125,7 @@ const OLD_TEXT := "Old plants can't be dug up."
 
 ## Every place on the road is a garden with ground of its own. The first one is where the road starts.
 ## "to" is where it leads. "at" is its spot on the map: across from the left, and up from the bottom.
-## "needs" is how many times the usual glow it asks for in the end. The bots set it,
+## "needs" is how many times the usual glow it asks for in the end, and "first" on the first night. The bots set both,
 ## with every kind of plant coming along in turn. "about" is what to know before going there, if the ground doesn't say it all.
 ## With "moths", all of yours help there at once, and the way is closed until you have that many.
 const PLACES := {
@@ -131,10 +139,12 @@ const PLACES := {
 		"ground": [".....", ".#.#.", ".....", ".#.#.", "....."]},
 	"pools": {"name": "Twin Pools", "to": ["ford"], "at": Vector2(0.92, 0.51), "needs": 1.27,
 		"ground": [".....", ".o...", ".....", "...o.", "....."]},
-	"ford": {"name": "The Ford", "to": ["well"], "at": Vector2(0.6, 0.75), "needs": 1.41,
+	"ford": {"name": "The Ford", "to": ["well", "hollow"], "at": Vector2(0.6, 0.75), "needs": 1.41,
 		"ground": ["..o..", "..o..", ".....", "..o..", "..o.."]},
 	"well": {"name": "Moon Well", "to": ["barrows"], "at": Vector2(0.36, 1.0), "needs": 1.61,
 		"ground": ["#...#", "..o..", ".ooo.", "..o..", "#...#"]},
+	"hollow": {"name": "Murk Hollow", "to": ["barrows"], "at": Vector2(0.94, 1.02), "needs": 1.2, "first": 0.5, "about": "Murkweed spreads every night.\nClose it in, and it withers.",
+		"ground": ["w...w", ".....", ".....", ".....", "w...w"]},
 	"barrows": {"name": "Green Barrows", "to": ["bells", "hill"], "at": Vector2(0.62, 1.27), "needs": 0.88,
 		"ground": [".....", ".^.^.", "..^..", ".^.^.", "....."]},
 	"bells": {"name": "Old Bells", "to": ["court", "causeway"], "at": Vector2(0.12, 1.5), "needs": 1.17,
@@ -154,3 +164,5 @@ const PLACES := {
 }
 ## How much of "needs" counts each night. The ground hardly matters while the garden is small.
 const GROUND_COUNTS := [0.0, 0.0, 0.15, 0.7, 1.0, 1.0, 1.0]
+## And how much of "first" does, where a garden has a slow start.
+const START_COUNTS := [1.0, 0.8, 0.45, 0.0, 0.0, 0.0, 0.0]

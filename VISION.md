@@ -19,6 +19,7 @@ The moths are not a crowd. Each has a garden it dreams of, and one that finds it
 ## Directions worth exploring
 - More moons that bend one rule for a night (the first three came in version 8)
 - Moths with a wish: each wants a certain garden, and then flies along and helps (thirteen of them since version 20, and a garden for all at the end of the road since version 25)
+- Something that isn't on your side, but can be used (murkweed, in one place since version 26)
 - Ground that makes you garden differently (stones and ponds came in version 10, mounds and old plants in version 12)
 - A road worth traveling: choices between gardens, and something that comes along from one to the next (a plant does since version 11)
 - Planning ahead: seeing the next seeds (saving one came in version 3)

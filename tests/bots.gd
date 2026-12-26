@@ -10,6 +10,10 @@ const WISH := [30, 10]
 const HELP := [5, 30]
 ## Allowed win rates on Steady at the place where all moths help: with as few as open it, and with everyone.
 const HOME := {"with 5": [10, 40], "with 13": [75, 99]}
+## Where weeds grow, how much more often a bot that closes them in has to win than one that doesn't care.
+const CARE := 15
+## Bots with everyone take ten times as long as others, and don't need as many games to show that they nearly always win.
+const FEWER := {"with 13": 0.4}
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
@@ -19,16 +23,26 @@ const LATE := ["sow", "tie", "join", "bring", "choose", "haunt"]
 
 ## Best seed and plot right now: [glow, slot, plot]. "loves" is a kind it likes better than it should,
 ## and "wants" a moth whose wish it tries to grant, more so toward the end.
-static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "", wants := "") -> Array:
-	return _ranked(r, slots, dice, loves, wants, 1)[0]
+static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "", wants := "", cares := true) -> Array:
+	return _ranked(r, slots, dice, loves, wants, 1, cares)[0]
+
+## Weeds do their harm tomorrow. So every bare plot beside a patch of them counts against a garden tonight, and a patch without one for it.
+static func _fence(r: Object) -> float:
+	var worth := 0.0
+	for patch in r.weeds():
+		var bare: int = r.room_for(patch).size()
+		worth += 9.0 if bare == 0 else -3.0 * bare
+	return worth
 
 ## The best few of them, the very best first.
-static func _ranked(r: Object, slots: Array, dice: RandomNumberGenerator, loves: String, wants: String, n: int) -> Array:
+static func _ranked(r: Object, slots: Array, dice: RandomNumberGenerator, loves: String, wants: String, n: int, cares := true) -> Array:
 	var top := []
+	# But at the end of a night, enough for tonight comes first.
+	var fences: bool = cares and r.night < C.NIGHTS and not r.weeds().is_empty() and (r.seeds_left > 2 or r.total() >= r.target())
 	var eager: float = 6.0 * (3.0 if r.night == C.NIGHTS else 0.4 + 0.1 * r.night)
 	# A plant from a certain night can't be made up for later, and one in a certain plot not anywhere else, so each one counts more.
 	if wants != "" and C.MOTHS[wants].wish in ["first", "moonlit", "corners", "line"]: eager *= 2
-	var worth := func() -> float: return r.total() + (0.0 if wants == "" else eager * mini(C.MOTHS[wants].count, r.wished(wants)))
+	var worth := func() -> float: return r.total() + (0.0 if wants == "" else eager * mini(C.MOTHS[wants].count, r.wished(wants))) + (_fence(r) if fences else 0.0)
 	for s in slots:
 		# A plant that came along is worth more the sooner it grows.
 		var more := (4 if r.comes_along(s) else 0) + (8 if r.seed_in(s) == loves else 0)
@@ -211,7 +225,7 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
 			if kind != "random":
 				var slots := range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) or (r.who("keep") != "" and r.saved != "") else [])
-				var b := _best_of_two(r, slots, dice) if r.who("tell") != "" else _best(r, slots, dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
+				var b := _best_of_two(r, slots, dice) if r.who("tell") != "" else _best(r, slots, dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "", kind != "careless")
 				slot = _keep_one(r, b[1], dice)
 				plot = b[2]
 				if _get_helps(r, true, b[0]): continue
@@ -227,14 +241,18 @@ static func _groups() -> Array:
 	out.append(["steady", "bells", ""])
 	for place in C.PLACES.keys().slice(1):
 		for kind in HOME if C.PLACES[place].has("moths") else ["greedy"]: out.append(["steady", kind, place])
+		if "".join(C.PLACES[place].ground).contains(Rules.WEEDY): out.append(["steady", "careless", place])
 	for m in C.MOTHS:
 		out.append_array([["steady", "wants " + m, C.MOTHS[m].place], ["steady", "with " + m, ""], ["wild", "with " + m, ""]])
 	return out
 
+static func _games(kind: String, games: int) -> int:
+	return ceili(games * FEWER.get(kind, 1.0))
+
 ## Plays every nth game and writes down how each one ended.
 func _play_share(games: int, first: int, n: int, path: String) -> void:
 	var out := _groups().map(func(g):
-		return range(first, games, n).map(func(i):
+		return range(first, _games(g[1], games), n).map(func(i):
 			var r := play(i + 1, g[0], g[1], g[2])
 			return {"phase": r.phase, "night": r.night, "charms": r.charms, "granted": C.MOTHS.keys().filter(func(m): return r.phase == "won" and r.grants(m))}))
 	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(out))
@@ -265,7 +283,7 @@ func _init() -> void:
 		_play_share(games, int(args[1]), int(args[2]), args[3])
 		return
 	var all := _play_all(games)
-	if all.is_empty() or all.any(func(played): return played.size() != games or played.any(func(r): return not (r is Dictionary and r.phase in ["won", "lost"]))):
+	if all.is_empty() or range(all.size()).any(func(i): return all[i].size() != _games(_groups()[i][1], games) or all[i].any(func(r): return not (r is Dictionary and r.phase in ["won", "lost"]))):
 		print("FAIL some games were never finished")
 		return
 	var bad := false
@@ -273,6 +291,7 @@ func _init() -> void:
 	var steady := {}
 	var wild := {}
 	var by_accident := {}
+	var cared := {}  # Place -> how often the bot before won there. The careless one comes right after the greedy one.
 	for i in all.size():
 		var level: String = _groups()[i][0]
 		var kind: String = _groups()[i][1]
@@ -287,9 +306,13 @@ func _init() -> void:
 			for c in r.charms:
 				var w = with.get(c, [0, 0])
 				with[c] = [w[0] + int(won), w[1] + 1]
-		var rate := 100 * wins / games
+		var rate: int = 100 * wins / all[i].size()
 		var moth := _moth(kind)
 		print("%s %s%s: %d%% won, lost on night %s" % [level, kind, " at " + C.PLACES[place].name if place != "" else "", rate, ends])
+		if kind == "careless" and rate > cared[place] - CARE:
+			print("FAIL closing the weeds in should win more often than leaving them be")
+			bad = true
+		cared[place] = rate
 		if place == "": (steady if level == "steady" else wild)[kind] = rate
 		if level == "steady" and kind == "greedy":
 			# The first place is plain ground.
