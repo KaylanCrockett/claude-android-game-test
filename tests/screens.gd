@@ -457,7 +457,7 @@ func trade() -> void:
 	ensure(g.can_help() and g.cells[3].k == "wall", "with a seed in hand, the garden is for that seed")
 	await touch(game._card(0).get_center())
 	await touch(game._perch().get_center())
-	ensure(game.asking and game.picked < 0, "a tap on the moth says what it does and puts the seed back")
+	ensure(game.asked != "" and game.picked < 0, "a tap on the moth says what it does and puts the seed back")
 	await shot("45_moth_asked")
 	g = with_moth("magpie")
 	var before: int = g.total()
@@ -692,7 +692,7 @@ func tell() -> void:
 	ensure(g.offer.size() == 2 and g.coming() == told, "saving a seed changes nothing about what comes next")
 	await shot("74_herald_saved")
 	await touch(game._perch().get_center())
-	ensure(game.asking and game.picked < 0, "there is nothing to pick up")
+	ensure(game.asked != "" and game.picked < 0, "there is nothing to pick up")
 	await touch(plot(7), plot(9))
 	ensure(g.cells[7] != null and g.cells[9] == null, "and no plant can be moved")
 	await touch(game._card(0).get_center(), plot(24) + Vector2(0, game.DRAG_LIFT))
@@ -719,7 +719,7 @@ func bring() -> void:
 	await create_timer(1.6).timeout
 	await shot("77_strayberry")
 	await touch(at)
-	ensure(game.picked < 0 and game.asking, "then it rests")
+	ensure(game.picked < 0 and game.asked != "", "then it rests")
 	await touch(plot(17))
 	ensure(game.armed == 17, "a tap on the plant says what it does")
 	g.helpers[g.helper] = 0
@@ -787,7 +787,7 @@ func shine() -> void:
 	await shot("84_luna_shines")
 	ensure(color(plot(2)).get_luminance() > color(plot(3)).get_luminance() + 0.1, "the light can be seen on its plots")
 	await touch(at)
-	ensure(game.asking and game.picked < 0, "then it can't be picked up any more")
+	ensure(game.asked != "" and game.picked < 0, "then it can't be picked up any more")
 	await end_garden(true)
 	ensure(g.phase == "won", "a garden can be finished with it")
 
@@ -927,7 +927,7 @@ func choose() -> void:
 	ensure(g.cells[8].k == "mirror" and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1 and not game._choosing() and game.chosen == "", "letting go plants it for one seed, and the cards are back")
 	await create_timer(1.6).timeout
 	await touch(at)
-	ensure(game.asking and game.picked < 0, "then the moth rests")
+	ensure(game.asked != "" and game.picked < 0, "then the moth rests")
 	g.helpers[g.helper] = 0
 	await touch(at)
 	await hold(game._tile(0).get_center(), 24)
@@ -1052,7 +1052,7 @@ func dig() -> void:
 	await shot("123_pond_dug")
 	ensure((await around(plot(13))).b > soil.b + 0.1, "and it can be seen")
 	await touch(at)
-	ensure(game.asking and game.picked < 0, "then the moth rests")
+	ensure(game.asked != "" and game.picked < 0, "then the moth rests")
 	await touch(plot(13))
 	ensure(game.note_text == game.C.GROUND.o.text, "a tap on the water says what it does")
 	game.note_until = 0.0
@@ -1080,7 +1080,7 @@ func reign() -> void:
 	await shot("130_emperor")
 	var at: Vector2 = game._perch().get_center()
 	await touch(at)
-	ensure(game.asking and game.picked < 0 and g.can_help(), "while planting, a tap on the moth only says what it does")
+	ensure(game.asked != "" and game.picked < 0 and g.can_help(), "while planting, a tap on the moth only says what it does")
 	g.charms = []
 	g.phase = "charm"
 	g.charm_offer = ["cornerstone", "warm_soil", "solitude"]
@@ -1107,7 +1107,7 @@ func reign() -> void:
 	await touch(game._card(1).get_center())
 	ensure(g.charms == ["warm_soil", "solitude"] and g.night == 3 and g.phase == "plant" and not g.can_help(), "a tap on either keeps both")
 	await touch(at)
-	ensure(game.asking, "then the moth rests")
+	ensure(game.asked != "", "then the moth rests")
 	await shot("134_emperor_rests")
 	g.phase = "charm"
 	g.charm_offer = ["cornerstone", "compost", "ivy_brick"]
@@ -1117,6 +1117,252 @@ func reign() -> void:
 	await touch(game._card(0).get_center())
 	await touch(game._card(0).get_center())
 	ensure(g.charms.size() == 3 and g.night == 4, "and that one is kept as always")
+
+## The same garden with many moths along.
+func with_many(moths: Array) -> Object:
+	var g := with_moth(moths[0])
+	game.data.moths = moths
+	game.data.seen.erase("swarm")
+	g.invite(moths)
+	game._enter()
+	return g
+
+## The middle of a moth's tile, once they are all shown where the cards are.
+func tile_of(moth: String) -> Vector2:
+	return game._tile(game.r.helpers.keys().find(moth), game._columns()).get_center()
+
+## Turns to one of many moths, with two taps.
+func turn_to(moth: String) -> void:
+	if not game._gathering(): await touch(game._perch().get_center())
+	await touch(tile_of(moth))
+
+## Where a moth is on the screen, or both places if a pale one stays behind.
+func seen_at(moth: String) -> Array:
+	return game._friends().filter(func(f): return f[0] == moth).map(func(f): return f[1])
+
+func in_garden(moth: String) -> bool:
+	return seen_at(moth).any(func(p): return game.board.has_point(p))
+
+## Many moths at once: they wait together beside the pot, and you turn to one of them at a time.
+func swarm() -> void:
+	var all: Array = game.C.MOTHS.keys()
+	var g := with_many(all)
+	var at: Vector2 = game._perch().get_center()
+	var tonight: int = game.C.SEEDS_PER_NIGHT
+	ensure(g.helper == "" and game._beside() == "" and game._perched(), "many moths wait beside the pot together")
+	ensure(all.all(func(m): return seen_at(m).size() == 1 and game._perch().grow(8).has_point(seen_at(m)[0])), "each of them can be seen there")
+	await create_timer(0.4).timeout
+	await shot("150_many_moths")
+	ensure(game.said[1] == "Tap your moths, and one will help.", "the first time, it says how to turn to one")
+	await touch(plot(7), plot(3))
+	ensure(g.cells[7] != null and g.cells[3] == null, "before you turn to one, dragging a plant does nothing")
+	await touch(at)
+	ensure(game._gathering() and game.picked < 0, "a tap on them shows everyone where the cards were")
+	await create_timer(0.4).timeout
+	await shot("151_moths_gathered")
+	ensure(game.said == ["Who helps?", "Tap one of your moths."], "it asks who should help")
+	var tiles := all.map(tile_of) + [game._tile(game._columns() * 2 - 1, game._columns()).get_center()]
+	ensure(all.all(func(m): return seen_at(m).size() == 1 and seen_at(m)[0].distance_to(tile_of(m)) < 20), "each sits on a tile of its own")
+	ensure(brightest(tiles[-1]) > 0.8 and range(all.size()).all(func(i): return brightest(tiles[i] + Vector2(0, 41)) > 0.35), "with its name, and a way back beside them")
+	await touch(plot(3))
+	ensure(game._gathering() and game.note_text == "Choose a moth below first." and g.cells[3] == null, "a bare plot says to choose one first")
+	for m in ["herald", "footman", "emperor"]:
+		await touch(tile_of(m))
+		ensure(game._gathering() and game.asked == m and g.helper == "", "%s helps without being sent, and only says how" % m)
+	await shot("152_moth_says")
+	await touch(tiles[-1])
+	ensure(not game._gathering() and g.offer.size() == 3, "the last tile leads back to the cards")
+	await touch(at)
+	game._back()
+	ensure(not game._gathering() and game.screen == "play", "so does back")
+	await touch(at)
+	await touch(at)
+	ensure(not game._gathering(), "and another tap beside the pot")
+	# Magpie: a plant is dragged, once the moth was asked.
+	await turn_to("magpie")
+	ensure(not game._gathering() and g.helper == "magpie" and game._beside() == "magpie" and game.asked == "magpie" and game.picked < 0, "a tap on one brings it beside the pot, and it says what it does")
+	await create_timer(0.4).timeout
+	await shot("153_turned_to_one")
+	ensure(game.said == ["Magpie", game.C.MOTHS.magpie.text] and game.data.seen.has("swarm"), "and nothing has to say how to turn to one again")
+	await touch(game._card(0).get_center())
+	ensure(game.picked == 0 and g.helper == "magpie" and game.said[1] == game.C.MOTHS.magpie.text, "it waits while you pick a seed")
+	await touch(at)
+	ensure(game._gathering() and g.helper == "" and game.picked < 0, "a tap on it calls the others back")
+	await touch(tile_of("magpie"))
+	game._down(plot(7))
+	for i in 5: game._drag(plot(7).lerp(plot(3), (i + 1) / 5.0))
+	var said: Array = game._glows_ahead()
+	game._up(plot(3))
+	ensure(g.cells[3].k == "hermit" and g.cells[7] == null and g.glows() == said, "then a plant can be dragged its way")
+	ensure(g.helper == "" and game._beside() == "" and not g.can_help("magpie") and g.can_help("drinker"), "after that it is one of many again, and rests alone")
+	await create_timer(0.5).timeout
+	await shot("154_flies_back")
+	ensure(all.filter(in_garden) == ["magpie"], "it flies there and back, and the others stay")
+	await create_timer(1.0).timeout
+	await turn_to("magpie")
+	ensure(game._gathering() and game.asked == "magpie" and g.helper == "", "one that rests can't be turned to")
+	await create_timer(0.4).timeout
+	await shot("155_one_rests")
+	# Brick: from its tile to a plant in one go, and on from there.
+	await hold(tile_of("brick"), 12)
+	ensure(game.hover == 12 and game._planned(func(): return g.rests) == 12 and game._glows_ahead() == g.if_sent(12, g.glows), "one that is sent somewhere can be dragged right from its tile")
+	await shot("156_dragged_from_its_tile")
+	ensure(all.filter(in_garden) == ["brick"], "only that one is in your hand")
+	await let_go(12)
+	ensure(g.rests == 12 and g.helper == "" and not game._gathering(), "and helps there")
+	await touch(plot(12))
+	ensure(game.armed == 12 and g.rests == 12 and game._beside() == "", "a tap on its plant says what that does")
+	await touch(plot(12), plot(11))
+	ensure(g.rests == 11 and g.helper == "", "it can be dragged on from there without asking for it")
+	await touch(at)
+	await create_timer(0.4).timeout
+	ensure(seen_at("brick").size() == 2 and seen_at("brick").any(func(p): return p.distance_to(tile_of("brick")) < 20), "its tile isn't empty meanwhile")
+	await touch(plot(11), plot(12))
+	ensure(g.rests == 12 and not game._gathering(), "that works while everyone is shown as well, and brings the cards back")
+	# Luna: in your hand until you do something else.
+	await turn_to("luna")
+	ensure(game.picked == 8 and g.helper == "luna", "after a tap on its tile it is in your hand")
+	await touch(game._card(1).get_center())
+	ensure(game.picked == 1 and game._beside() == "" and g.can_help("luna") and game.said[1] != game.C.MOTHS.luna.text, "a seed takes its place there")
+	await touch(plot(24))
+	await touch(plot(12), plot(11))
+	ensure(g.cells[24] != null and g.rests == 11, "and once that is planted, Brick can be dragged again")
+	g.cells[24] = null
+	g.seeds_left = tonight
+	await turn_to("luna")
+	await touch(at)
+	ensure(game._gathering() and g.helper == "", "a tap on it beside the pot calls the others back too")
+	await touch(tile_of("luna"))
+	await touch(at, plot(22) + Vector2(0, game.DRAG_LIFT))
+	ensure(g.shines == 2 and g.helpers.luna == g.night, "and from there it can be dragged as well")
+	# Those that take a seed.
+	g.offer = ["wall", "candle", "elder"]
+	g.saved = "wall"
+	await touch(at)
+	await touch(game.pot.get_center())
+	ensure(game.picked == 9 and not game._gathering(), "the seed in the pot can be picked while everyone is shown")
+	await turn_to("oldlady")
+	ensure(game._choosing() and game.asked == "oldlady", "Old Lady shows her nine kinds")
+	await touch(game._tile(9).get_center())
+	ensure(game._gathering() and not game._choosing(), "from there the way back leads to the others")
+	await touch(tile_of("oldlady"))
+	await touch(game._tile(game.Rules.choices().find("mirror")).get_center())
+	await touch(plot(2))
+	ensure(g.cells[2].k == "mirror" and g.seeds_left == tonight - 1 and not game._gathering() and not game._choosing(), "and one of them can be planted")
+	await turn_to("truelove")
+	await touch(plot(12), plot(2))
+	ensure(g.ties == [[12, 2]] and g.seeds_left == tonight - 2, "a thread is tied after that")
+	await create_timer(1.5).timeout
+	# Brick flies along the same way, and the thread is not tied anew.
+	var knot := (plot(12) + plot(2)) / 2 + (plot(2) - plot(12)).orthogonal().abs() * -0.13
+	var tied: Color = await around(knot)
+	g.rests = 12
+	await touch(plot(12), plot(2))
+	ensure(g.rests == 2 and game.helped_on == g.ties[0] and apart(tied, await around(knot)) < 0.05, "a thread stays when another moth flies along it")
+	g.ties = []
+	ensure(apart(tied, await around(knot)) > 0.1, "that was the thread")
+	g.ties = [[12, 2]]
+	g.rests = 11
+	await turn_to("lackey")
+	await touch(plot(17))
+	ensure(g.cells[17].k == "stray" and g.seeds_left == tonight - 3, "and a Strayberry planted")
+	await turn_to("ghost")
+	await touch(plot(3))
+	ensure(game.armed == 3 and g.cells[3] != null, "a tap still asks before a plant goes")
+	await touch(plot(3))
+	ensure(g.cells[3] == null and g.haunting(3) > 0 and g.seeds_left == tonight - 3, "and then it goes, for no seed")
+	await create_timer(0.8).timeout
+	await shot("157_many_helped")
+	ensure(color(plot(22)).get_luminance() > color(plot(23)).get_luminance() + 0.1, "the column still shines, whoever helped since")
+	var seat: Color = await around(game._seat(11))
+	var rested: int = g.rests
+	g.rests = -1
+	ensure(apart(seat, await around(game._seat(11))) > 0.15, "and Brick still sits on its plant")
+	g.rests = rested
+	await touch(at)
+	await create_timer(0.4).timeout
+	await shot("158_most_rest")
+	ensure(game.said[1] == "The pale ones rest.", "it says that some rest")
+	# Sallow with the seed before the last, in the middle of everything. Closing the game changes nothing.
+	await hold(tile_of("sallow"), 3)
+	await let_go(3)
+	ensure(g.ground[3] == "o" and g.haunting(3) > 0 and g.seeds_left == tonight - 4, "a pond can be dug under what a ghost left")
+	await turn_to("drinker")
+	var was: Dictionary = g.to_dict()
+	game._to_menu()
+	game._continue()
+	g = game.r
+	ensure(g.helper == "" and g.helpers == was.helpers and g.ties == [[12, 2]] and g.rests == 11 and g.shines == 2, "closing the game keeps what they did, and they wait together again")
+	await shot("159_pond_with_a_ghost")
+	await turn_to("drinker")
+	await touch(plot(17), plot(18))
+	ensure(g.cells[18].k == "stray" and g.phase == "dusk", "the last seed can be theirs")
+	ensure(game.data.seen.has("herald") and game.data.seen.has("footman"), "those that help by themselves have been read about by then")
+	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	g.phase = "charm"
+	g.charm_offer = ["cornerstone", "warm_soil", "solitude"]
+	await create_timer(game.SETTLE + 0.2).timeout
+	await shot("160_many_and_a_charm")
+	ensure(game._beside() == "emperor" and seen_at("ghost") == [], "while a charm is chosen, only the moth for that is there")
+	await touch(at)
+	ensure(game.said[1] == "Emperor rests after that.", "a tap on it asks for two")
+	g.helper = "alchymist"
+	await touch(game._card(1).get_center())
+	await touch(game._card(2).get_center())
+	await touch(game._card(1).get_center())
+	ensure(g.charms == ["warm_soil", "solitude"] and not g.can_help("emperor") and g.night == 3, "and two can be kept")
+	ensure(g.helper == "" and game._beside() == "", "a new night begins with everyone together")
+	ensure(game.helped_by == "footman" and g.ripe == 2, "Footman flies to the pot overnight, though nobody turned to it")
+	ensure(g.can_help("magpie") and g.can_help("truelove") and not g.can_help("luna") and not g.can_help("sallow"), "tomorrow most can help again, and some never in this garden")
+	await create_timer(0.7).timeout
+	await shot("161_many_next_night")
+	for win in [true, false]:
+		g = with_many(all)
+		g.rests = 7
+		await end_garden(win)
+		await create_timer(2.6).timeout
+		await shot("162_many_at_the_end" if win else "163_many_lost")
+		var there: Array = game._friends().map(func(f): return f[1])
+		var near := there.filter(func(p): return there.any(func(q): return q != p and p.distance_to(q) < 10))
+		ensure(there.size() == 13 and there.all(func(p): return game.board.grow(10).has_point(p)) and near.size() < 4, "all of them are still there when a garden is %s" % g.phase)
+	# The end of a real garden in which everyone helped, with as much on the screen as there can be.
+	g = load("res://tests/bots.gd").play(12, "gentle", "with 13", "bells")
+	ensure(g.phase == "won" and g.night == 7, "the bot finishes a garden with everyone")
+	g.phase = "plant"
+	g.seeds_left = 4
+	g._deal()
+	for m in all: g.helpers[m] = 0
+	game.r = g
+	game._enter()
+	await create_timer(1.2).timeout
+	await shot("166_everyone_helped")
+	await touch(at)
+	await create_timer(0.4).timeout
+	await shot("167_everyone_gathered")
+	await hold(tile_of("sallow"), range(25).filter(g.can_send)[-1] if g.helper != "" else 24)
+	await shot("168_one_more_pond")
+	game._drag(at)
+	game._up(at)
+	# With only a few, there are fewer and larger tiles.
+	g = with_many(["ghost", "truelove", "magpie"])
+	await create_timer(0.4).timeout
+	await shot("164_three_moths")
+	await touch(at)
+	await create_timer(0.4).timeout
+	await shot("165_three_gathered")
+	ensure([tile_of("magpie"), tile_of("ghost"), tile_of("truelove")] == range(3).map(func(i): return game._tile(i, 3).get_center()), "they always sit in the same order, and fewer have larger tiles")
+	var crowded := range(2, 14).filter(func(n):
+		g.invite(all.slice(0, n))
+		var room := Rect2(20, game.pot.end.y, game.size.x - 40, game.bottom - game.pot.end.y)
+		return game._columns() * 2 <= n or not range(game._columns() * 2).all(func(i): return room.encloses(game._tile(i, game._columns()))))
+	ensure(crowded == [], "there is room for any number of moths and the way back %s" % [crowded])
+	# Only one: nobody to choose from, and no word about it.
+	g = with_many(["magpie"])
+	game._saw("magpie")
+	for i in 3: await process_frame
+	ensure(g.helper == "magpie" and game._beside() == "magpie" and not "moths" in game.said[1], "one moth alone is always the one you turned to")
+	await touch(at)
+	ensure(not game._gathering() and game.asked == "magpie", "and a tap on it only says what it does")
 
 ## Keeps the middle charm at the end of a night, with two taps.
 func next_night() -> void:
@@ -1609,6 +1855,7 @@ func _go() -> void:
 	ensure(game.data.best.wild.night == 2, "getting further than before is remembered")
 	await finish("gentle", "8_won")
 	ensure(game.data.best.gentle.night == 8, "a finished garden is remembered")
+	await swarm()
 	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
 	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
 	ensure(error() == "", "no errors on the way")

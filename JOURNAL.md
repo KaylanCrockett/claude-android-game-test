@@ -7,6 +7,26 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 26. Many moths on the screen, one after the other (version 24, nothing to see yet)
+- **What:** step 5b in ROADMAP.md, for the last garden past the Lantern Gate. The screen can show any number of moths in one garden, and lets you use every one of them.
+  - Beside the pot, where one moth sits in other gardens, a small swarm waits. Those that rest are pale.
+  - A tap on it, and they fly to tiles where the cards were, each with its name. A tap on one brings it beside the pot, and it says what it does. From there everything works as with one moth. Once it has helped, it goes back to the others.
+  - One that is sent to a plot can be dragged there right from its tile. Brick can be dragged on from its plant without asking first.
+  - Herald, Footman and Emperor help by themselves. A tap on their tile only says how. While you choose a charm, Emperor sits there alone.
+  - At the end all of them fly around in the garden, or sit with you on the brightest plants.
+- **Why this way:** a player knows each of these moths from the road already, so there is one new thing to learn: tap the swarm. It takes one tap more than with a single moth.
+- **No switch in `content.gd`:** no garden starts with more than one moth, as in entry 23. The place on the map gets a switch when it comes.
+- **How:** `helper` in the rules is still the one you turned to, and "" when nobody is. `_friends` in `main.gd` lists every moth on the screen, where it is and how awake. `said` is what the line beside the pot says. Tests read both.
+- **For players:** nothing changed. All 129 pictures from before are the same on both screen shapes, but for the version number on the menu.
+- **Balance:** no rule changed. All bots pass, with the same numbers as before.
+- **Cost:** a full garden with all thirteen shown stays under the 222 draw calls of the busiest screen, `26_road_lit`.
+- **Tested:** almost 500,000 random touches with restarts, in gardens with one to thirteen moths on both screen shapes, found nothing wrong. Nearly 100,000 times the numbers shown before letting go were compared with those after. The new code was broken on purpose in 45 ways. Twenty went unnoticed at first: 18 have a check now, one showed code that did nothing, now gone, and one only decides which of two moths is drawn in front.
+- **For breaking code on purpose:** compare the file with the original afterwards. A script that was cut off left one breakage behind here, and only the next run of the tests showed it.
+- **Look at:** `150_many_moths` to `168_one_more_pond`.
+- **Not known:** whether a person finds thirteen tiles clear or too many. On a phone they are 44 dp wide and 63 high, and Android recommends 48. With eleven moths or fewer they are wider. Not tried on an old phone.
+- **Promoted version 12:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone gets the second stretch of the road now, with mounds and old plants. Version 13 can go out from 13:58 UTC on the 26th, version 14 from 16:37.
+- **Next:** entry 27 is a build run: step 5c in ROADMAP.md, the last garden itself. What it needs is written there.
+
 ## 25. Counting in half the time, and a screen test in a fifth (version 23, tidy run)
 - **What:** the game plays as before. Counting the glow of a late garden takes about half the time, 59 instead of 113 microseconds here. While a seed is held over a full garden it is counted some eight times a frame, so our own code takes 1.7 ms a frame then instead of 2.1.
 - **How:** where a plot is an edge is worked out once for each ground, like which plots touch. The moon is looked up once and not for every plot. And `_own_glow` is a row of ifs, because a "match" of texts is slow in Godot. Nothing is remembered from one count to the next, so nothing can be out of date.

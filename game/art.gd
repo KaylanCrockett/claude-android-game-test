@@ -215,9 +215,15 @@ static func moths(c: CanvasItem, list: Array) -> void:
 
 ## A moth with a name, large enough to know it by. Asleep, it holds its wings still and hardly glows.
 static func friend(c: CanvasItem, who: String, at: Vector2, r: float, t: float, a := 1.0, awake := true) -> void:
-	glow(c, at, r * 2.0, MOTH[who], (0.6 if awake else 0.15) * a)
-	_show(c, "moth " + who, at, r, Color(1, 1, 1, a) if awake else Color(0.55, 0.58, 0.78, a), 0.0, 0.8 + 0.2 * sin(t * 5.0) if awake else 0.42)
-	_show(c, "feelers", at, r, Color(1, 1, 1, a) if awake else Color(0.55, 0.58, 0.78, a))
+	friends(c, [[who, at, r, t, a, awake]])
+
+## Many of them, each [who, at, r, t, a, awake]. Their light comes first, as for plants.
+static func friends(c: CanvasItem, list: Array) -> void:
+	for f in list: glow(c, f[1], f[2] * 2.0, MOTH[f[0]], (0.6 if f[5] else 0.15) * f[4])
+	for f in list:
+		var tint := Color(1, 1, 1, f[4]) if f[5] else Color(0.55, 0.58, 0.78, f[4])
+		_show(c, "moth " + f[0], f[1], f[2], tint, 0.0, 0.8 + 0.2 * sin(f[3] * 5.0) if f[5] else 0.42)
+		_show(c, "feelers", f[1], f[2], tint)
 
 static func moon(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
 	var col: Color = MOON[kind]
