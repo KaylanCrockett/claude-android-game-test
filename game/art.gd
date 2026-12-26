@@ -10,7 +10,9 @@ const HUE := {
 }
 const MOON := {"harvest": Color("ffb066"), "wide": Color("a9c8ff"), "beam": Color("fff6d8")}
 const MOTH := {"magpie": Color("ffd89a"), "brick": Color("ff9f7d"), "drinker": Color("e8dc6a"),
-	"herald": Color("f2a7c3"), "lackey": Color("e3b98c"), "footman": Color("b9cfe6"), "luna": Color("b4f0b8")}
+	"herald": Color("f2a7c3"), "lackey": Color("e3b98c"), "footman": Color("b9cfe6"), "luna": Color("b4f0b8"),
+	"ghost": Color("e9eeff"), "truelove": Color("dba4f2"), "oldlady": Color("cbb9a4")}
+const PALE := Color("a4b7ff")      # What is left of a plant. Blue, because a Mirrorleaf is nearly white.
 const STEM := Color("3f7a63")
 const CLAY := Color("b9775a")
 const ROCK := Color("707a9c")
@@ -68,6 +70,10 @@ class Pen:
 			back.append(line[i] - side)
 		back.reverse()
 		shape(there + back, col)
+
+	## Gives a whole drawing one color, and leaves light and shadow.
+	func fade(to: Color) -> void:
+		for i in _colors.size(): _colors[i] = Color(to * (0.62 + 0.38 * _colors[i].get_luminance()), _colors[i].a)
 
 	func mesh() -> ArrayMesh:
 		var parts := []
@@ -142,12 +148,29 @@ static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
 
 ## The runner a plant sends over to a new one. much is how far it has come, from 0 to 1.
 static func runner(c: CanvasItem, from: Vector2, to: Vector2, much: float, width: float, a: float) -> void:
+	c.draw_polyline(_arc(from, to, Vector2(0, -0.22 * from.distance_to(to)), much), Color(HUE.stray.darkened(0.3), a), width, true)
+
+## A thread that ties two plants, with a knot in the middle. It bends away from the middle of the garden,
+## so that one along a row isn't hidden behind the plants there.
+static func thread(c: CanvasItem, from: Vector2, to: Vector2, middle: Vector2, much: float, width: float, a: float) -> void:
+	if from.distance_to(to) < 1.0: return
+	var side := (to - from).orthogonal() * 0.13
+	if side.dot(middle - (from + to) / 2) > 0: side = -side
+	c.draw_polyline(_arc(from, to, side, much), Color(MOTH.truelove, a), width, true)
+	if much >= 1.0: _show(c, "knot", (from + to) / 2 + side, width * 4.0, Color(1, 1, 1, a))
+
+static func _arc(from: Vector2, to: Vector2, bow: Vector2, much: float) -> PackedVector2Array:
 	var line := PackedVector2Array()
-	var up := Vector2(0, -0.22 * from.distance_to(to))
-	for i in 13:
-		var q := much * i / 12.0
-		line.append(from.lerp(to, q) + up * 4.0 * q * (1.0 - q))
-	c.draw_polyline(line, Color(HUE.stray.darkened(0.3), a), width, true)
+	for i in 17:
+		var q := much * i / 16.0
+		line.append(from.lerp(to, q) + bow * 4.0 * q * (1.0 - q))
+	return line
+
+## All that is left of a plant: its light, which never stands quite still.
+static func ghost(c: CanvasItem, kind: String, at: Vector2, r: float, t: float, a: float) -> void:
+	var up := Vector2(sin(t * 0.8) * 0.06, -0.06 + sin(t * 1.3) * 0.06) * r
+	glow(c, at + up, r * 1.9, PALE, 0.9 * a)
+	_show(c, "ghostly " + kind, at + up, r, Color(1, 1, 1, minf(1.0, a) * (0.62 + 0.12 * sin(t * 1.7))))
 
 static func grass(c: CanvasItem, at: Vector2, r: float, col: Color, turned: bool) -> void:
 	_show(c, "grass", at, r, col, 0.0, -1.0 if turned else 1.0)
@@ -203,6 +226,10 @@ static func moon(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
 
 ## Every drawing, around the middle, with y pointing down.
 static func _draw(p: Pen, name: String) -> void:
+	if name.begins_with("ghostly "):
+		_draw(p, name.trim_prefix("ghostly "))
+		p.fade(PALE)
+		return
 	var col: Color = HUE.get(name, Color.WHITE)
 	var deep := col.darkened(0.38)
 	var pale := col.lightened(0.45)
@@ -315,6 +342,56 @@ static func _draw(p: Pen, name: String) -> void:
 				for q in [[0.54, -0.28, 0.1], [0.38, 0.3, 0.085]]:
 					p.dot(Vector2(q[0] * s, q[1]), q[2], Color("fff3b8"))
 					p.dot(Vector2(q[0] * s, q[1]), q[2] * 0.55, Color("a0567c"))
+		"moth ghost":
+			# Plain white, with a silver shine along the veins and nothing else.
+			var white := Color("f4f6ff")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.0], [0.42, 0.06], [0.66, 0.24], [0.7, 0.5], [0.56, 0.74], [0.36, 0.84], [0.16, 0.6]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.22], [0.28, -0.52], [0.62, -0.72], [0.92, -0.76], [0.98, -0.56], [0.86, -0.22], [0.64, 0.06], [0.3, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("cdd6f2"), 1.0)
+				p.shape(up, white, 1.0)
+				for q in [[0.86, -0.62], [0.82, -0.3], [0.58, 0.0]]: p.stroke([Vector2(0.1 * s, -0.08), Vector2(q[0] * s, q[1])], 0.03, Color("b9c5ea"))
+				p.stroke([Vector2(0.14 * s, 0.14), Vector2(0.46 * s, 0.62)], 0.03, Color("aab8e2"))
+		"moth truelove":
+			# Plum wings, and on each a pale thread that ends in a knot.
+			var plum := Color("9a5a8f")
+			var silk := Color("ffe3f4")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.02], [0.42, 0.1], [0.64, 0.26], [0.66, 0.48], [0.5, 0.68], [0.3, 0.7], [0.14, 0.48]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.2], [0.3, -0.48], [0.68, -0.64], [0.94, -0.6], [0.94, -0.36], [0.8, -0.04], [0.56, 0.16], [0.28, 0.18], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, Color("d9b3cf"), 1.0)
+				p.shape(up, plum, 1.0)
+				p.stroke([Vector2(0.14 * s, 0.02), Vector2(0.34 * s, -0.24), Vector2(0.56 * s, -0.3)], 0.045, silk)
+				for q in [[0.46, -0.42, 0.7], [0.66, -0.4, -0.7]]:
+					p.oval(Vector2(q[0] * s, q[1]), Vector2(0.13, 0.075), q[2] * s, silk)
+					p.oval(Vector2(q[0] * s, q[1]), Vector2(0.075, 0.03), q[2] * s, plum)
+				p.stroke([Vector2(0.86 * s, -0.58), Vector2(0.8 * s, -0.26), Vector2(0.6 * s, 0.1)], 0.04, silk)
+		"moth oldlady":
+			# Large and brown like an old shawl, with a scalloped hem, a pale band and dark eyes.
+			var shawl := Color("7a6353")
+			var lace := Color("dccab4")
+			for s in [-1.0, 1.0]:
+				var low := PackedVector2Array()
+				var up := PackedVector2Array()
+				for q in [[0.06, 0.0], [0.46, 0.04], [0.76, 0.2], [0.72, 0.36], [0.76, 0.52], [0.62, 0.62], [0.58, 0.78], [0.42, 0.76], [0.32, 0.86], [0.16, 0.6]]: low.append(Vector2(q[0] * s, q[1]))
+				for q in [[0.05, -0.22], [0.28, -0.54], [0.62, -0.74], [0.94, -0.76], [0.92, -0.58], [1.0, -0.44], [0.92, -0.3], [0.94, -0.12], [0.8, -0.02], [0.72, 0.14], [0.5, 0.14], [0.28, 0.2], [0.06, 0.12]]: up.append(Vector2(q[0] * s, q[1]))
+				p.shape(low, shawl.lightened(0.12), 1.0)
+				p.stroke([Vector2(0.2 * s, 0.56), Vector2(0.44 * s, 0.6), Vector2(0.64 * s, 0.3)], 0.06, lace)
+				p.shape(up, shawl, 1.0)
+				p.stroke([Vector2(0.36 * s, -0.56), Vector2(0.34 * s, -0.2), Vector2(0.24 * s, 0.14)], 0.05, shawl.darkened(0.45))
+				p.stroke([Vector2(0.78 * s, -0.7), Vector2(0.74 * s, -0.32), Vector2(0.56 * s, 0.1)], 0.075, lace)
+				p.oval(Vector2(0.54 * s, -0.36), Vector2(0.1, 0.16), 0.2 * s, lace)
+				p.oval(Vector2(0.54 * s, -0.36), Vector2(0.065, 0.115), 0.2 * s, shawl.darkened(0.55))
+		"knot":
+			for s in [-1.0, 1.0]:
+				p.oval(Vector2(0.5 * s, -0.1), Vector2(0.5, 0.3), 0.35 * s, MOTH.truelove)
+				p.oval(Vector2(0.52 * s, -0.1), Vector2(0.26, 0.12), 0.35 * s, MOTH.truelove.darkened(0.5))
+				p.stroke([Vector2(0, 0), Vector2(0.22 * s, 0.4), Vector2(0.42 * s, 0.72)], 0.17, MOTH.truelove)
+			p.dot(Vector2.ZERO, 0.24, MOTH.truelove.lightened(0.45))
 		"feelers":
 			for s in [-1.0, 1.0]: p.stroke([Vector2(0.03 * s, -0.36), Vector2(0.14 * s, -0.62), Vector2(0.32 * s, -0.84)], 0.05, Color("d8c7a8"))
 			p.oval(Vector2(0, 0.08), Vector2(0.11, 0.46), 0, HUE.candle.darkened(0.12))

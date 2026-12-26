@@ -83,6 +83,12 @@ const MOTHS := {
 		"help": "keep", "glow": 2, "text": "A seed in the pot gains 2 glow every night, for good."},
 	"luna": {"name": "Luna", "place": "well", "wish": "moonlit", "count": 9, "wants": "9 plants from nights with a moon",
 		"help": "shine", "text": "Once a garden, drag it to a column. That glows double for the night."},
+	"ghost": {"name": "Ghost", "place": "barrows", "wish": "kind", "kind": "elder", "count": 7, "wants": "7 Eldermosses",
+		"help": "haunt", "text": "Once a night, drag it to a plant. That goes, but half its glow stays."},
+	"truelove": {"name": "Truelove", "place": "bells", "wish": "together", "count": 20, "wants": "20 plants beside one of their kind",
+		"help": "tie", "text": "Once a night, drag a plant to another, for one seed. They touch while both live."},
+	"oldlady": {"name": "Old Lady", "place": "hill", "wish": "kind", "kind": "wall", "count": 7, "wants": "7 Wallflowers",
+		"help": "choose", "text": "Once a night, plant any kind you like, for one seed.", "hint": "Tap Old Lady for a seed of any kind."},
 }
 
 ## Ground that isn't soil, by its letter in PLACES.

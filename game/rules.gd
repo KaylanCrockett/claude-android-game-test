@@ -7,7 +7,7 @@ const CELLS := SIZE * SIZE
 const MIDDLE := 12
 const POT := 9                 # Stands for the saved seed wherever a slot in the offer is asked for.
 const MOTH := 8                # And this for the moth that flies along, when it is picked up like a seed.
-const SENT := ["rest", "bring", "shine"]   # Ways to help where the moth itself is sent to a plot.
+const SENT := ["rest", "bring", "choose", "shine", "haunt"]   # Ways to help where the moth itself is sent to a plot.
 const ALWAYS := ["rest", "tell", "keep"]   # And those that never run out.
 const NOWHERE := -1            # Where the traveler can be, other than on a plot.
 const IN_POT := -2
@@ -30,6 +30,8 @@ var helped := 0                # The last night it did something.
 var rests := NOWHERE           # The plot of the plant it rests on, if that is how it helps.
 var shines := NOWHERE          # The column it lit up in the night it helped, if that is how it helps.
 var ripe := 0                  # What the seed in the pot has gained there.
+var ties: Array = []           # Every two plots whose plants a moth tied together, for as long as both live.
+var ghosts: Array = []         # What is left of plants a moth took away: [plot, kind, glow].
 var charms: Array = []
 var charm_offer: Array = []
 var phase := "plant"           # plant, dusk, charm, won, lost
@@ -58,6 +60,8 @@ func start(seed_value: int, level := "steady", where := "", along := "", moth :=
 	rests = NOWHERE
 	shines = NOWHERE
 	ripe = 0
+	ties = []
+	ghosts = []
 	charms = []
 	charm_offer = []
 	last_glow = 0
@@ -172,6 +176,11 @@ func _lay(g: String) -> void:
 
 func _near() -> Array:
 	var near: Array = _near_lists[1 if moon() == "wide" else 0]
+	if not ties.is_empty():
+		near = near.duplicate()
+		for tie in ties:
+			for i in 2:
+				if not near[tie[i]].has(tie[1 - i]): near[tie[i]] = near[tie[i]] + [tie[1 - i]]
 	if rests < 0: return near
 	# The plant a moth rests on touches the ones at its corners and not those at its sides, and so do they.
 	var mine: Array = _near_lists[2][rests]
@@ -247,7 +256,8 @@ func _beside(i: int, near: Array) -> int:
 	for n: int in near[i]: count += int(cells[n] != null)
 	return count
 
-## Glow of every plot. Order: own rule with bonuses and lanterns, mirrors, middle plot, moonlight.
+## Glow of every plot. Order: own rule with bonuses and lanterns, mirrors, middle plot, moonlight, ghosts.
+## So nothing ever copies or doubles the glow of a ghost.
 func glows() -> Array:
 	var g := []
 	g.resize(CELLS)
@@ -275,6 +285,7 @@ func glows() -> Array:
 	if moon() in ["beam", "harvest"] or shining() >= 0:
 		for i in CELLS:
 			if moonlit(i): g[i] *= 2
+	for left in ghosts: g[left[0]] += left[2]
 	return g
 
 ## Glow that belongs to the whole garden and not to one plot.
@@ -332,6 +343,7 @@ func _twin(a: int, b: int) -> Dictionary:
 
 func _put(made: Dictionary, plot: int, came: bool) -> void:
 	cells[plot] = made
+	ties = ties.filter(func(t): return not plot in t)
 	if came: home = plot
 	elif home == plot: home = NOWHERE
 
@@ -344,12 +356,12 @@ func if_planted(slot: int, plot: int, what: Callable) -> Variant:
 	return _if_there(_seedling(slot, plot), plot, comes_along(slot), what)
 
 func _if_there(made: Dictionary, plot: int, came: bool, what: Callable) -> Variant:
-	var old = cells[plot]
-	var was := home
+	var was := [cells[plot], home, ties]
 	_put(made, plot, came)
 	var v = what.call()
-	cells[plot] = old
-	home = was
+	cells[plot] = was[0]
+	home = was[1]
+	ties = was[2]
 	return v
 
 ## Total if this seed were planted here. "came" is for the traveler itself, see comes_along.
@@ -366,22 +378,26 @@ func wished(moth: String) -> int:
 	match wish.wish:
 		"kinds": return kinds()
 		"kind": return cells.filter(func(c): return c != null and c.k == wish.kind).size()
-		"apart":
-			var close := {}
-			for pair in twins():
-				for i in pair: close[i] = true
-			return cells.filter(func(c): return c != null).size() - close.size()
-		"first", "moonlit": return wished_plots(moth).size()
+		"apart": return cells.filter(func(c): return c != null).size() - _paired().size()
+		"first", "moonlit", "together": return wished_plots(moth).size()
 	return 0
 
-## Where the plants are that a moth wishes for because of the night they were planted in: one of the first two,
-## or one with a moon. [] for other wishes.
+## Where the plants are that a moth wishes for, if their kind doesn't say it: those from one of the first two nights,
+## or from one with a moon, or those with a twin beside them. [] for other wishes.
 func wished_plots(moth: String) -> Array:
 	var wish: String = C.MOTHS[moth].wish
+	if wish == "together": return _paired()
 	return range(CELLS).filter(func(i):
 		if cells[i] == null: return false
 		var since: int = night - cells[i].age
 		return (wish == "first" and since <= 2) or (wish == "moonlit" and moon_on(since) != ""))
+
+## The plots of all plants that have a twin beside them.
+func _paired() -> Array:
+	var close := {}
+	for pair in twins():
+		for i in pair: close[i] = true
+	return range(CELLS).filter(func(i): return close.has(i))
 
 ## Every two plants of a kind side by side. Moons and moths don't change that.
 func twins() -> Array:
@@ -401,7 +417,7 @@ func is_wished(moth: String, kind: String) -> bool:
 		"kind": return kind == C.MOTHS[moth].kind
 	return false
 
-## How the moth that flies along helps: trade, sow, rest, tell, bring, keep, shine or "".
+## How the moth that flies along helps: trade, sow, tie, rest, tell, bring, choose, keep, shine, haunt or "".
 func help() -> String:
 	return C.MOTHS[helper].help if helper != "" else ""
 
@@ -409,7 +425,7 @@ func help() -> String:
 func can_help() -> bool:
 	return phase == "plant" and helper != "" and (help() in ALWAYS or helped < (1 if help() == "shine" else night))
 
-## Can something be carried from the first plot to the second? Two plants trade places,
+## Can something be carried from the first plot to the second? Two plants trade places, or are tied together for a seed,
 ## or an exact twin of the first grows there for a seed, or it's the moth itself that moves.
 func can_carry(a: int, b: int) -> bool:
 	if not can_help() or a == b or a < 0 or b < 0 or a >= CELLS or b >= CELLS or cells[a] == null: return false
@@ -417,6 +433,7 @@ func can_carry(a: int, b: int) -> bool:
 		"trade": return can_grow(a) and can_grow(b)
 		"sow": return can_grow(b)
 		"rest": return a == rests and can_send(b)
+		"tie": return cells[b] != null and tied(a) < 0 and tied(b) < 0 and not _near_lists[0][a].has(b)
 	return false
 
 func _swap(a: int, b: int) -> void:
@@ -429,10 +446,21 @@ func _swap(a: int, b: int) -> void:
 func if_carried(a: int, b: int, what: Callable) -> Variant:
 	if help() == "sow": return _if_there(_twin(a, b), b, false, what)
 	if help() == "rest": return if_sent(b, what)
+	if help() == "tie":
+		ties.append([a, b])
+		var tight = what.call()
+		ties.pop_back()
+		return tight
 	_swap(a, b)
 	var v = what.call()
 	_swap(a, b)
 	return v
+
+## The plot of the plant this one is tied to, or -1.
+func tied(i: int) -> int:
+	for t in ties:
+		if i in t: return t[0] + t[1] - i
+	return -1
 
 func carry(a: int, b: int) -> bool:
 	if not can_carry(a, b): return false
@@ -441,40 +469,71 @@ func carry(a: int, b: int) -> bool:
 	if help() == "sow":
 		_put(_twin(a, b), b, false)
 		_next_seed()
+	elif help() == "tie":
+		ties.append([a, b])
+		_next_seed()
 	else: _swap(a, b)
 	return true
 
-## Can the moth itself be sent here: to rest on a plant, to plant what it brings, or to light up the column?
+## Can the moth itself be sent here: to rest on a plant, to plant something, to light up the column, or to leave only
+## the glow of a plant? "kind" is what to plant, if the moth lets you choose.
 func can_send(i: int) -> bool:
 	if not can_help() or i < 0 or i >= CELLS: return false
 	match help():
 		"rest": return i != rests and cells[i] != null
-		"bring": return can_grow(i)
+		"bring", "choose": return can_grow(i)
 		"shine": return true
+		"haunt": return can_grow(i) and cells[i] != null
 	return false
 
+## The kind a moth plants: always the same one, or the one that was chosen if it has every kind. "" for other moths.
+func brought(kind := "") -> String:
+	if help() == "bring": return C.MOTHS[helper].brings
+	return kind if help() == "choose" and kind in choices() else ""
+
+## Every kind that is dealt sooner or later.
+static func choices() -> Array:
+	return C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night < C.NEVER)
+
 ## What something would be if it were. Changes nothing.
-func if_sent(i: int, what: Callable) -> Variant:
-	if help() == "bring": return if_put(C.MOTHS[helper].brings, i, false, what)
-	var was := [rests, shines, helped]
+func if_sent(i: int, what: Callable, kind := "") -> Variant:
+	if not can_send(i) or (help() == "choose" and brought(kind) == ""): return what.call()
+	if brought(kind) != "": return if_put(brought(kind), i, false, what)
+	var was := [rests, shines, helped, cells[i], home, ghosts]
 	_settle(i)
 	var v = what.call()
 	rests = was[0]
 	shines = was[1]
 	helped = was[2]
+	cells[i] = was[3]
+	home = was[4]
+	ghosts = was[5]
 	return v
 
 func _settle(i: int) -> void:
-	if help() == "rest": rests = i
-	else:
-		shines = i % SIZE
-		helped = night
+	match help():
+		"rest": rests = i
+		"shine":
+			shines = i % SIZE
+			helped = night
+		"haunt":
+			ghosts = ghosts + [[i, cells[i].k, ceili((glows()[i] - haunting(i)) / 2.0)]]
+			cells[i] = null
+			if home == i: home = NOWHERE
+			helped = night
 
-func send(i: int) -> bool:
-	if not can_send(i): return false
-	if help() == "bring":
+## How much ghosts glow in this plot.
+func haunting(i: int) -> int:
+	var sum := 0
+	for left in ghosts:
+		if left[0] == i: sum += left[2]
+	return sum
+
+func send(i: int, kind := "") -> bool:
+	if not can_send(i) or (help() == "choose" and brought(kind) == ""): return false
+	if brought(kind) != "":
 		helped = night
-		_put(_make(C.MOTHS[helper].brings, i), i, false)
+		_put(_make(brought(kind), i), i, false)
 		_next_seed()
 	else: _settle(i)
 	return true
@@ -574,6 +633,7 @@ func to_dict() -> Dictionary:
 		"charms": charms.duplicate(), "charm_offer": charm_offer.duplicate(), "phase": phase,
 		"difficulty": difficulty, "last_glow": last_glow, "moons": moons.duplicate(), "beam": beam, "place": place, "ground": ground,
 		"traveler": traveler, "home": home, "helper": helper, "helped": helped, "rests": rests, "shines": shines, "ripe": ripe,
+		"ties": ties.duplicate(true), "ghosts": ghosts.duplicate(true),
 		# As text: JSON numbers cannot hold 64 bits.
 		"seed": str(rng.seed), "rng": str(rng.state)}
 
@@ -604,6 +664,11 @@ func from_dict(d: Dictionary) -> bool:
 	if rests >= 0 and cells[rests] == null: rests = NOWHERE
 	shines = clampi(int(d.get("shines", NOWHERE)), NOWHERE, SIZE - 1) if help() == "shine" else NOWHERE
 	ripe = maxi(0, int(d.get("ripe", 0))) if saved != "" else 0
+	ties = []
+	for tie in d.get("ties", []):
+		var two: Array = tie.map(func(i): return clampi(int(i), 0, CELLS - 1))
+		if two.size() == 2 and two[0] != two[1] and two.all(func(i): return cells[i] != null and tied(i) < 0): ties.append(two)
+	ghosts = d.get("ghosts", []).filter(func(left): return left.size() == 3 and can_grow(int(left[0])) and C.PLANTS.has(left[1])).map(func(left): return [int(left[0]), left[1], int(left[2])])
 	phase = str(d.get("phase", "plant"))
 	difficulty = d.get("difficulty", "steady") if C.DIFFICULTY.has(d.get("difficulty")) else "steady"
 	last_glow = int(d.get("last_glow", 0))

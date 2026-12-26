@@ -400,6 +400,9 @@ func moths() -> void:
 	await bring()
 	await keep()
 	await shine()
+	await haunt()
+	await tie()
+	await choose()
 	await overnight()
 	await company()
 	await choose_moth()
@@ -563,6 +566,21 @@ func sow() -> void:
 
 ## Wishes for plants from certain nights mark the plants that count.
 func old_wishes() -> void:
+	# Blocks of one kind, for the third.
+	game.data.moths = []
+	game.data.helper = ""
+	game._new_run("bells")
+	for i in 25:
+		if game.r.can_grow(i) and i % 5 < 4: game.r.cells[i] = {"k": ["choir", "choir", "candle", "candle", "elder"][i / 5], "age": 0, "bonus": 0}
+	ensure(game.wisher == "truelove" and game.r.wished("truelove") == 19, "Truelove counts the plants with a twin beside them (%d)" % game.r.wished("truelove"))
+	game.r.night = 5
+	game.r.offer = ["choir", "candle", "gossip"]
+	await touch(game._card(0).get_center())
+	game._down(plot(9))
+	await create_timer(0.3).timeout
+	ensure(game._planned(game.r.wished.bind("truelove")) == 20, "and a seed beside one of its kind is one more")
+	await shot("104_twins_wished")
+	game._up(plot(9))
 	for who in ["footman", "luna"]:
 		game.data.moths = ["magpie"]
 		game.data.helper = ""
@@ -698,6 +716,162 @@ func shine() -> void:
 	await end_garden(true)
 	ensure(g.phase == "won", "a garden can be finished with it")
 
+## Holds something over a plot, from a card or the moth, and leaves it there.
+func hold(from: Vector2, i: int) -> void:
+	game._down(from)
+	for k in 5: game._drag(from.lerp(plot(i) + Vector2(0, game.DRAG_LIFT), (k + 1) / 5.0))
+	await create_timer(0.2).timeout
+
+func let_go(i: int) -> void:
+	game._up(plot(i) + Vector2(0, game.DRAG_LIFT))
+	await process_frame
+
+## Ghost: a plant goes, and half its glow stays.
+func haunt() -> void:
+	var g := with_moth("ghost")
+	g.cells[7].age = 1
+	g.cells[13] = {"k": "elder", "age": 6, "bonus": 0}
+	await create_timer(0.4).timeout
+	await shot("90_ghost")
+	var at: Vector2 = game._perch().get_center()
+	await touch(at)
+	await touch(plot(24))
+	ensure(game.note_text == "It needs a plant." and g.can_help(), "a moth that takes a plant away needs one")
+	# The green leaves of the Eldermoss.
+	var leaves: Vector2 = plot(13) + Vector2(0, 0.07) * game.plot_size
+	var alive: Color = await around(leaves)
+	await touch(plot(13))
+	ensure(game.armed == 13 and g.cells[13] != null and game._glows_ahead()[13] == 8, "a tap on one asks first, and shows what would stay")
+	var asked: Color = await around(leaves)
+	await shot("91_ghost_asks")
+	await touch(at)
+	await touch(at)
+	await hold(at, 13)
+	var said: Array = game._glows_ahead()
+	await shot("92_ghost_shown")
+	ensure(said[13] == 8 and said[12] == 5 and g.cells[13] != null, "so do the numbers while it is held over one")
+	await let_go(13)
+	ensure(g.cells[13] == null and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT and not g.can_help(), "letting go takes the plant away, for no seed")
+	await create_timer(1.6).timeout
+	await shot("93_ghost_left")
+	var left: Color = await around(leaves)
+	ensure(alive.g > alive.b and asked.b > asked.g and left.b > left.g, "its ghost is blue, and was shown like that before")
+	ensure(brightest(plot(13) + Vector2(0.3, 0.32) * game.plot_size) > 0.8, "and has a number")
+	await touch(plot(13))
+	ensure(game.note_text == "A plant left 8 glow here.", "a tap on it says what it is")
+	g.offer = ["candle", "wall", "elder"]
+	await hold(game._card(0).get_center(), 13)
+	ensure(game._glows_ahead()[13] == 12, "a seed held over it glows on top of it")
+	await let_go(13)
+	await create_timer(0.7).timeout
+	await shot("94_ghost_behind")
+	g.cells[13] = null
+	await end_garden(false)
+	ensure(game._glowing(13) and 13 in game.dusk_order, "at dusk a moth comes to it too")
+
+## Truelove: ties two plants with a thread.
+func tie() -> void:
+	var g := with_moth("truelove")
+	g.cells[24] = {"k": "mirror", "age": 0, "bonus": 0}
+	g.cells[20] = {"k": "wall", "age": 0, "bonus": 0}
+	await create_timer(0.4).timeout
+	await shot("95_truelove")
+	# Where the knot will be, away from the middle of the garden.
+	var knot: Vector2 = (plot(24) + plot(7)) / 2 + (plot(7) - plot(24)).orthogonal() * 0.13
+	if knot.distance_to(plot(12)) < ((plot(24) + plot(7)) - knot).distance_to(plot(12)): knot = plot(24) + plot(7) - knot
+	var before: Color = await around(knot)
+	game._down(plot(24))
+	for i in 5: game._drag(plot(24).lerp(plot(8), (i + 1) / 5.0))
+	await create_timer(0.2).timeout
+	ensure(game._lifting() and game.hover < 0 and g.cells[24] != null, "a held plant stays where it is, and a thread follows the thumb")
+	await shot("96_thread_held")
+	for i in 5: game._drag(plot(8).lerp(plot(7), (i + 1) / 5.0))
+	await create_timer(0.2).timeout
+	var said: Array = game._glows_ahead()
+	ensure(said[24] == 3 and said[7] == 3 and g.glows()[24] == 0, "held over another plant, the numbers show what they would be together")
+	await shot("97_thread_shown")
+	ensure(apart(before, await around(knot)) > 0.1, "and the thread is there already")
+	game._up(plot(7))
+	ensure(g.ties == [[24, 7]] and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1 and g.cells[24].k == "mirror", "letting go ties them, for one seed")
+	await create_timer(1.6).timeout
+	await shot("98_tied")
+	var middle: Color = await around(knot)
+	await touch(plot(20), plot(12))
+	ensure(g.ties.size() == 1 and game.note_text == "One thread a night.", "one a night has to be enough")
+	g.helped = 0
+	await touch(plot(24), plot(20))
+	ensure(g.ties.size() == 1 and game.note_text == "A plant can be tied only once.", "it says why a plant can't be tied again")
+	game.note_until = 0.0
+	await touch(plot(12), plot(11))
+	ensure(g.ties.size() == 1 and game.note_text == "Those two touch already.", "or why two neighbors can't")
+	game.note_until = 0.0
+	await touch(plot(20))
+	ensure(game.armed == 20 and game.note_until < game.t, "a tap on a plant still only says what that does")
+	await touch(plot(20), plot(12))
+	ensure(g.ties == [[24, 7], [20, 12]], "the next night two others can be tied")
+	g.offer = ["candle", "wall", "elder"]
+	await hold(game._card(0).get_center(), 24)
+	ensure(game._planned(func(): return g.ties.duplicate()) == [[20, 12]], "a seed held over one of them shows the thread gone")
+	await let_go(24)
+	ensure(g.ties == [[20, 12]], "and then it is")
+	ensure(apart(middle, await around(knot)) > 0.1, "a thread can be seen")
+	await end_garden(true)
+	ensure(g.phase == "won", "a garden can be finished with threads in it")
+	await shot("99_tied_at_the_end")
+
+## Old Lady: any kind there is, once a night.
+func choose() -> void:
+	var g := with_moth("oldlady")
+	await create_timer(0.4).timeout
+	await shot("100_oldlady")
+	var at: Vector2 = game._perch().get_center()
+	await touch(at)
+	ensure(game._choosing() and not game._planning(), "a tap on the moth shows nine kinds where the cards were")
+	await shot("101_nine_kinds")
+	game._down(plot(3))
+	ensure(not game._planning() and game.note_text == "Choose a kind below first.", "nothing can be planted before one is chosen")
+	game._up(plot(3))
+	await touch(game._tile(9).get_center())
+	ensure(not game._choosing() and g.can_help(), "the last tile leads back to the cards")
+	await touch(at)
+	await touch(at)
+	ensure(not game._choosing(), "and so does another tap on the moth")
+	await touch(at)
+	var last: int = game.Rules.choices().find("mirror")
+	await touch(game._tile(last).get_center())
+	ensure(game._choosing() and game.chosen == "mirror", "a tap on a kind chooses it, even if its seeds only come later")
+	game._down(plot(8))
+	await create_timer(0.2).timeout
+	var said: Array = game._glows_ahead()
+	ensure(said[8] == 3 and said[7] == 3 and g.cells[8] == null, "held over a plot, it shows what it would be")
+	await shot("102_kind_shown")
+	game._up(plot(8))
+	ensure(g.cells[8].k == "mirror" and g.glows() == said and g.seeds_left == game.C.SEEDS_PER_NIGHT - 1 and not game._choosing() and game.chosen == "", "letting go plants it for one seed, and the cards are back")
+	await create_timer(1.6).timeout
+	await touch(at)
+	ensure(game.asking and game.picked < 0, "then the moth rests")
+	g.helped = 0
+	await touch(at)
+	await hold(game._tile(0).get_center(), 24)
+	await shot("103_kind_dragged")
+	ensure(game._glows_ahead()[24] == 4, "a kind can be dragged as well")
+	await let_go(24)
+	ensure(g.cells[24].k == "candle", "and planted that way")
+	g.helped = 0
+	await touch(at)
+	await touch(game._tile(3).get_center())
+	await touch(plot(24))
+	ensure(game.armed == 24 and g.cells[24].k == "candle", "a tap on a plant asks before it is dug up")
+	await touch(plot(24))
+	ensure(g.cells[24].k == "wall" and g.seeds_left == game.C.SEEDS_PER_NIGHT - 3, "and a second tap does it")
+	g.helped = 0
+	g.seeds_left = 1
+	await touch(at)
+	await touch(game._tile(0).get_center(), plot(20) + Vector2(0, game.DRAG_LIFT))
+	ensure(g.phase == "dusk" and g.cells[20] != null, "with the last seed, dusk falls")
+	while g.phase == "dusk": await touch(Vector2(360, game.top + 180))
+	await create_timer(game.SETTLE + 0.2).timeout
+
 ## Keeps the middle charm at the end of a night, with two taps.
 func next_night() -> void:
 	game.r.phase = "charm"
@@ -714,6 +888,12 @@ func around(at: Vector2) -> Color:
 	var sum := Color(0, 0, 0)
 	for i in 49: sum += pic.get_pixelv((at + Vector2(i % 7 - 3, i / 7 - 3) * 4) * k) / 49.0
 	return sum
+
+## The brightest point of the last picture around there. White, if something is written.
+func brightest(at: Vector2) -> float:
+	var pic := root.get_texture().get_image()
+	var k: float = pic.get_width() / game.size.x
+	return range(225).map(func(i): return pic.get_pixelv((at + Vector2(i % 15 - 7, i / 15 - 7) * 2) * k).get_luminance()).max()
 
 func apart(a: Color, b: Color) -> float:
 	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)

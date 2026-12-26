@@ -6,6 +6,27 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 21. Ghosts, threads and any seed you like (version 19)
+- **What:** the first half of step 4 of moths with a wish. Three more places on the far road have a moth, ten in all.
+  - *Ghost* at the Green Barrows wishes for 7 Eldermosses. Once a night it takes a plant away, and half of its glow stays in the plot for good. Something new can grow there and glows on top of it. The ghost floats at its shoulder.
+  - *Truelove* at the Old Bells wishes for 20 plants beside one of their kind. Once a night you drag a thread from one plant to another, for one seed. The two touch while both live, however far apart, on mounds too. Each plant can be tied once, so a garden slowly fills with pairs.
+  - *Old Lady* on Hermit Hill wishes for 7 Wallflowers. Once a night she plants any of the nine kinds, for one seed, also those that are dealt only on later nights. A tap on her puts nine small tiles where the cards are.
+- **Why these:** none of them does what another moth does. Ghost is the first that makes digging up a plant a good idea, Truelove the first where a garden is more than who stands next to whom, and Old Lady takes the luck out of one seed a night. That also helps with every other wish.
+- **A new wish, "together",** is the opposite of Brick's: blocks of one kind. Small stars mark the plants that count. In the old table the Old Bells had wishes that other moths have already.
+- **Balance (150 games each, greedy bot, alone 64% on Steady and 34% on Wild):** Ghost 82 and 46, Truelove 75 and 46, Old Lady 70 and 44. A bot that wants the wish gets it in 36, 52 and 48% of gardens, by accident in 0, 2 and 6%. No win range changed, and all older bots play as before, number for number.
+- **Tried first:** the table in ROADMAP.md has it all. Keeping the whole glow of a plant won 91 and 78%. Threads for no seed won 94 and 73%.
+- **What a ghost glows is never copied or doubled.** Otherwise a plant and a Mirrorleaf beside it could double each other every night.
+- **Old Lady is close to the lower limit** (6 more on Steady, 5 are needed). The bot only asks her for the last seed of a night. A person will know better when.
+- **No single trick:** with each of the three, bots that love one kind were tried on Steady, 60 games each. None did more than 7 points better than one without a favorite, about what chance does at this size.
+- **Saves:** new keys "ties" and "ghosts" in the garden. `tests/saves/v19.json` and `v19_ghost.json` are new.
+- **Tested:** 117,000 random touches with restarts, on both screen shapes, found nothing wrong. A moth helped almost 500 times in them. 34 parts of the new code were broken on purpose. Five went unnoticed, and each has a check now.
+- **For random touches:** run nothing else in Godot meanwhile, or `screens.gd` can't find its log and stops.
+- **Cost:** nothing got busier. The map takes 251 draw calls at most, its limit is 300, and the busiest other screen 209.
+- **Look at:** `90_ghost` to `104_twins_wished`.
+- **Not known:** whether seven threads at once are too much to look at (they were tried in a picture and can be read), and whether people see that Ghost is worth most on a moon night, when half of a doubled plant is all of it. Not tried on an old phone.
+- **Promoted version 8:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone gets the moons now. Version 9 can go out from 07:08 UTC on the 26th, version 10 from 08:18.
+- **Next:** entry 22 is a build run: step 4b in ROADMAP.md, moths for the last four places. Try Sallow's pond first.
+
 ## 20. Fewer steps for the phone, shorter waits for the runs (version 18, tidy run)
 - **What:** the game plays as before and looks nearly the same, with about 40% fewer draw calls in a garden. A late one takes 132 instead of 218, choosing a charm 169 instead of 279, the menu 44 instead of 88, and the full map 234 instead of 276.
 - **How:** light, dark spots and numbers are drawn in groups instead of plant by plant, and stars that twinkle together are one drawing. `Art.plants` and `Art.moths` take a whole list. They replace seven functions for new, old and traveling plants.

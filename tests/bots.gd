@@ -88,7 +88,7 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 		# Both help most once much is planted: before the last seed of the night.
 		"trade":
 			if r.seeds_left > 1: return false
-		"sow":
+		"sow", "tie":
 			if r.seeds_left > 1: return false
 			least = seed_glow
 		"rest":
@@ -112,6 +112,28 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 					seed_glow = v
 					best = i
 			return r.send(best)
+		"choose":
+			if r.seeds_left > 1: return false
+			var best := []
+			for k in Rules.choices():
+				for i in 25:
+					if not r.can_send(i): continue
+					var v: int = r.if_sent(i, r.total, k)
+					if v > seed_glow:
+						seed_glow = v
+						best = [i, k]
+			return not best.is_empty() and r.send(best[0], best[1])
+		"haunt":
+			# Something new has to grow in its plot at once, or little is won.
+			if r.seeds_left > 1: return false
+			var best := -1
+			for i in 25:
+				if not r.can_send(i): continue
+				var v: float = r.if_sent(i, func(): return r.offer.map(func(k): return r.preview(k, i)).max())
+				if v > seed_glow:
+					seed_glow = v
+					best = i
+			return r.send(best)
 		"shine":
 			# Once in a garden: on the last night, or before that if the night would be lost without it.
 			if r.seeds_left > 1 or (r.night < C.NIGHTS and seed_glow >= r.target()): return false
@@ -122,14 +144,14 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 	for i in from:
 		for k in 25:
 			if not r.can_carry(i, k): continue
-			if k < i and r.help() == "trade" and r.cells[k] != null: continue  # Tried the other way around.
+			if k < i and r.help() in ["trade", "tie"] and r.cells[k] != null: continue  # Tried the other way around.
 			var v: int = r.if_carried(i, k, r.total)
 			if v > least:
 				least = v
 				b = [i, k]
 	if b.is_empty(): return false
 	r.carry(b[0], b[1])
-	return r.help() == "sow"
+	return r.help() in ["sow", "tie"]
 
 ## The moth a kind of bot is about, as in "wants magpie" and "with magpie", or "".
 static func _moth(kind: String) -> String:
@@ -157,7 +179,7 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 			_save_and_plant(r, dice)
 		else:
 			# Some have to be weighed against the best seed first.
-			var later: bool = r.help() in ["sow", "bring", "shine"]
+			var later: bool = r.help() in ["sow", "tie", "bring", "choose", "shine", "haunt"]
 			if not later: _get_help(r, 0)
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
