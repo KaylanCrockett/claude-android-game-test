@@ -561,7 +561,7 @@ func sow() -> void:
 	await shot("61_twin_grown")
 	await touch(plot(13), plot(18))
 	ensure(g.cells[18] == null, "only once a night")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	g.seeds_left = 1
 	await touch(plot(13), plot(18))
 	ensure(g.cells[18] != null and g.phase == "dusk" and game.dusk_at > 0, "with the last seed, dusk falls")
@@ -701,14 +701,14 @@ func bring() -> void:
 	ensure(game.picked < 0 and game.asking, "then it rests")
 	await touch(plot(17))
 	ensure(game.armed == 17, "a tap on the plant says what it does")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	await touch(at)
 	await touch(plot(7))
 	ensure(game.picked == 8 and game.armed == 7 and g.cells[7].k == "hermit", "by tapping, it asks before it digs up a plant")
 	await shot("78_lackey_asks")
 	await touch(plot(24))
 	ensure(g.cells[24] != null and g.cells[24].k == "stray", "a bare plot needs no second tap")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	await touch(at)
 	await touch(plot(7))
 	await touch(plot(7))
@@ -854,7 +854,7 @@ func tie() -> void:
 	var middle: Color = await around(knot)
 	await touch(plot(20), plot(12))
 	ensure(g.ties.size() == 1 and game.note_text == "One thread a night.", "one a night has to be enough")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	await touch(plot(24), plot(20))
 	ensure(g.ties.size() == 1 and game.note_text == "A plant can be tied only once.", "it says why a plant can't be tied again")
 	game.note_until = 0.0
@@ -906,21 +906,21 @@ func choose() -> void:
 	await create_timer(1.6).timeout
 	await touch(at)
 	ensure(game.asking and game.picked < 0, "then the moth rests")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	await touch(at)
 	await hold(game._tile(0).get_center(), 24)
 	await shot("103_kind_dragged")
 	ensure(game._glows_ahead()[24] == 4, "a kind can be dragged as well")
 	await let_go(24)
 	ensure(g.cells[24].k == "candle", "and planted that way")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	await touch(at)
 	await touch(game._tile(3).get_center())
 	await touch(plot(24))
 	ensure(game.armed == 24 and g.cells[24].k == "candle", "a tap on a plant asks before it is dug up")
 	await touch(plot(24))
 	ensure(g.cells[24].k == "wall" and g.seeds_left == game.C.SEEDS_PER_NIGHT - 3, "and a second tap does it")
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	g.seeds_left = 1
 	await touch(at)
 	await touch(game._tile(0).get_center(), plot(20) + Vector2(0, game.DRAG_LIFT))
@@ -963,7 +963,7 @@ func join() -> void:
 	await touch(plot(11), plot(12))
 	ensure(g.cells[11] != null and game.note_text == "Only once a night.", "one pair a night has to be enough")
 	game.note_until = 0.0
-	g.helped = 0
+	g.helpers[g.helper] = 0
 	await touch(plot(11), plot(12))
 	ensure(g.cells[11] != null and g.can_help(), "a third plant has no room there")
 	await touch(plot(12))
@@ -1168,7 +1168,7 @@ func company() -> void:
 		await shot("87_company" if win else "86_company_lost")
 		var at: Vector2 = game._company_at()
 		var there: Color = await around(at)
-		g.helper = ""
+		g.invite([])
 		await process_frame
 		ensure(game.board.has_point(at) and apart(there, await around(at)) > 0.15, "the moth is still there when a garden is %s" % g.phase)
 

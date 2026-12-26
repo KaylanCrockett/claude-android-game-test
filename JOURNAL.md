@@ -7,6 +7,22 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 23. Many moths in one garden, in the rules (version 21, nothing to see yet)
+- **What:** step 5a in ROADMAP.md, for the last garden past the Lantern Gate. The rules can let any number of moths help in one garden, up to all thirteen. You turn to one, and what you drag is done its way. Each has its own night when it last helped. Herald, Footman, Luna, Emperor and Brick go on helping whoever you turned to.
+- **No switch in `content.gd`:** nothing in the game starts a garden with more than one moth, so there is nothing to turn off. The tests and the bots start them. The place on the map gets a switch when it comes.
+- **Where two helps meet** there is one rule: what belongs to a plant goes where it goes, and what belongs to a plot stays. A traded plant takes its thread along, and the moth on it. Of two that move in together each keeps its thread. A ghost stays, even over a new pond. A thread holds on Brick's plant too, because a thread is no side.
+- **Found by the bots:** the more moths, the easier, and evenly so. If the garden asks for 1.5 times the usual glow, the greedy bot wins 0% with 3 moths, 8 with 5, 24 with 7, 45 with 9, 66 with 11 and 80 with all thirteen. So the promise in the roadmap holds without any extra rule. The table is there.
+- **Nobody has to be left behind:** all thirteen at once are not too much. All 78 pairs were tried too, 10 games each. Alchymist with Sallow gain the most from each other, about 50 glow of 518 at the end. No pair runs away.
+- **Seven nights are enough.** The roadmap wanted a long garden, but six of the moths take a seed each, and there are five a night. That is plenty to decide, and a garden stays near five minutes.
+- **Simpler inside:** everything that is tried before it is done goes through one function now, `_if_done`. There were five ways before, each putting back other things.
+- **Balance:** no rule for one moth changed, and all bots print the same numbers as before. No win range changed.
+- **Tests that changed:** they set `helper` and `helped` by hand in some 30 places, and use `invite` and `helpers` now. What they check is the same.
+- **Saves:** new key "helpers" in the garden. "helper" and "helped" are still written, and version 20 opens the new saves. `tests/saves/v21.json` and `v21_many.json` are new.
+- **Tested:** a random walk through whole gardens with all thirteen, at every place, is part of `run_tests.gd` now. A longer one, 840 gardens in which moths helped over 31,000 times, found nothing wrong: what was shown came true, trying changed nothing, and closing the game lost nothing. The new code was broken on purpose in 51 ways, and all were noticed. Both screen shapes pass and look as before.
+- **Not known:** whether a person finds many moths at once clear or crowded. That is for the screen, step 5b.
+- **Promoted version 10:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Everyone gets the first seven places of the road now. Version 11 can go out from 10:21 UTC on the 26th, version 12 from 12:20.
+- **Next:** the owner's request at the top of ROADMAP.md comes first: make updates easy to get. It came in when this step was nearly done, so entry 24 is for that. Then step 5b. ROADMAP.md has an idea for it, and says where `main.gd` has to ask for a certain moth. For the next tidy run: the bots and the screen test could be faster.
+
 ## 22. Two in one plot, a pond of your own, and two charms (version 20)
 - **What:** step 4b of moths with a wish. The last three moths of the road, thirteen in all, so only the Elder Grove has none.
   - *Alchymist* at the Mirror Court wishes for one kind in all four corners. Once a night you drag a plant onto one it touches, for one seed. They share that plot from then on, each glows by its own rule, and the number is both together. For the plants around them they are one neighbor of two kinds.

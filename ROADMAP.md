@@ -21,16 +21,31 @@ It takes the place of steps 4 and 5 of the road.
 - [x] **3. On to the Moon Well.** Herald, Lackey, Footman and Luna at the next four places, and a page with room for everyone. Players have them since version 16.
 - [x] **4. The far road, up to Hermit Hill.** Ghost at the Green Barrows, Truelove at the Old Bells and Old Lady on Hermit Hill. Players have them since version 19.
 - [x] **4b. The rest of it.** Alchymist at the Mirror Court, Sallow on the Causeway and Emperor at the Lantern Gate. Players have them since version 20. The Elder Grove stays without a moth, unless an idea as good as these turns up. The page has room for two more.
-- [ ] **5. Home.** Past the Lantern Gate, once enough moths fly with you. One long garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises. Behind a switch until 5c is done:
-  - [ ] **5a. Many helpers in the rules.** `helper` and `helped` are for one moth now. A garden needs a list, each with its own last night. Decide what happens where two helps meet: a tied plant that is traded or joined, a pond where a ghost is or a plant with a thread, a twin of two joined plants, a moth on a plant that goes. Then bots with three, six and all moths, to find what the garden should ask for. If all thirteen at once are too much, let people choose some.
-  - [ ] **5b. Many helpers on the screen.** Today one sits beside the pot. Try a row of them that is tapped like the cards. Dragging a plant means four different things already (Magpie, Drinker, Truelove, Alchymist), so the moth has to be tapped first.
-  - [ ] **5c. The place and the end.** Its ground, how many nights, when it opens, and what the map and the menu say once everyone is home.
+- [ ] **5. Home.** Past the Lantern Gate, once enough moths fly with you. One last garden with all your moths helping at once, that asks for more than any other. More moths make it easier. This is the end the first line of the game promises. Nobody sees it until 5c is done. The rules need no switch, because nothing in the game starts a garden with more than one moth yet. The way there on the map does.
+  - [x] **5a. Many helpers in the rules.** `helpers` in `rules.gd` is every moth in the garden with the last night it did something, and `helper` is the one you turned to. Done in entry 23, the numbers are below.
+  - [ ] **5b. Many helpers on the screen.** An idea that keeps all the rest as it is: beside the pot sits a small swarm. A tap on it puts all your moths where the cards are, as Old Lady does with her nine kinds, and those that rest are pale. A tap on one sets `r.helper`, it flies to its place beside the pot, and from there everything works as with one moth. Then the swarm comes back. `main.gd` asks `r.help()` and `r.helper` in some places where a moth helps whoever you turned to: Brick on its plant, Luna over her column, Footman and the "+2" on the pot, Emperor and the charms. Those need `r.who("rest")` and so on. Two threads can end in one plot, and a ghost can float over a pond. `r.start` takes a list of moths, so `screens.gd` can open such a garden without a place for it.
+  - [ ] **5c. The place and the end.** Its ground, when it opens, and what the map and the menu say once everyone is home. Seven nights, like every garden: with this many helpers they are long enough. Then the bots play it in every Build, as "with 5" and "with 13".
+
+**Many moths at once.** Wins of the greedy bot with moths picked by chance, on plain ground on Steady, if the garden asks for this many times the usual glow. 100 games each, 60 for all thirteen.
+
+| Moths | 1.0 | 1.3 | 1.5 | 1.7 | 1.9 | Glow at the end |
+|---|---|---|---|---|---|---|
+| 3 | 92 | 13 | 0 | 0 | 0 | 472 |
+| 5 | 91 | 35 | 8 | 1 | 0 | 538 |
+| 7 | 93 | 59 | 24 | 8 | 4 | 617 |
+| 9 | 89 | 73 | 45 | 23 | 8 | 718 |
+| 11 | 92 | 89 | 66 | 50 | 38 | 855 |
+| 13 | 93 | 93 | 80 | 65 | 50 | 1056 |
+
+So "needs" around 1.4 or 1.5, and open from five moths or so. All thirteen are not too much, nobody has to leave any behind. No two of them together do much more than each alone. To find "needs" for new ground, let the bot play with a target of 0 and write down the glow of every night: then every "needs" can be worked out from the same games.
+
+**Where two helps meet:** what belongs to a plant goes where it goes: its age, its thread, the moth on it. What belongs to a plot stays: ghosts and light. A ghost even stays over a new pond. When a plant goes away for good, its thread is gone and the moth on it needs another one.
 
 **Every moth has a help of its own,** decided in entry 18. It does something no other does, or it brings a plant that grows nowhere else. A place that inspires neither stays without a moth, and that is fine. Nobody goes for a wish that gives nothing new.
 
 **Adding a moth:** an entry in `MOTHS`, a color and a drawing in `art.gd`. The page, the map, the counter and the bots then know it by themselves. These wishes are there: "kinds", "kind", "apart", "together" (plants with a twin beside them), "first" (plants from the first two nights) "moonlit" (plants from nights with a moon), "corners" (one kind in all four corners) and "line" (a row or column of one kind). A new one goes in `wished`, `wished_plots` and `is_wished` in `rules.gd`.
 - One that brings a plant: help "bring", and "brings" says which. The plant goes at the end of `PLANTS` with night `NEVER`, gets its rule in `_own_glow`, and a color and a drawing.
-- Any other help: one where the moth itself is sent to a plot goes in `SENT`, `can_send` and `_settle`. One where a plant is dragged goes in `can_carry`, `if_carried` and `carry`. One that never runs out goes in `ALWAYS`, one that works only once in a garden in `ONCE`. Emperor helps while a charm is chosen, see `can_reign`. The words for it are in `_draw_info` in `main.gd`.
+- Any other help: one where the moth itself is sent to a plot goes in `SENT`, `can_send` and `_send`. One where a plant is dragged goes in `can_carry` and `_carry`. One that takes a seed goes in `COSTS`, one that never runs out in `ALWAYS`, one that works only once in a garden in `ONCE`. If it changes something new, `_if_done` has to put that back. One that goes on by itself asks `who("...")`, because you may have turned to another moth. Emperor helps while a charm is chosen, see `can_reign`. The words for it are in `_draw_info` in `main.gd`.
 - `_get_help` in `tests/bots.gd` has to know how to use it.
 - Real moths have good names: the Emperor, the Vapourer, the Sallow, the Quaker, the China-mark, which lives at the water.
 

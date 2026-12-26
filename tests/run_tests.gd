@@ -368,7 +368,7 @@ func _init() -> void:
 	# What they do once they fly along.
 	var moved := garden(["eh", " c"])
 	check([moved.can_help(), moved.help(), moved.can_carry(0, 24), moved.carry(0, 24), moved.can_send(0), moved.send(0)], [false, "", false, false, false, false], "without a moth nothing can be moved")
-	moved.helper = "magpie"
+	moved.invite(["magpie"])
 	moved.cells[0].age = 3
 	moved.cells[0].bonus = 4
 	moved.traveler = "hermit"
@@ -389,10 +389,10 @@ func _init() -> void:
 	later.pick_charm(0)
 	check([later.can_help(), later.carry(1, 0), later.home], [true, true, 0], "but the next night does")
 	moved = bed([" cc", "  c"], ["E.#", "^o"])
-	moved.helper = "magpie"
+	moved.invite(["magpie"])
 	check([moved.can_carry(1, 0), moved.can_carry(0, 1), moved.can_carry(1, 2), moved.can_carry(1, 6), moved.can_carry(1, 5), moved.can_carry(1, 7)], [false, false, false, false, true, true], "old plants stay where they are, and nothing is moved into stone or water")
 	# A twin.
-	moved.helper = "drinker"
+	moved.invite(["drinker"])
 	moved.traveler = "candle"
 	moved.home = 1
 	check([moved.can_carry(0, 5), moved.can_carry(1, 0), moved.can_carry(1, 6), moved.can_carry(5, 1)], [true, false, false, false], "a twin can be grown of an old plant too, but not on one, or in water")
@@ -404,12 +404,12 @@ func _init() -> void:
 	check([moved.carry(1, 7), moved.cells[7].bonus, moved.cells[1].k, moved.home, moved.seeds_left, moved.offer.size()], [true, 8, "candle", 1, C.SEEDS_PER_NIGHT - 1, 3], "it takes over what was gained and compost counts, the first one stays where it is, and it takes a seed")
 	check([moved.cells[1].bonus, is_same(moved.cells[1], moved.cells[7])], [4, false], "from then on each has its own life")
 	check(moved.carry(1, 5), false, "once a night as well")
-	moved.helped = 0
+	moved.helpers[moved.helper] = 0
 	moved.seeds_left = 1
 	check([moved.carry(0, 1), moved.home, moved.phase], [true, Rules.NOWHERE, "dusk"], "with the last seed the night ends, and what came along can be lost to it")
 	# A moth on a plant.
 	moved = garden(["", " heh", "  c", " h h", "h"])
-	moved.helper = "brick"
+	moved.invite(["brick"])
 	check([moved.rests, moved.can_send(6), moved.can_send(0), moved.can_carry(6, 7), moved.glows()[6], moved.glows()[7]], [Rules.NOWHERE, true, false, false, 3, 0], "a moth can rest on a plant, and moves no plants")
 	before = moved.to_dict()
 	check([moved.if_sent(12, moved.glows).slice(6, 9), moved.if_sent(7, moved.glows)[7], moved.if_sent(7, moved.glows)[12]], [[5, 3, 5], 9, 4], "the plant under it touches at the corners and not the sides, and they touch it")
@@ -429,12 +429,12 @@ func _init() -> void:
 	before.cells[12] = null
 	later.from_dict(before)
 	check(later.rests, Rules.NOWHERE, "a save that says it rests on nothing is put right")
-	before.merge({"helper": "magpie", "cells": moved.to_dict().cells}, true)
+	before.merge({"helper": "magpie", "helpers": {"magpie": 0}, "cells": moved.to_dict().cells}, true)
 	later.from_dict(before)
 	check(later.rests, Rules.NOWHERE, "nor does another moth rest there")
 	# At the water: a plant beside it no longer touches those across, one at its corner does.
 	var shore := garden(["  h", " h~h", "h h"])
-	shore.helper = "brick"
+	shore.invite(["brick"])
 	check(shore.glows().slice(0, 13).filter(func(v): return v > 0), [7, 7, 7, 1, 7], "four around a pond")
 	check(shore.if_sent(6, shore.glows).slice(0, 13).filter(func(v): return v > 0), [7, 7, 5, 3, 7], "one with a moth on it touches what is at its corners")
 	check(shore.if_sent(10, shore.glows).slice(0, 13).filter(func(v): return v > 0), [7, 9, 7, 3, 7], "one that isn't at the water gets no closer to it")
@@ -445,7 +445,7 @@ func _init() -> void:
 	for p in C.PLACES:
 		for m2 in ["", "wide"]:
 			var s := Rules.new()
-			s.start(3, "steady", p, "", "brick")
+			s.start(3, "steady", p, "", ["brick"])
 			s.moons = [m2]
 			for i in 25:
 				if not s.can_grow(i) and not s.is_old(i): continue
@@ -458,7 +458,7 @@ func _init() -> void:
 	wrong = 0
 	for seed_value in 30:
 		var s := Rules.new()
-		s.start(seed_value, "steady", "", "", "herald")
+		s.start(seed_value, "steady", "", "", ["herald"])
 		s.night = 2 + seed_value % 3
 		if seed_value % 2 == 1: s.charms = ["deep_pockets"]
 		s._deal()
@@ -473,11 +473,11 @@ func _init() -> void:
 	check(wrong, 0, "the seeds a moth tells of are dealt next, whatever is planted or saved, and telling changes nothing")
 	moved = garden(["c"])
 	check(moved.coming(), [], "without that moth nobody knows")
-	moved.helper = "herald"
+	moved.invite(["herald"])
 	check([moved.can_send(0), moved.can_carry(0, 1), moved.can_help(), moved.coming().size()], [false, false, true, 3], "it moves nothing, and never tires")
 	# One that brings a plant which spreads.
 	moved = garden(["c", "", " h"])
-	moved.helper = "lackey"
+	moved.invite(["lackey"])
 	before = moved.to_dict()
 	check([moved.if_sent(12, moved.glows).slice(10, 13), moved.if_sent(12, moved.sprouts)], [[0, 3, 4], [7]], "a Strayberry can be tried, and so the plot it will spread to")
 	check([moved.to_dict(), moved.sprouts()], [before, []], "which changes nothing")
@@ -511,7 +511,7 @@ func _init() -> void:
 	check([moved.glows()[6], moved.sprouts()], [4 + more, [1]], "one can come along to another garden, and spreads there too")
 	wrong = 0
 	for seed_value in 200:
-		moved.start(seed_value, "steady", "", "", "lackey")
+		moved.start(seed_value, "steady", "", "", ["lackey"])
 		moved.night = C.NIGHTS
 		moved._deal()
 		wrong += int(moved.offer.has("stray"))
@@ -522,7 +522,7 @@ func _init() -> void:
 	check([moved.send(3), moved.cells[3].bonus, moved.phase], [true, 4, "dusk"], "compost counts for it, and with the last seed the night ends")
 	# One that looks after the seed in the pot.
 	for who in ["footman", ""]:
-		moved.start(6, "steady", "wall", "candle", who)
+		moved.start(6, "steady", "wall", "candle", [who])
 		check([moved.ripe, moved.can_help(), moved.can_send(3)], [0, who != "", false], "a seed has gained nothing at first, with " + (who if who != "" else "nobody"))
 		for charm in ["harmony", "compost"]:
 			moved.phase = "charm"
@@ -530,7 +530,7 @@ func _init() -> void:
 			moved.pick_charm(0)
 		var gain: int = 2 * C.MOTHS.footman.glow if who != "" else 0
 		check([moved.ripe, moved.if_planted(Rules.POT, 12, moved.glows)[12], moved.if_planted(0, 12, func(): return moved.cells[12].bonus)], [gain, 4 + more + gain, 0], "after two nights in the pot, and only there, it has gained %d" % gain)
-	moved.start(6, "steady", "wall", "candle", "footman")
+	moved.start(6, "steady", "wall", "candle", ["footman"])
 	moved.ripe = 6
 	later.from_dict(JSON.parse_string(JSON.stringify(moved.to_dict())))
 	check([later.ripe, later.plant(Rules.POT, 12), later.cells[12].bonus, later.ripe], [6, true, 6, 0], "closing the game keeps it, and the plant has it for good")
@@ -545,7 +545,7 @@ func _init() -> void:
 	check(later.ripe, 0, "a save with an empty pot that gained something is put right")
 	# One that lights up a column, once in a garden.
 	moved = garden(["cc", "c"])
-	moved.helper = "luna"
+	moved.invite(["luna"])
 	before = moved.to_dict()
 	check([moved.if_sent(11, moved.glows).slice(0, 6), moved.if_sent(11, moved.shining), moved.if_sent(3, moved.total)], [[4, 8, 0, 0, 0, 4], 1, 12], "a column glows double, and can be tried from any of its plots")
 	check([moved.to_dict(), moved.shining()], [before, Rules.NOWHERE], "which changes nothing")
@@ -564,7 +564,7 @@ func _init() -> void:
 	check([moved.total(), moved.shining(), moved.can_help()], [12, Rules.NOWHERE, false], "the next night it is dark again, and it can't help twice")
 	# One that ties plants together.
 	moved = garden(["h  h", "", "m   o"])
-	moved.helper = "truelove"
+	moved.invite(["truelove"])
 	moved.cells[14].age = 5
 	before = moved.to_dict()
 	check([moved.if_carried(0, 3, moved.glows).slice(0, 4), moved.if_carried(14, 10, moved.glows)[10], moved.glows()[10]], [[3, 0, 0, 3], 13, 0], "two plants that are tied touch, however far apart, and it can be tried")
@@ -576,7 +576,7 @@ func _init() -> void:
 	check(moved.glows().slice(0, 4), [5, 4, 0, 3], "and the numbers come true")
 	later.from_dict(JSON.parse_string(JSON.stringify(moved.to_dict())))
 	check([later.ties, later.total()], [[[0, 3]], moved.total()], "closing the game keeps them tied")
-	moved.helped = 0
+	moved.helpers[moved.helper] = 0
 	check([moved.can_carry(0, 14), moved.can_carry(14, 3), moved.can_carry(14, 10)], [false, false, true], "a plant can be tied only once")
 	moved.carry(14, 10)
 	check([moved.if_planted(0, 3, func(): return moved.ties.duplicate()), moved.ties], [[[14, 10]], [[0, 3], [14, 10]]], "a plan to replace one shows that the thread would go")
@@ -584,10 +584,10 @@ func _init() -> void:
 	moved.plant(0, 3)
 	check([moved.ties, moved.glows().slice(0, 4)], [[[14, 10]], [3, 4, 0, 1]], "and then it is gone, even for another of its kind")
 	moved = garden(["b   b", "    b"])
-	moved.helper = "truelove"
+	moved.invite(["truelove"])
 	check(moved.if_carried(0, 9, moved.glows).slice(0, 10), [6, 0, 0, 0, 6, 0, 0, 0, 0, 6], "bells link along a thread")
 	moved = bed(["e", "", " h"], ["^", "", ".^B"])
-	moved.helper = "truelove"
+	moved.invite(["truelove"])
 	check([moved.if_carried(11, 0, moved.glows)[11], moved.if_carried(11, 0, moved.glows)[0], moved.can_carry(11, 12)], [3, 6, true], "it reaches plants on mounds, and old ones")
 	moved.ties = [[11, 12]]
 	moved.moons = ["wide"]
@@ -602,7 +602,7 @@ func _init() -> void:
 	check([later.ties, later.ghosts], [[], []], "a new garden starts without threads and ghosts")
 	# One that leaves half the glow of a plant.
 	moved = garden([" m", "hoh", " c"])
-	moved.helper = "ghost"
+	moved.invite(["ghost"])
 	moved.cells[6].age = 3
 	moved.traveler = "elder"
 	moved.home = 6
@@ -621,11 +621,11 @@ func _init() -> void:
 	moved.moons = ["beam"]
 	moved.beam = 1
 	check(moved.glows()[6], 2 * 4 + 6, "nor does moonlight double it")
-	moved.helped = 0
+	moved.helpers[moved.helper] = 0
 	moved.send(6)
 	check([moved.haunting(6), moved.glows()[6]], [6 + 4, 10], "another one can stay in the same plot: half of what that plant glowed, moonlight and all")
 	moved = bed(["c"], [".B"])
-	moved.helper = "ghost"
+	moved.invite(["ghost"])
 	check(moved.can_send(1), false, "old plants stay")
 	before = moved.to_dict()
 	before.ghosts = [[1, "elder", 3], [0, "gone", 3], [0, "elder", 5]]
@@ -633,7 +633,7 @@ func _init() -> void:
 	check([later.ghosts, later.haunting(0)], [[[0, "elder", 5]], 5], "a save with ghosts that can't be is put right")
 	# One that joins two plants.
 	moved = garden([" c", "hh", " e"])
-	moved.helper = "alchymist"
+	moved.invite(["alchymist"])
 	moved.cells[5].age = 2
 	moved.cells[5].bonus = 4
 	moved.traveler = "huddle"
@@ -646,7 +646,7 @@ func _init() -> void:
 	check([moved.carry(5, 6), moved.cells[5], moved.home, moved.seeds_left, moved.can_help(), moved.plants_in(6).map(func(c): return c.age)], [true, null, 6, C.SEEDS_PER_NIGHT - 1, false, [0, 2]], "it takes a seed, once a night, and each keeps its age")
 	later.from_dict(JSON.parse_string(JSON.stringify(moved.to_dict())))
 	check([later.cells[6], later.home, later.total()], [moved.cells[6], 6, moved.total()], "closing the game keeps both")
-	moved.helped = 0
+	moved.helpers[moved.helper] = 0
 	check([moved.can_carry(6, 1), moved.can_carry(1, 6)], [false, false], "a third one has no room")
 	check([moved.wished("lackey"), moved.kinds(), moved.twins()], [2, 3, []], "wishes count both")
 	pair = garden(["cw w"])
@@ -665,14 +665,14 @@ func _init() -> void:
 	check([lit.wall.cells.slice(0, 3), lit.wall["with"].slice(0, 3)], [["candle", "wall", ""], ["elder", "elder", ""]], "and the map keeps both")
 	check([moved.if_planted(0, 6, func(): return [moved.home, moved.plants_in(6).size()]), moved.home], [[Rules.NOWHERE, 1], 6], "a seed there replaces both")
 	pair = garden(["ob", " b", "gm"])
-	pair.helper = "alchymist"
+	pair.invite(["alchymist"])
 	pair.cells[0].age = 3
 	pair.carry(0, 1)
 	check([pair.glows()[1], pair.glows()[6]], [9 + 4, 4], "a bell is still linked when it isn't alone")
 	pair.cells[1] = {"k": "elder", "age": 3, "bonus": 0, "with": {"k": "choir", "age": 0, "bonus": 0}}
 	check([pair.glows()[1], pair.glows()[6]], [9 + 4, 4], "whichever moved in")
 	pair.cells[1] = {"k": "choir", "age": 0, "bonus": 0, "with": {"k": "elder", "age": 3, "bonus": 0}}
-	pair.helped = 0
+	pair.helpers[pair.helper] = 0
 	pair.carry(6, 11)
 	check([pair.glows()[10], pair.glows()[11]], [6, 2 + 6], "a Gossipvine hears both, and a Mirrorleaf doesn't copy the plant it lives with")
 	pair.phase = "charm"
@@ -680,7 +680,7 @@ func _init() -> void:
 	pair.pick_charm(0)
 	check([pair.glows()[1], pair.plants_in(1).map(func(c): return c.age)], [2 + 11, [1, 4]], "both grow older")
 	pair = garden(["mlm", " c"])
-	pair.helper = "alchymist"
+	pair.invite(["alchymist"])
 	pair.carry(1, 6)
 	check([pair.glows()[6], pair.glows()[0]], [4 + 1, 0], "a Lanternroot doesn't lift the plant it lives with")
 	pair.cells[1] = {"k": "elder", "age": 0, "bonus": 0, "with": {"k": "mirror", "age": 0, "bonus": 0}}
@@ -694,7 +694,7 @@ func _init() -> void:
 	check(pair.sprouts(), [1], "a Strayberry spreads from there too")
 	pair = bed(["c", "h"], ["", "B", "#^"])
 	pair.cells[11] = {"k": "candle", "age": 0, "bonus": 0}
-	pair.helper = "alchymist"
+	pair.invite(["alchymist"])
 	check([pair.can_carry(0, 5), pair.can_carry(5, 0), pair.can_carry(11, 6)], [true, false, false], "one can move in with an old plant, but that stays, and nothing leaves a mound")
 	pair.carry(0, 5)
 	later.from_dict(JSON.parse_string(JSON.stringify(pair.to_dict())))
@@ -705,7 +705,7 @@ func _init() -> void:
 	check(later.plants_in(5).size(), 1, "an unknown second plant is dropped")
 	# One that digs a pond.
 	moved = garden([" h", "hch", " h"])
-	moved.helper = "sallow"
+	moved.invite(["sallow"])
 	moved.traveler = "candle"
 	moved.home = 6
 	before = moved.to_dict()
@@ -722,11 +722,11 @@ func _init() -> void:
 	Road.remember(lit, later)
 	check([Road.ground_of("meadow", lit)[6], Road.ground_of("meadow", {}), Road.ground_of("wall", lit)], [Rules.POND, Rules.PLAIN, "".join(C.PLACES.wall.ground)], "the map shows the pond at a lit place, and new ones as they are")
 	moved = bed(["", "h  h"], ["", ".o", "^B#"])
-	moved.helper = "sallow"
+	moved.invite(["sallow"])
 	check(range(5, 13).map(moved.can_send), [true, false, true, true, true, true, false, false], "it digs in soil and mounds, but not in water, stone or under old plants")
 	check([moved.glows()[5], moved.if_sent(7, moved.glows)[5]], [1 + 2, 1 + 2 * 2], "next to a pond, it makes that larger")
 	check(moved.if_sent(7, func(): return moved.can_touch(2, 7)), true, "and sparks can show where")
-	moved.start(3, "steady", "wall", "", "sallow")
+	moved.start(3, "steady", "wall", "", ["sallow"])
 	for i in 25:
 		if moved.can_grow(i): moved.cells[i] = {"k": ["candle", "wall"][(i % 5 + i / 5) % 2], "age": 0, "bonus": 0}
 	check([moved.if_sent(0, moved.wished.bind("brick")), moved.if_sent(0, moved.twins)], [18, [[1, 5]]], "a pond makes twins of two that touch across it")
@@ -740,7 +740,7 @@ func _init() -> void:
 	moved.phase = "charm"
 	moved.charm_offer = ["warm_soil", "cornerstone", "wild_mix"]
 	check([moved.can_reign(), moved.pick_charm(0, 1), moved.phase], [false, false, "charm"], "without that moth, one charm is all there is")
-	moved.helper = "emperor"
+	moved.invite(["emperor"])
 	before = moved.to_dict()
 	check([moved.total_with("warm_soil", "cornerstone"), moved.glows_with("warm_soil", "cornerstone")[0], moved.total_with("warm_soil", "wild_mix")], [5 + 3 + 4, 11, 5 + 3 + 4], "two can be tried together")
 	check(moved.to_dict(), before, "which changes nothing")
@@ -753,7 +753,7 @@ func _init() -> void:
 		check([again.can_reign(), again.pick_charm(0, 1), again.pick_charm(0), again.charms.size()], [false, false, true, 3], "only once in a garden")
 	# One that has every kind.
 	moved = garden(["c"])
-	moved.helper = "oldlady"
+	moved.invite(["oldlady"])
 	check([Rules.choices().size(), Rules.choices().has("stray")], [9, false], "there are nine kinds to choose from")
 	before = moved.to_dict()
 	check([moved.if_sent(1, moved.glows, "mirror")[1], moved.if_sent(1, moved.total), moved.if_sent(1, moved.total, "stray")], [4, 4, 4], "any can be tried, also one that isn't dealt yet, but only once it is chosen")
@@ -765,10 +765,10 @@ func _init() -> void:
 	for p in C.PLACES:
 		for who in C.MOTHS.keys().filter(func(o): return C.MOTHS[o].help in Rules.SENT):
 			var s := Rules.new()
-			s.start(9, "steady", p, "huddle", who)
+			s.start(9, "steady", p, "huddle", [who])
 			s.charms = ["compost"]
 			for i in 12:
-				s.helped = 0
+				s.helpers[s.helper] = 0
 				s.seeds_left = 9
 				s.plant(0, s.rng.randi_range(0, 24))
 				var to := s.rng.randi_range(0, 24)
@@ -779,12 +779,151 @@ func _init() -> void:
 					wrong += int(said != [s.glows(), s.sprouts()])
 				else: wrong += int(said != [s.glows(), s.sprouts()])  # Nothing would happen, so nothing is promised.
 	check([wrong, sent.size(), sent.values().min() > 20], [0, Rules.SENT.size(), true], "the numbers shown before a moth is sent come true at every place")
-	moved.start(4, "steady", "", "", "nothing")
+	moved.start(4, "steady", "", "", ["nothing"])
 	check([moved.helper, moved.rests], ["", Rules.NOWHERE], "an unknown moth doesn't fly along")
-	moved.start(4, "steady", "", "", "magpie")
+	moved.start(4, "steady", "", "", ["magpie"])
 	check([moved.helper, moved.can_help()], ["magpie", true], "a known one does, from the first night")
 	moved.carry(0, 1)
-	check(moved.helped, 0, "a move that isn't possible uses nothing up")
+	check(moved.helpers, {"magpie": 0}, "a move that isn't possible uses nothing up")
+	# Many at once. What belongs to a plant goes with it, and what belongs to the plot stays.
+	moved.start(4, "steady", "", "", ["truelove", "nobody", "magpie", ""])
+	check([moved.helpers, moved.helper, moved.can_help(), moved.can_help("magpie"), moved.can_help("brick"), moved.can_help("")], [{"magpie": 0, "truelove": 0}, "", false, true, false, false], "with more than one, you turn to them first")
+	moved = garden(["c e", "", "  h"])
+	moved.invite(["magpie", "truelove", "ghost", "brick", "luna"])
+	moved.night = 2
+	moved.helper = "truelove"
+	moved.carry(0, 2)
+	moved.helper = "brick"
+	moved.send(2)
+	check([moved.glows()[0], moved.glows()[2]], [4, 9 - 3], "a thread holds on a plant with a moth on it too")
+	moved.helper = "magpie"
+	before = moved.to_dict()
+	check([moved.if_carried(2, 24, func(): return [moved.ties, moved.rests]), moved.to_dict() == before], [[[[0, 24]], 24], true], "that can be tried, and changes nothing")
+	check([moved.carry(2, 24), moved.ties, moved.rests, moved.glows()[24]], [true, [[0, 24]], 24, 6], "a plant that is moved takes its thread along, and the moth on it")
+	check(moved.helpers, {"magpie": 2, "brick": 0, "luna": 0, "ghost": 0, "truelove": 2}, "each has a night of its own")
+	moved.helper = "ghost"
+	check([moved.can_help(), moved.if_sent(0, func(): return moved.ties), moved.send(24)], [true, [], true], "so one can help after another")
+	check([moved.ties, moved.rests, moved.haunting(24)], [[], Rules.NOWHERE, 3], "with a plant go its thread and the moth on it, and its ghost stays")
+	moved.helper = "luna"
+	moved.send(4)
+	moved.helper = "brick"
+	check([moved.shining(), moved.can_help(), moved.can_help("luna"), moved.can_help("ghost")], [4, true, false, false], "a column stays lit when you turn to another")
+	later.from_dict(JSON.parse_string(JSON.stringify(moved.to_dict())))
+	check([later.helpers, later.helper, later.shining(), later.haunting(24), later.to_dict() == moved.to_dict()], [moved.helpers, "brick", 4, 3, true], "closing the game keeps everyone")
+	moved.helper = "ghost"
+	check(moved.to_dict().helped, 2, "an older version still finds the one you turned to, and its last night")
+	before = moved.to_dict()
+	before.helpers["nobody"] = 1
+	before.helper = "herald"
+	later.from_dict(before)
+	check([later.helpers, later.helper], [moved.helpers, ""], "nobody comes who isn't there")
+	# Two threads can end in one plot, if two plants live there.
+	moved = garden(["c c c", "", "h   o"])
+	moved.invite(["alchymist", "truelove", "drinker", "magpie"])
+	moved.ties = [[0, 10], [2, 14]]
+	moved.cells[1] = {"k": "wall", "age": 0, "bonus": 0}
+	moved.helper = "alchymist"
+	check([moved.can_carry(0, 10), moved.if_carried(0, 10, func(): return [moved.ties, moved.plants_in(10).size()])], [true, [[[2, 14]], 2]], "two that are tied can move in together, wherever they are, and need no thread any more")
+	moved.ties = [[0, 10], [14, 1]]
+	check([moved.carry(0, 1), moved.ties, moved.glows()[1], moved.glows()[10]], [true, [[1, 10], [14, 1]], 4 + 5, 1 + 2], "of two that move in together, each keeps its thread")
+	later.from_dict(JSON.parse_string(JSON.stringify(moved.to_dict())))
+	check(later.ties, moved.ties, "and closing the game cuts neither")
+	moved.helper = "truelove"
+	check([moved.can_carry(1, 4), moved.can_carry(10, 4)], [false, false], "but neither gets another one")
+	moved.helper = "magpie"
+	moved.carry(1, 10)
+	check(moved.ties, [[10, 1], [14, 10]], "two that trade places keep the one between them, and any other")
+	moved.helper = "drinker"
+	check([moved.carry(10, 20), moved.plants_in(20).map(func(c): return c.k), moved.ties.size()], [true, ["wall", "candle"], 2], "a twin of two in one plot is two in one plot, without a thread")
+	moved.plant(0, 10)
+	check(moved.ties, [], "a new plant cuts all of them")
+	moved = garden(["hc", "h"])
+	moved.invite(["alchymist", "brick"])
+	moved.ties = [[0, 24], [1, 24]]
+	moved.cells[24] = {"k": "wall", "age": 0, "bonus": 0, "with": {"k": "huddle", "age": 0, "bonus": 0}}
+	moved.rests = 0
+	moved.helper = "alchymist"
+	check([moved.can_carry(0, 5), moved.can_carry(0, 1)], [false, false], "with a moth on it, a plant doesn't touch those at its sides, so it can't join them")
+	moved.rests = 1
+	check([moved.can_carry(1, 5), moved.carry(1, 5), moved.ties, moved.rests], [true, true, [[0, 24], [5, 24]], 5], "but those at its corners it can, and the moth goes with it")
+	moved.helpers.alchymist = 0
+	moved.ties = [[0, 24], [5, 24]]
+	moved.rests = Rules.NOWHERE
+	moved.cells[5].erase("with")
+	check([moved.carry(0, 5), moved.ties], [true, [[5, 24]]], "of two threads to the same plant one is left")
+	# A pond where a ghost is, and under a plant that has a thread and a moth.
+	moved = garden(["ch", " o"])
+	moved.invite(["sallow", "truelove", "brick"])
+	moved.ghosts = [[1, "elder", 5]]
+	moved.ties = [[1, 24]]
+	moved.rests = 1
+	moved.cells[24] = {"k": "huddle", "age": 0, "bonus": 0}
+	moved.helper = "sallow"
+	check([moved.send(1), moved.ties, moved.rests, moved.glows()[1], moved.glows()[24]], [true, [], Rules.NOWHERE, 5, 1], "a ghost goes on glowing over a new pond, but the plant is gone with all it had")
+	later.from_dict(JSON.parse_string(JSON.stringify(moved.to_dict())))
+	check([later.haunting(1), later.total()], [5, moved.total()], "closing the game keeps it there")
+	# Those that help by themselves do it whoever you turn to.
+	moved.start(6, "steady", "", "candle", ["herald", "footman", "emperor", "magpie"])
+	moved.helper = "magpie"
+	check([moved.coming().size(), moved.can_reign()], [3, false], "the seeds are told")
+	moved.phase = "charm"
+	moved.charm_offer = ["compost", "harmony", "cornerstone"]
+	check([moved.can_reign(), moved.pick_charm(0, 1), moved.ripe, moved.helpers.emperor], [true, true, C.MOTHS.footman.glow, 1], "two charms can be kept, and the pot is looked after")
+	moved.phase = "charm"
+	moved.charm_offer = ["ivy_brick", "solitude"]
+	check([moved.can_reign(), moved.pick_charm(0, 1)], [false, false], "only once, with many too")
+	# Everyone at every place, for whole gardens and without a plan. What is shown before is what happens, no try changes
+	# anything, no thread is loose, no moth rests on nothing, and closing the game loses nothing.
+	wrong = 0
+	sent = {}
+	for p in C.PLACES:
+		for seed_value in 3:
+			var s := Rules.new()
+			s.start(seed_value, "gentle", p, "huddle", C.MOTHS.keys())
+			while s.phase != "won":
+				if s.phase in ["dusk", "lost"]:
+					s.phase = "dusk"
+					s.last_glow = 0
+					s.resolve_dusk()
+					if s.phase == "lost": s.phase = "won" if s.night == C.NIGHTS else "charm"
+					if s.phase == "charm" and s.charm_offer.is_empty(): s.charm_offer = C.CHARMS.keys().filter(func(c): return not s.has(c)).slice(0, 3)
+				elif s.phase == "charm": s.pick_charm(0, 1 if s.can_reign() and seed_value > 0 else -1)
+				else:
+					var from: int = s.rng.randi_range(0, 24)
+					var to: int = s.rng.randi_range(0, 24)
+					var kind: String = Rules.choices()[s.rng.randi_range(0, 8)]
+					s.helper = ([""] + s.helpers.keys())[s.rng.randi_range(0, 13)]
+					var all_of := func(): return [s.glows(), s.cells, s.ties, s.rests, s.ghosts, s.home, s.ground, s.helpers, s.sprouts()].duplicate(true)
+					var was: Dictionary = s.to_dict()
+					var left: int = s.seeds_left
+					var said := []
+					var did := s.can_carry(from, to)
+					if did:
+						said = s.if_carried(from, to, all_of)
+						wrong += int(s.to_dict() != was)
+						s.carry(from, to)
+					elif s.help() in Rules.SENT:
+						said = s.if_sent(to, all_of, kind)
+						wrong += int(s.to_dict() != was)
+						did = s.send(to, kind)
+					elif s.helper == "" and s.can_grow(to):
+						var slot: int = [0, Rules.POT][int(s.saved != "" and from < 6)]
+						if from > 20: s.save_seed(1)
+						said = s.if_planted(slot, to, all_of)
+						s.plant(slot, to)
+					if not said.is_empty(): wrong += int(said != all_of.call())
+					if did:
+						sent[s.helper] = sent.get(s.helper, 0) + 1
+						wrong += int(left - s.seeds_left != int(s.help() in Rules.COSTS))
+				var near: Array = s._near()
+				for i in 25:
+					wrong += int(s._threads(i) > s.plants_in(i).size())
+					for n in near[i]: wrong += int(not near[n].has(i) or n == i or near[i].count(n) > 1)
+				wrong += int(s.rests >= 0 and s.cells[s.rests] == null) + int(s.home >= 0 and not s.grows(s.traveler, s.home))
+				if s.phase == "won": continue
+				later.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+				wrong += int(later.to_dict() != s.to_dict()) + int(later.total() != s.total())
+	check([wrong, sent.size(), sent.values().min() > 20], [0, 10, true], "all of them at once keep every promise at every place: %s" % sent)
 	for who in C.MOTHS:
 		var where: String = C.MOTHS[who].place
 		var ok_moth: bool = C.PLACES.has(where) and C.MOTHS.keys().filter(func(o): return C.MOTHS[o].place == where).size() == 1
@@ -826,12 +965,15 @@ func _init() -> void:
 			elif name == "v19_ghost.json": check([g.traveler, g.home, g.ties, g.ghosts.size(), g.haunting(24), g.total()], ["elder", Rules.NOWHERE, [], 5, 3, 278], "the ghosts are still there: " + name)
 			elif name == "v20.json": check([g.traveler, g.home, range(25).map(func(i): return g.plants_in(i).size()).count(2), g.plants_in(6).map(func(c): return c.k), g.total(), d.road.meadow["with"][0]], ["huddle", 12, 2, ["huddle", "huddle"], 395, "candle"], "plants that were joined still are: " + name)
 			elif name == "v20_pond.json": check([g.traveler, g.home, g.ground.count(Rules.POND), "".join(C.PLACES.causeway.ground).count(Rules.POND), g.total(), d.road.meadow.ground.count(Rules.POND)], ["huddle", 12, 7, 6, 308, 1], "the new pond is still there: " + name)
+			elif name == "v21.json": check([g.traveler, g.home, g.ghosts.size(), g.total()], ["elder", 23, 2, 236], "what the moth left is still there: " + name)
+			elif name == "v21_many.json": check([g.traveler, g.home, g.rests, g.ties, g.ghosts.size(), g.ground.count(Rules.POND), range(25).map(func(i): return g.plants_in(i).size()).count(2), g.total()], ["elder", 13, 13, [[13, 16], [3, 6]], 2, 1, 2, 434], "what many moths did in one garden is still there: " + name)
 			else: check([g.traveler, g.home], ["", Rules.NOWHERE], "it goes on without a plant that came along: " + name)
-			if not name.begins_with("v19"): check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
+			if not name.left(3) in ["v19", "v21"]: check([g.ties, g.ghosts], [[], []], "nothing is tied or haunted: " + name)
 			if name == "v15.json": check([g.helper, g.rests, g.place, d.moths, d.helper], ["brick", 13, "pond", ["magpie", "brick"], "brick"], "the moth still rests on its plant: " + name)
 			elif name == "v16.json": check([g.helper, g.can_help(), g.place, d.moths], ["footman", true, "well", ["magpie", "brick", "lackey", "footman"]], "the moth still looks after the pot: " + name)
 			elif name.begins_with("v19"): check([g.helper, g.can_help(), g.place, d.moths], ["ghost" if "ghost" in name else "truelove", true, "bells", ["magpie", "ghost", "truelove"]], "the moth can help tonight: " + name)
 			elif name.begins_with("v20"): check([g.helper, g.can_help(), g.place, d.moths], ["sallow" if "pond" in name else "alchymist", not "pond" in name, "causeway" if "pond" in name else "court", ["magpie", "alchymist", "sallow", "emperor"]], "the moth knows whether it has helped: " + name)
+			elif name.begins_with("v21"): check([g.helpers, g.helper, g.can_help(), g.can_help("ghost"), g.place], [{"brick": 0, "footman": 0, "luna": 0, "ghost": 5, "truelove": 6, "alchymist": 5, "sallow": 1}, "truelove", false, true, "grove"] if "many" in name else [{"ghost": 5}, "ghost", true, true, "hill"], "each moth knows when it helped: " + name)
 			elif name != "v14.json": check([g.helper, d.moths, d.helper], ["", [], ""], "and without a moth: " + name)
 	check(Save.parse("{broken"), {}, "a broken save is spotted")
 	check(Save.parse('{"sound": "loud", "future": 3}').sound, true, "a wrong type falls back")

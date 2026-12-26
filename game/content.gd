@@ -66,7 +66,7 @@ const DIFFICULTY := {
 const TRAVELER := {"text": "While it lives, each %s glows %d more.", "glow": 2}
 
 ## Each waits at its place for a certain garden. Finish one there that has "count" of what it wishes for,
-## and it flies along from then on. One moth at a time helps, each in its own way: see Rules.help.
+## and it flies along from then on. On the road one moth at a time helps, each in its own way: see Rules.help.
 ## "hint" is what to try the first time, if "text" doesn't say it.
 const MOTHS := {
 	"magpie": {"name": "Magpie", "place": "meadow", "wish": "kinds", "count": 9, "wants": "all nine kinds",

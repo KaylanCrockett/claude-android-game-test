@@ -164,7 +164,7 @@ func _move_moon(dt: float) -> void:
 ## A garden at a place on the road, with a plant from the last one, or a garden of its own.
 func _new_run(where := "", along := "") -> void:
 	r = Rules.new()
-	r.start(randi(), data.level, where, along, friend())
+	r.start(randi(), data.level, where, along, [friend()])
 	data.played += 1
 	_enter()
 

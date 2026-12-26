@@ -11,6 +11,10 @@ const HELP := [5, 30]
 ## Allowed win rates for the greedy bot, in percent. Change with a reason in JOURNAL.md.
 const FAIR := {"gentle": [80, 100], "steady": [45, 90], "wild": [15, 70]}
 
+## Helps that are weighed against the best seed first. Some of them are kept for the end of the night, when much is planted.
+const WEIGHED := ["sow", "tie", "join", "bring", "choose", "shine", "haunt", "dig"]
+const LATE := ["sow", "tie", "join", "bring", "choose", "haunt"]
+
 ## Best seed and plot right now: [glow, slot, plot]. "loves" is a kind it likes better than it should,
 ## and "wants" a moth whose wish it tries to grant, more so toward the end.
 static func _best(r: Object, slots: Array, dice: RandomNumberGenerator, loves := "", wants := "") -> Array:
@@ -57,7 +61,7 @@ static func _best_of_two(r: Object, slots: Array, dice: RandomNumberGenerator) -
 
 ## Leaves the best seed that isn't planted now in the pot overnight, where it gains glow.
 static func _keep_one(r: Object, slot: int, dice: RandomNumberGenerator) -> int:
-	if r.help() != "keep" or r.seeds_left > 1 or r.night == C.NIGHTS or r.saved != "" or r.offer.size() < 2: return slot
+	if r.who("keep") == "" or r.seeds_left > 1 or r.night == C.NIGHTS or r.saved != "" or r.offer.size() < 2: return slot
 	var kind: String = r.seed_in(slot)
 	r.save_seed(_best(r, range(r.offer.size()).filter(func(s): return s != slot), dice)[1])
 	return r.offer.find(kind)
@@ -79,18 +83,16 @@ static func _save_and_plant(r: Object, dice: RandomNumberGenerator) -> void:
 			now[1] = r.offer.find(kind)
 	r.plant(now[1], now[2])
 
-## Lets the moth that flies along do what adds the most glow. One that takes a seed has to beat the best seed for it.
+## Lets the moth it turned to do what adds the most glow. One that takes a seed has to beat the best seed for it.
 static func _get_help(r: Object, seed_glow: float) -> bool:
 	if not r.can_help(): return false
-	var from := range(25)
+	# With one, that is before the last seed of the night. With more, there has to be time for all.
+	if r.help() in LATE and r.seeds_left > r.helpers.keys().filter(func(m): return r.can_help(m) and C.MOTHS[m].help in LATE).size(): return false
 	var least: float = r.total()
 	match r.help():
-		# Both help most once much is planted: before the last seed of the night.
 		"trade":
 			if r.seeds_left > 1: return false
-		"sow", "tie":
-			if r.seeds_left > 1: return false
-			least = seed_glow
+		"sow", "tie", "join": least = seed_glow
 		"rest":
 			var best := -1
 			for i in 25:
@@ -102,7 +104,6 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 			if best >= 0: r.send(best)
 			return false
 		"bring":
-			if r.seeds_left > 1: return false
 			var best := -1
 			for i in 25:
 				if not r.can_send(i): continue
@@ -113,7 +114,6 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 					best = i
 			return r.send(best)
 		"choose":
-			if r.seeds_left > 1: return false
 			var best := []
 			for k in Rules.choices():
 				for i in 25:
@@ -125,7 +125,6 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 			return not best.is_empty() and r.send(best[0], best[1])
 		"haunt":
 			# Something new has to grow in its plot at once, or little is won.
-			if r.seeds_left > 1: return false
 			var best := -1
 			for i in 25:
 				if not r.can_send(i): continue
@@ -134,9 +133,6 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 					seed_glow = v
 					best = i
 			return r.send(best)
-		"join":
-			if r.seeds_left > 1: return false
-			least = seed_glow
 		"dig":
 			# At once, and where the most plots get to touch each other.
 			var best := []
@@ -152,7 +148,7 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 			if r.night == C.NIGHTS or best[0] + 9 >= r.target(): r.send(best[1])
 			return false
 	var b := []
-	for i in from:
+	for i in 25:
 		for k in 25:
 			if not r.can_carry(i, k): continue
 			if k < i and r.help() in ["trade", "tie"] and r.cells[k] != null: continue  # Tried the other way around.
@@ -162,18 +158,34 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 				b = [i, k]
 	if b.is_empty(): return false
 	r.carry(b[0], b[1])
-	return r.help() in ["sow", "tie", "join"]
+	return r.help() in Rules.COSTS
 
 ## The moth a kind of bot is about, as in "wants magpie" and "with magpie", or "".
 static func _moth(kind: String) -> String:
 	return kind.get_slice(" ", 1) if " " in kind else ""
+
+## The moths that help a kind of bot: as in "with magpie" or "with magpie luna", or as many as in "with 6", others in every game.
+static func _company(kind: String, seed_value: int) -> Array:
+	if not kind.begins_with("with"): return []
+	if not _moth(kind).is_valid_int(): return kind.split(" ").slice(1)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = seed_value * 13 + 5
+	var all := C.MOTHS.keys()
+	return range(int(_moth(kind))).map(func(_i): return all.pop_at(dice.randi_range(0, all.size() - 1)))
+
+## Every moth that helps gets a turn. True if one took a seed or a plant, so what is best has to be looked for again.
+static func _get_helps(r: Object, weighed: bool, seed_glow: float) -> bool:
+	for m in r.helpers:
+		r.helper = m
+		if (r.help() in WEIGHED) == weighed and _get_help(r, seed_glow): return true
+	return false
 
 ## At a place on the road, every kind of plant comes along in turn. The road starts without one.
 static func play(seed_value: int, level: String, kind: String, place := "") -> Object:
 	var r := Rules.new()
 	var kinds: Array = C.PLANTS.keys().filter(func(k): return C.PLANTS[k].night <= C.NIGHTS)
 	var along: String = kinds[seed_value % kinds.size()] if place != "" and place != C.PLACES.keys()[0] else ""
-	r.start(seed_value, level, place, along, _moth(kind) if kind.begins_with("with") else "")
+	r.start(seed_value, level, place, along, _company(kind, seed_value))
 	var dice := RandomNumberGenerator.new()
 	dice.seed = seed_value * 7 + 3
 	var steps := 0
@@ -190,18 +202,16 @@ static func play(seed_value: int, level: String, kind: String, place := "") -> O
 		elif kind == "saver":
 			_save_and_plant(r, dice)
 		else:
-			# Some have to be weighed against the best seed first.
-			var later: bool = r.help() in ["sow", "tie", "join", "bring", "choose", "shine", "haunt", "dig"]
-			if not later: _get_help(r, 0)
+			_get_helps(r, false, 0)
 			var slot := dice.randi_range(0, r.offer.size() - 1)
 			var plot := dice.randi_range(0, 24)
 			while not r.can_grow(plot): plot = dice.randi_range(0, 24)
 			if kind != "random":
-				var slots := range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) or (r.help() == "keep" and r.saved != "") else [])
-				var b := _best_of_two(r, slots, dice) if r.help() == "tell" else _best(r, slots, dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
+				var slots := range(r.offer.size()) + ([Rules.POT] if r.comes_along(Rules.POT) or (r.who("keep") != "" and r.saved != "") else [])
+				var b := _best_of_two(r, slots, dice) if r.who("tell") != "" else _best(r, slots, dice, "choir" if kind == "bells" else "", _moth(kind) if kind.begins_with("wants") else "")
 				slot = _keep_one(r, b[1], dice)
 				plot = b[2]
-				if later and _get_help(r, b[0]): continue
+				if _get_helps(r, true, b[0]): continue
 			r.plant(slot, plot)
 	return r
 
