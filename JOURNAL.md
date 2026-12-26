@@ -12,6 +12,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **How:** where a plot is an edge is worked out once for each ground, like which plots touch. The moon is looked up once and not for every plot. And `_own_glow` is a row of ifs, because a "match" of texts is slow in Godot. Nothing is remembered from one count to the next, so nothing can be out of date.
 - **For players:** a move that changes nothing says "+0 glow" in white. It was red, as if something would be lost.
 - **The screen test takes 30 seconds instead of 160.** It draws only what it takes a picture of or looks at, and with `--fixed-fps 60` it needn't wait in between. The Build uses that too.
+- **The Build** passed the first time and took 9 minutes, with the bots 8 and a half of them. Its pictures are the same as the ones made here.
 - **The same code now gives exactly the same pictures every time,** because chance starts from the same number. So a picture that looks different after a change is the change. In this run only the two with "+0 glow" did, out of 129.
 - **The bots** take about a quarter less work. They took 18 minutes here, but with much else running, and this machine is slower today: the old ones raced beside the new ones in the same minutes, and took 3.5 seconds for what now takes 2.6.
 - **Simpler:** `_in_plot` in `main.gd` says where a spot in a plot is. The same sum was written out in some twenty places.
