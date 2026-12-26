@@ -211,62 +211,66 @@ func edge_count(i: int) -> int:
 	return mini(2, int(x == 0 or ground[i - 1] == STONE) + int(x == SIZE - 1 or ground[i + 1] == STONE)
 		+ int(y == 0 or ground[i - SIZE] == STONE) + int(y == SIZE - 1 or ground[i + SIZE] == STONE))
 
+## How many plants of its kind a plant is linked to. Only as many as matter are looked for.
 func _linked(i: int, near: Array) -> int:
-	var seen := {i: true}
-	var todo := [i]
-	while not todo.is_empty():
-		for n in near[todo.pop_back()]:
-			if cells[n] != null and cells[n].k == cells[i].k and not seen.has(n):
-				seen[n] = true
-				todo.append(n)
+	var kind: String = cells[i].k
+	var seen := [i]
+	for one: int in seen:
+		for n: int in near[one]:
+			if cells[n] != null and cells[n].k == kind and not seen.has(n):
+				if seen.size() == C.MOST_BELLS: return C.MOST_BELLS
+				seen.append(n)
 	return seen.size() - 1
 
 func _own_glow(i: int, near: Array) -> int:
-	var beside := 0
-	for n in near[i]: beside += int(cells[n] != null)
 	match cells[i].k:
 		"candle": return 4 + (3 if has("warm_soil") else 0)
-		"huddle": return 1 + beside * (3 if has("close_knit") else 2)
-		"hermit": return maxi(0, 9 - beside * (2 if has("solitude") else 3))
+		"huddle": return 1 + _beside(i, near) * (3 if has("close_knit") else 2)
+		"hermit": return maxi(0, 9 - _beside(i, near) * (2 if has("solitude") else 3))
 		"wall":
 			var e := edge_count(i)
 			if e == 0: return 1
 			return (7 if e == 2 else 5) + (3 if has("ivy_brick") else 0)
-		"choir": return 2 + mini(C.MOST_BELLS, _linked(i, near)) * (3 if has("harmony") else 2)
+		"choir": return 2 + _linked(i, near) * (3 if has("harmony") else 2)
 		"lantern": return 1
 		"gossip":
 			var kinds := {}
-			for n in near[i]:
+			for n: int in near[i]:
 				if cells[n] != null: kinds[cells[n].k] = true
 			return 3 * kinds.size()
 		"elder": return 3 + int(cells[i].age) * (3 if has("deep_time") else 2)
 		"stray": return 4
 	return 0
 
-## Glow of every plot. Order: own rule, bonuses, lanterns, mirrors, middle plot, moonlight.
+func _beside(i: int, near: Array) -> int:
+	var count := 0
+	for n: int in near[i]: count += int(cells[n] != null)
+	return count
+
+## Glow of every plot. Order: own rule with bonuses and lanterns, mirrors, middle plot, moonlight.
 func glows() -> Array:
 	var g := []
 	g.resize(CELLS)
 	g.fill(0)
-	var extra := g.duplicate()
 	var near := _near()
 	var lift := 3 if has("long_wick") else 2
 	var stones := has("cornerstone")
+	var mirrors := []
 	for i in CELLS:
-		if cells[i] == null: continue
-		extra[i] += cells[i].bonus
-		if home >= 0 and cells[i].k == traveler: extra[i] += C.TRAVELER.glow
-		if stones and edge_count(i) == 2: extra[i] += 4
-		if cells[i].k == "lantern":
-			for n in near[i]: extra[n] += lift
-	for i in CELLS:
-		if cells[i] != null and cells[i].k != "mirror": g[i] = _own_glow(i, near) + extra[i]
-	for i in CELLS:
-		if cells[i] != null and cells[i].k == "mirror":
-			var best := 0
-			for n in near[i]:
-				if cells[n] != null and cells[n].k != "mirror": best = maxi(best, g[n])
-			g[i] = best + extra[i]
+		var c = cells[i]
+		if c == null: continue
+		g[i] += _own_glow(i, near) + c.bonus
+		if home >= 0 and c.k == traveler: g[i] += C.TRAVELER.glow
+		if stones and edge_count(i) == 2: g[i] += 4
+		if c.k == "mirror": mirrors.append(i)
+		elif c.k == "lantern":
+			for n: int in near[i]:
+				if cells[n] != null: g[n] += lift
+	for i in mirrors:
+		var best := 0
+		for n: int in near[i]:
+			if cells[n] != null and cells[n].k != "mirror": best = maxi(best, g[n])
+		g[i] += best
 	if has("heartwood"): g[MIDDLE] *= 2
 	if moon() in ["beam", "harvest"] or shining() >= 0:
 		for i in CELLS:
@@ -278,8 +282,12 @@ func garden_bonus() -> int:
 	var b := 0
 	if has("tidy_rows"):
 		for y in SIZE:
-			var row := range(y * SIZE, y * SIZE + SIZE).filter(func(i): return can_grow(i) or is_old(i))
-			if not row.is_empty() and row.all(func(i): return cells[i] != null): b += 5
+			var bare := 0
+			var grown := 0
+			for i in range(y * SIZE, y * SIZE + SIZE):
+				if cells[i] != null: grown += 1
+				elif can_grow(i): bare += 1
+			if grown > 0 and bare == 0: b += 5
 	if has("wild_mix"): b += 2 * kinds()
 	return b
 

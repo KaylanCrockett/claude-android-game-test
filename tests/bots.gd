@@ -23,13 +23,12 @@ static func _ranked(r: Object, slots: Array, dice: RandomNumberGenerator, loves:
 	# A plant from a certain night can't be made up for later, so each one counts more.
 	if wants != "" and C.MOTHS[wants].wish in ["first", "moonlit"]: eager *= 2
 	for s in slots:
+		# A plant that came along is worth more the sooner it grows.
+		var more := (4 if r.comes_along(s) else 0) + (8 if r.seed_in(s) == loves else 0)
 		for p in 25:
 			if not r.can_grow(p): continue
 			# Prefer empty plots a little, as a person would.
-			var v: float = r.if_planted(s, p, r.total) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1
-			# A plant that came along is worth more the sooner it grows.
-			if r.comes_along(s): v += 4
-			if r.seed_in(s) == loves: v += 8
+			var v: float = r.if_planted(s, p, r.total) + (0.5 if r.cells[p] == null else 0.0) + dice.randf() * 0.1 + more
 			if wants != "": v += eager * mini(C.MOTHS[wants].count, r.if_planted(s, p, r.wished.bind(wants)))
 			if top.size() < n or v > top[-1][0]:
 				var at := 0
@@ -123,6 +122,7 @@ static func _get_help(r: Object, seed_glow: float) -> bool:
 	for i in from:
 		for k in 25:
 			if not r.can_carry(i, k): continue
+			if k < i and r.help() == "trade" and r.cells[k] != null: continue  # Tried the other way around.
 			var v: int = r.if_carried(i, k, r.total)
 			if v > least:
 				least = v
@@ -200,7 +200,7 @@ func _play_all(games: int) -> Array:
 	for p in paths:
 		if FileAccess.file_exists(p): DirAccess.remove_absolute(p)
 	var jobs := range(n).map(func(i):
-		return OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "tests/bots.gd", "--", str(games), str(i), str(n), paths[i]]))
+		return OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", paths[i] + ".log", "-s", "tests/bots.gd", "--", str(games), str(i), str(n), paths[i]]))
 	while jobs.any(func(j): return OS.is_process_running(j)): OS.delay_msec(100)
 	var all := _groups().map(func(_g): return [])
 	for p in paths:

@@ -6,6 +6,20 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - After version 8, the owner said the game is fun but needs more to it, and worried that the runs would only ever improve what is there. The rules now set aside most runs for new, bigger features. See ROADMAP.md.
 - After version 2, the owner played on a phone and said it was really fun. Protect what already works: the quick turns, the visible numbers and the calm mood.
 
+## 20. Fewer steps for the phone, shorter waits for the runs (version 18, tidy run)
+- **What:** the game plays as before and looks nearly the same, with about 40% fewer draw calls in a garden. A late one takes 132 instead of 218, choosing a charm 169 instead of 279, the menu 44 instead of 88, and the full map 234 instead of 276.
+- **How:** light, dark spots and numbers are drawn in groups instead of plant by plant, and stars that twinkle together are one drawing. `Art.plants` and `Art.moths` take a whole list. They replace seven functions for new, old and traveling plants.
+- **Not faster everywhere:** our own code still takes about 2.5 ms a frame here. Only the work of the graphics driver went down, and what that gives an old phone is a guess. Nobody has measured one.
+- **For players:** "Continue night 3 on Gentle". The three levels sit right under that button and count only for the next garden, and nothing said so. Known since entry 10.
+- **Errors can't hide any more:** `screens.gd` reads Godot's own log. It stops within a second or two of any error and fails, where it used to say exit 0 or wait for 5 minutes. It also fails if a picture takes 250 draw calls or more. The busiest takes 202 at 540x1170 and 208 at 540x960.
+- **The bots** count the garden with a quarter less work: 10 minutes here instead of 13. In the Build they run beside the rest now, and nothing is published unless they pass. The last Build took 17 minutes, and I expect about 10.
+- **`tools/get_godot.sh`** installs Godot, for the Build and for every run.
+- **Balance:** no rule changed. Old and new counting agree on 12,000 random gardens on every ground, with every moon, charm and moth, and all bots print the same numbers as before.
+- **Tested:** thirteen things were broken on purpose. Two went unnoticed, both in rules older than this run: a row with a gap could count as full for Tidy Rows, and a Mirrorleaf could copy another one. Each has a check now. 42,000 random touches with restarts, on both screen shapes and up to the end of a garden, found no errors.
+- **Look at:** `12_replace_garden`, `6_late_garden`, `7_charm` and `26_road_lit`.
+- **Promoted version 7:** it is over 18 hours old, its Build passed and nobody reported a problem. Version 6 is part of it. Version 8 can go out from 05:59 UTC on the 26th.
+- **Next:** entry 21 is a build run: step 4 in ROADMAP.md, moths for Green Barrows, Old Bells and Hermit Hill. The map has room for them now. For a later tidy run: the screen test spends most of its 2 minutes waiting, and `--fixed-fps 60` without drawing could shorten that.
+
 ## 19. What happened overnight (version 17, polish run)
 - **What:** a new night no longer just jumps to its new state. For about two seconds, plants that grew since the last night show it in green, and those that lost something in pink. A line beside the pot says "+12 glow overnight". The little moths fly off. Strayberries send out a runner, and the new plants come up one after the other, each with a soft note. Footman flies to the pot, and only then the "+2" goes up.
 - **And at the end:** the moth that flies along stays. It plays in a finished garden, and sits on the brightest plant of a lost one. Before, only Brick was still there. Luna now stays above her column at dusk too.

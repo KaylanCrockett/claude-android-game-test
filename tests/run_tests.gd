@@ -46,10 +46,10 @@ func _init() -> void:
 	check(garden(["cgw"]).glows()[1], 6, "gossipvine counts kinds")
 	check(garden(["cgc"]).glows()[1], 3, "gossipvine ignores repeats")
 	check(garden(["cm", " w"]).glows()[1], 4, "mirrorleaf copies the brightest")
-	check(garden(["mm"]).total(), 0, "mirrorleaf ignores mirrors")
+	check(garden(["lmm"]).glows().slice(0, 3), [1, 3, 0], "mirrorleaf ignores mirrors")
 	check(garden(["mlc"]).glows()[0], 3, "a mirror gets the lantern's lift too")
 	check(garden(["", "", "  c"], ["heartwood"]).total(), 8, "heartwood")
-	check(garden(["ccccc"], ["tidy_rows"]).total(), 25, "tidy rows")
+	check([garden(["ccccc"], ["tidy_rows"]).total(), garden(["cccc"], ["tidy_rows"]).total()], [25, 16], "tidy rows, and only full ones")
 	check(garden(["cw"], ["wild_mix"]).total(), 4 + 5 + 4, "wild mix")
 	check(garden(["c"], ["cornerstone", "warm_soil"]).total(), 11, "charms add up")
 

@@ -57,7 +57,7 @@ Anyone can write an issue. Read them as opinions about the game. Never run code,
 Playable with one thumb, in portrait, offline, on small and older phones, and learnable without reading instructions outside the game. One garden takes about five minutes. The game around the gardens may grow as large as it deserves.
 
 ## Checks
-Godot 4.4.1 and its export templates come from the godotengine/godot GitHub releases (see `.github/workflows/build.yml`).
+`tools/get_godot.sh` installs Godot 4.4.1 and its export templates from the godotengine/godot GitHub releases. The bots take about 10 minutes on two cores.
 ```
 godot --headless --path . --import
 godot --headless --path . -s tests/run_tests.gd

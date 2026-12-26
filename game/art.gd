@@ -109,16 +109,32 @@ static func _show(c: CanvasItem, name: String, at: Vector2, r: float, tint := Co
 	var k := r / made_for
 	c.draw_mesh(_made[key], null, Transform2D(Vector2(k * wide, 0), Vector2(-lean * k, k), at + Vector2(lean * FOOT.y * r, 0)), tint)
 
-static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	plant_light(c, kind, at, r, sway, lit)
-	plant_shape(c, kind, at, r, sway)
+static func plant(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0, how := "") -> void:
+	plants(c, [[kind, at, r, sway, lit, how]])
 
-## A plant in two halves. Drawing the light of many plants first and then their shapes takes far fewer steps.
-static func plant_light(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	glow(c, at + Vector2(sway * 0.1, -0.12) * r, r * 1.5, HUE.get(kind, Color.WHITE), 0.55 * lit)
+## Many plants, each [kind, at, r, sway, lit, how]. "how" is "" for most of them. Others are
+## "came", from another garden: it stays in the pot it traveled in. Or
+## "old", here for longer than anyone remembers: larger, with moss around its foot.
+## All light comes first and then all shapes, which takes the phone far fewer steps than one plant after the other.
+static func plants(c: CanvasItem, list: Array) -> void:
+	for p in list: _plant(c, p[0], p[1], p[2], p[3], p[4], p[5], true)
+	for p in list: _plant(c, p[0], p[1], p[2], p[3], p[4], p[5], false)
 
-static func plant_shape(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, _lit := 1.0) -> void:
-	_show(c, kind, at, r, Color.WHITE, sway * 0.08)
+static func _plant(c: CanvasItem, kind: String, foot: Vector2, side: float, sway: float, lit: float, how: String, light: bool) -> void:
+	var at := foot
+	var r := side
+	if how == "came":
+		at.y -= 0.28 * side
+		r *= 0.86
+	elif how == "old":
+		at.y -= 0.06 * side
+		r *= 1.2
+		sway *= 0.4
+	if light: glow(c, at + Vector2(sway * 0.1, -0.12) * r, r * 1.5, HUE.get(kind, Color.WHITE), 0.55 * lit)
+	else:
+		_show(c, kind, at, r, Color.WHITE, sway * 0.08)
+		if how == "came": pot(c, foot + Vector2(0, 0.62) * side, side * 0.46)
+		elif how == "old": _show(c, "moss", foot, side)
 
 ## A faint small one, where a plant will grow.
 static func sprout(c: CanvasItem, kind: String, at: Vector2, r: float) -> void:
@@ -138,23 +154,6 @@ static func grass(c: CanvasItem, at: Vector2, r: float, col: Color, turned: bool
 
 static func pot(c: CanvasItem, at: Vector2, r: float) -> void:
 	_show(c, "pot", at, r)
-
-## A plant that came along from another garden stays in the pot it traveled in.
-static func traveler(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	plant(c, kind, at + Vector2(0, -0.28) * r, r * 0.86, sway, lit)
-	pot(c, at + Vector2(0, 0.62) * r, r * 0.46)
-
-## A plant that has been here for longer than anyone remembers: larger, with moss around its foot.
-static func old(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	old_light(c, kind, at, r, sway, lit)
-	old_shape(c, kind, at, r, sway)
-
-static func old_light(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, lit := 1.0) -> void:
-	plant_light(c, kind, at - Vector2(0, 0.06) * r, r * 1.2, sway * 0.4, lit)
-
-static func old_shape(c: CanvasItem, kind: String, at: Vector2, r: float, sway := 0.0, _lit := 1.0) -> void:
-	plant_shape(c, kind, at - Vector2(0, 0.06) * r, r * 1.2, sway * 0.4)
-	_show(c, "moss", at, r)
 
 static func dot(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	_show(c, "dot", at, r, col)
@@ -178,10 +177,12 @@ static func dots(c: CanvasItem, name: String, list: Callable, tint := Color.WHIT
 static func spark(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	_show(c, "spark", at, r, col)
 
-static func moth(c: CanvasItem, at: Vector2, r: float, t: float, a: float) -> void:
-	glow(c, at, r * 3.0, Color("fff3cf"), 0.35 * a)
-	_show(c, "wings", at, r, Color(1, 1, 1, a), 0.0, 0.55 + 0.45 * absf(sin(t * 14.0)))
-	_show(c, "body", at, r, Color(1, 1, 1, a))
+## Many moths, each [at, size, time, how much of it can be seen]. Their light comes first too.
+static func moths(c: CanvasItem, list: Array) -> void:
+	for m in list: glow(c, m[0], m[1] * 3.0, Color("fff3cf"), 0.35 * m[3])
+	for m in list:
+		_show(c, "wings", m[0], m[1], Color(1, 1, 1, m[3]), 0.0, 0.55 + 0.45 * absf(sin(m[2] * 14.0)))
+		_show(c, "body", m[0], m[1], Color(1, 1, 1, m[3]))
 
 ## A moth with a name, large enough to know it by. Asleep, it holds its wings still and hardly glows.
 static func friend(c: CanvasItem, who: String, at: Vector2, r: float, t: float, a := 1.0, awake := true) -> void:

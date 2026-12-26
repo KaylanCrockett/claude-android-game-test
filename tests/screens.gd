@@ -4,6 +4,8 @@ extends SceneTree
 var out := "build/shots"
 var game: Control
 var bad := 0
+var busiest := [0, ""]         # The most draw calls of all pictures, and which one it was.
+var mark := "Screen test %d at %s" % [OS.get_process_id(), Time.get_datetime_string_from_system()]
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -12,12 +14,29 @@ func _init() -> void:
 	FileAccess.open(out + "/.gdignore", FileAccess.WRITE).close()
 	for f in ["user://garden.json", "user://garden.json.bak"]:
 		if FileAccess.file_exists(f): DirAccess.remove_absolute(f)
+	print(mark)
 	_go.call_deferred()
+	_watch.call_deferred()
+
+## A script error stops a function but not the program, and leaves nothing behind but a line in Godot's log.
+## Returns that line, or "" if there was none. Another Godot that starts meanwhile renames the log, so look for the mark.
+func error() -> String:
+	for f in DirAccess.get_files_at("user://logs"):
+		var log := FileAccess.get_file_as_string("user://logs/" + f)
+		if log.contains(mark): return "" if not log.contains("ERROR:") else log.substr(log.find("ERROR:")).left(300)
+	return "The log of this test is gone. Run it again, and start no other Godot meanwhile."
+
+## Ends the test soon after an error, because whatever waits for the function that was stopped waits for ever.
+func _watch() -> void:
+	while error() == "": await create_timer(1.0).timeout
+	print("FAIL " + error())
+	quit(1)
 
 func shot(name: String) -> void:
 	for i in 3: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+	busiest = [[int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), name], busiest].max()
 
 func ensure(ok: bool, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what)
@@ -967,7 +986,6 @@ func finish(level: String, name: String) -> void:
 	ensure(game.r.phase == "plant" and game.r.night == 1, "a tap after that starts a new garden")
 
 func _go() -> void:
-	# A script error stops this function without ending the program, so never wait for ever.
 	create_timer(300.0).timeout.connect(func(): print("FAIL the screen test never finished"); quit(1))
 	game = load("res://game/main.tscn").instantiate()
 	root.add_child(game)
@@ -1064,7 +1082,10 @@ func _go() -> void:
 	game._to_menu()
 	await press(2)
 	ensure(game.screen == "menu" and int(game.data.run.night) == night, "one tap on the menu keeps the garden")
+	game.data.level = "wild"
 	await shot("12_replace_garden")
+	ensure(game.run_level() == "Gentle", "the menu says which level that garden is on, whatever is chosen for the next")
+	game.data.level = "gentle"
 	game._back()
 	ensure(game.overlay == "", "back cancels it")
 	await press(2)
@@ -1091,9 +1112,6 @@ func _go() -> void:
 	ensure(said == game.r.glows(), "letting go makes them true")
 	game.r.phase = "charm"; game.r.night = 2; game.r.last_glow = 61; game.r.charm_offer = ["compost", "ivy_brick", "harmony"]
 	await shot("7_charm")
-	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
-	var steps := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-	ensure(steps < 400, "the busiest screen stays light for old phones (%d draw calls)" % steps)
 	await touch(game._card(1).get_center())
 	await shot("13_charm_shown")
 	await press(1)
@@ -1109,4 +1127,7 @@ func _go() -> void:
 	ensure(game.data.best.wild.night == 2, "getting further than before is remembered")
 	await finish("gentle", "8_won")
 	ensure(game.data.best.gentle.night == 8, "a finished garden is remembered")
+	# Time differs from one machine to the next, but this doesn't. It was about 1270 before version 9.
+	ensure(busiest[0] < 250, "the busiest screen stays light for old phones (%d draw calls in %s)" % busiest)
+	ensure(error() == "", "no errors on the way")
 	quit(1 if bad else 0)

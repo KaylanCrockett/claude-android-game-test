@@ -77,7 +77,7 @@ var ready_at := 0.0            # Touches before this were meant for the last scr
 var new_best := false          # Did the garden that just ended beat an earlier one?
 var new_light := false         # Did it light a place that was dark?
 var shown_glow := 0.0
-var stars: Array = []
+var stars: Array = []          # In groups that twinkle together: [place, size].
 var version_taps := 0
 var splits := {}               # See _split.
 var note_text := ""
@@ -91,7 +91,7 @@ func _ready() -> void:
 	add_child(sound)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
-	for i in 46: stars.append([dice.randf(), dice.randf() * 0.62, dice.randf_range(1.0, 2.6), dice.randf() * TAU])
+	stars = range(8).map(func(_i): return range(6).map(func(_k): return [Vector2(dice.randf(), dice.randf() * 0.62), dice.randf_range(1.0, 2.6)]))
 	resized.connect(_layout)
 	_layout()
 
@@ -268,6 +268,10 @@ func note(s: String) -> void:
 
 func _buzz(ms: int) -> void:
 	if data.buzz: Input.vibrate_handheld(ms)
+
+## The level of the garden in progress. The buttons on the menu are only for the next one.
+func run_level() -> String:
+	return C.DIFFICULTY.get(data.run.get("difficulty"), C.DIFFICULTY.steady).name
 
 ## The plot the player is about to plant on, or -1.
 func _aim() -> int:
@@ -672,8 +676,9 @@ func _draw_sky() -> void:
 	var high := SKY.lerp(hue, 0.06 * light)
 	var low := LOW.lerp(hue, 0.12 * light)
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([high, high, low, low]))
-	for s in stars:
-		Art.dot(self, Vector2(s[0] * size.x, s[1] * size.y), s[2], Color(1, 1, 1, 0.22 + 0.16 * sin(t * 0.8 + s[3])))
+	# Those that twinkle together are one drawing.
+	for i in stars.size():
+		Art.dots(self, "stars %d %s" % [i, size], func(): return stars[i].map(func(s): return [s[0] * size, s[1], Color.WHITE]), Color(1, 1, 1, 0.22 + 0.16 * sin(t * 0.8 + i * TAU / stars.size())))
 
 ## The columns light falls on, each with how much from 0 to 1: the moonbeam's, and the one a moth lights up.
 func _beams() -> Dictionary:
@@ -700,16 +705,14 @@ func _draw_menu() -> void:
 	var kinds := ["hermit", "choir", "candle", "huddle", "elder"]
 	var ground := top + h * 0.37
 	draw_circle(Vector2(mid, ground + 560), 520, SOIL, true, -1.0, true)
-	for i in 5:
-		var x := mid + (i - 2) * 122.0
-		Art.plant(self, kinds[i], Vector2(x, ground - 26 + absf(i - 2) * 13), 72 + (2 - absi(i - 2)) * 8, sin(t * 0.9 + i))
-	for i in 3:
-		var a := t * (0.35 + i * 0.07) + i * 2.1
-		Art.moth(self, Vector2(mid + cos(a) * (170 + i * 40), ground - 150 + sin(a * 1.7) * 46), 17, t + i, 0.9)
+	Art.plants(self, range(5).map(func(i): return [kinds[i], Vector2(mid + (i - 2) * 122.0, ground - 26 + absf(i - 2) * 13), 72 + (2 - absi(i - 2)) * 8, sin(t * 0.9 + i), 1.0, ""]))
+	Art.moths(self, range(3).map(func(i):
+		var a: float = t * (0.35 + i * 0.07) + i * 2.1
+		return [Vector2(mid + cos(a) * (170 + i * 40), ground - 150 + sin(a * 1.7) * 46), 17, t + i, 0.9]))
 	var y := bottom - 560.0
 	var wide := Rect2(60, y, size.x - 120, 104)
 	if not data.run.is_empty():
-		_button(wide, "Continue night %d" % int(data.run.get("night", 1)), _continue, true, 40)
+		_button(wide, "Continue night %d on %s" % [int(data.run.get("night", 1)), run_level()], _continue, true, 40)
 		if overlay == "leave":
 			wide.position.y += 122
 			_button(wide, "Replaces your garden. Tap again.", _go_to, false, 36)
@@ -784,7 +787,7 @@ func _draw_play() -> void:
 		_draw_pot()
 		for i in r.offer.size(): _draw_card(i)
 		if _carrying() and _new_kind() != "": Art.plant(self, _new_kind(), finger - Vector2(0, DRAG_LIFT), plot_size * 0.42, 0)
-		elif _lifting() and hover < 0 and r.help() != "rest": (Art.traveler if carry == r.home else Art.plant).call(self, r.cells[carry].k, finger, plot_size * 0.46)
+		elif _lifting() and hover < 0 and r.help() != "rest": Art.plant(self, r.cells[carry].k, finger, plot_size * 0.46, 0.0, 1.0, "came" if carry == r.home else "")
 	elif r.phase == "dusk":
 		var at := _info_room().get_center()
 		_text("Dusk falls. The moths are looking.", at - Vector2(0, 22), 32)
@@ -885,6 +888,7 @@ func _draw_board() -> void:
 			if Rect2i(0, 0, 5, 5).has_point(to) and r.can_touch(guest, to.x + to.y * 5):
 				Art.spark(self, board.position + (Vector2(guest % 5, guest / 5) + Vector2(0.5, 0.5) + Vector2(d) * 0.5) * plot_size, 15, Art.MOTH[r.helper])
 	var grown: Array = r.glows() if t < dawn_at + 0.7 and not dawn_was.is_empty() else []
+	var plants := []
 	for i in 25:
 		var at := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * plot_size
 		var kind := ""
@@ -907,8 +911,9 @@ func _draw_board() -> void:
 		elif r.phase == "lost": lit = lerpf(0.5, 1.7, _arriving())
 		if won: grow *= lerpf(1.2, 1.0, _arriving())  # There is room where the numbers were.
 		var came := r.comes_along(picked) if i == hover and _new_kind() != "" else _stand_in(i) == r.home and not (_trading() and r.help() == "sow" and i == hover)
-		var draw := Art.traveler if came else Art.old if r.is_old(i) else Art.plant
-		draw.call(self, kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a)
+		plants.append([kind, at - Vector2(0, plot_size * 0.05), plot_size * 0.38 * grow, sin(t * 0.9 + i * 1.3), lit * a, "came" if came else "old" if r.is_old(i) else ""])
+	Art.plants(self, plants)
+	var moths := []
 	if dark:
 		for k in dusk_order.size():
 			var f := t - dusk_at - k * 0.13 + 0.35
@@ -917,19 +922,19 @@ func _draw_board() -> void:
 			var end := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.28)) * plot_size
 			var start := Vector2(size.x * (0.1 + 0.8 * fmod(k * 0.618, 1.0)), -40)
 			var q := 1.0 - pow(1.0 - clampf(f / 0.75, 0, 1), 2.0)
-			Art.moth(self, start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0)
+			moths.append([start.lerp(end, q) + Vector2(sin(f * 7 + k) * 16 * (1.2 - q), 0), 13, t + k, 1.0])
 	elif r.phase == "charm":
 		# The moths stay, and move aside so the plants can be seen.
 		var spot := Vector2(0.2, 0.2).lerp(Vector2(0.5, 0.28), _arriving())
 		for i in 25:
 			if r.cells[i] != null:
-				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + spot) * plot_size + Vector2(0, sin(t * 1.4 + i) * 3), 12, t * 0.12 + i, 1.0)
+				moths.append([board.position + (Vector2(i % 5, i / 5) + spot) * plot_size + Vector2(0, sin(t * 1.4 + i) * 3), 12, t * 0.12 + i, 1.0])
 	elif t < dawn_at + 0.9:
 		# They fly off, and come back at dusk.
 		var since := t - dawn_at
 		for i in 25:
 			if r.cells[i] != null and r.cells[i].age > 0:
-				Art.moth(self, board.position + (Vector2(i % 5, i / 5) + Vector2(0.2, 0.2)) * plot_size + Vector2(sin(i * 2.4) * 40 * since, -240 * since * since), 12, t * 0.6 + i, 1.0 - since / 0.9)
+				moths.append([board.position + (Vector2(i % 5, i / 5) + Vector2(0.2, 0.2)) * plot_size + Vector2(sin(i * 2.4) * 40 * since, -240 * since * since), 12, t * 0.6 + i, 1.0 - since / 0.9])
 	elif _ended():
 		# They play around their plants, or drift away.
 		var since := t - ready_at + SETTLE
@@ -938,8 +943,9 @@ func _draw_board() -> void:
 			if r.cells[i] == null: continue
 			var home := board.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.28)) * plot_size
 			var a := since * 0.5 + i * 2.4
-			if won: Art.moth(self, home + Vector2(sin(a) * 0.46, sin(a * 1.7 + i) * 0.3) * far * plot_size, 13, t * 0.35 + i, 1.0)
-			elif since < 3.5: Art.moth(self, home + Vector2(sin(a * 3.0) * 30 * far, -26 * since * since), 13, t * 0.6 + i, 1.0 - since / 3.5)
+			if won: moths.append([home + Vector2(sin(a) * 0.46, sin(a * 1.7 + i) * 0.3) * far * plot_size, 13, t * 0.35 + i, 1.0])
+			elif since < 3.5: moths.append([home + Vector2(sin(a * 3.0) * 30 * far, -26 * since * since), 13, t * 0.6 + i, 1.0 - since / 3.5])
+	Art.moths(self, moths)
 
 ## Is a seed following the thumb?
 func _carrying() -> bool:
@@ -962,20 +968,22 @@ func _draw_numbers() -> void:
 	if a <= 0: return
 	var g: Array = dawn_was if _dawning() else r.glows()
 	var then := _glows_ahead()
+	var tags := []
 	for i in 25:
 		if t < pops.get(i, 0.0): continue  # Not up yet.
 		var was := _stand_in(i)
 		if r.cells[was] == null and (i != hover or _new_kind() == ""): continue
 		if r.help() == "sow": was = i  # A twin is new here.
 		var plot := board.position + Vector2(i % 5, i / 5) * plot_size
-		var tag := plot + Vector2(0.8, 0.82) * plot_size
 		var same: bool = then[i] == g[was]
-		Art.dot(self, tag, 20 if same else 24, Color(SKY, 0.85 * a))
-		_text(str(then[i]), tag, 25 if same else 30, Color(INK if same else LEAF if then[i] > g[was] else ROSE, a))
+		tags.append([str(then[i]), plot + Vector2(0.8, 0.82) * plot_size, 25 if same else 30, Color(INK if same else LEAF if then[i] > g[was] else ROSE, a)])
 		if i == armed and i != hover and _new_kind() != "":
 			# The seed that waits for a second tap, so the number isn't taken for the old plant's.
 			Art.dot(self, plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.2, SKY)
 			Art.plant(self, _new_kind(), plot + Vector2(0.24, 0.24) * plot_size, plot_size * 0.16, 0)
+	# All the dark spots first, for the same reason as in Art.plants.
+	for tag in tags: Art.dot(self, tag[1], 20 if tag[2] == 25 else 24, Color(SKY, 0.85 * a))
+	for tag in tags: _text(tag[0], tag[1], tag[2], tag[3])
 
 func _info_room() -> Rect2:
 	return Rect2(22, pot.position.y, (_perch().position.x if _perched() else pot.position.x) - 36, pot.size.y)

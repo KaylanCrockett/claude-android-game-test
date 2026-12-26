@@ -6,9 +6,16 @@ permissions:
   contents: write
 concurrency:
   group: build-${{ github.ref }}
-env:
-  GODOT: 4.4.1
 jobs:
+  # Takes as long as everything else, so it runs beside it. Nothing is published without it.
+  bots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/get_godot.sh godot
+      - run: godot --headless --path . --import || true
+      - run: godot --headless --path . -s tests/bots.gd -- 150
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -17,25 +24,17 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/cache@v4
-        id: godot
         with:
           path: ~/godot-dl
-          key: godot-${{ env.GODOT }}
+          key: godot-${{ hashFiles('tools/get_godot.sh') }}
       - name: Get Godot
         run: |
-          mkdir -p ~/godot-dl; cd ~/godot-dl
-          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
-          [ -f g.zip ] || curl -fsSL -o g.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip
-          [ -f t.zip ] || curl -fsSL -o t.zip $base/Godot_v$GODOT-stable_export_templates.tpz
-          mkdir -p /tmp/g ~/.local/share/godot/export_templates; unzip -q g.zip -d /tmp/g; unzip -q t.zip -d /tmp/t
-          sudo mv /tmp/g/Godot_v* /usr/local/bin/godot; mv /tmp/t/templates ~/.local/share/godot/export_templates/$GODOT.stable
+          tools/get_godot.sh
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libxcursor1 libxinerama1 libxi6 libxrandr2 >/dev/null
       - name: Rules, saves and update decisions
         run: |
           godot --headless --path . --import || true
           godot --headless --path . -s tests/run_tests.gd
-      - name: Bots
-        run: godot --headless --path . -s tests/bots.gd -- 150
       - name: Play through the real screen
         run: xvfb-run -a -s "-screen 0 1200x1400x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 540x1170 -s tests/screens.gd -- build/shots
       - name: Update and fall back
@@ -106,7 +105,7 @@ jobs:
           gh release upload test-results last-test.tar.gz --clobber
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [build, emulator]
+    needs: [build, bots, emulator]
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}

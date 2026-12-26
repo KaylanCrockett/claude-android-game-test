@@ -115,12 +115,12 @@ static func _draw_bed(m: Control, bed: Rect2, ground: String, cells: Array, chos
 	for i in 25:
 		draw_plot(m, Rect2(bed.position + Vector2(i % 5, i / 5) * step, Vector2(step, step)).grow(-step * 0.05), ground[i], m.GOLD if i == chosen else Color.TRANSPARENT)
 	draw_ground(m, bed, ground)
-	# All light first, which is a single step for the phone.
-	for draw in [[Art.plant_light, Art.old_light], [Art.plant_shape, Art.old_shape]]:
-		for i in 25:
-			var old := C.OLD.has(ground[i])
-			var kind: String = cells[i] if i < cells.size() else C.OLD[ground[i]].k if old else ""
-			if C.PLANTS.has(kind): draw[int(old)].call(m, kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3)
+	var plants := []
+	for i in 25:
+		var old := C.OLD.has(ground[i])
+		var kind: String = cells[i] if i < cells.size() else C.OLD[ground[i]].k if old else ""
+		if C.PLANTS.has(kind): plants.append([kind, bed.position + (Vector2(i % 5, i / 5) + Vector2(0.5, 0.5)) * step, step * (0.46 if i == chosen else 0.42), sin(m.t * 0.9 + i * 1.3), 1.0 if chosen < 0 or kind == cells[chosen] else 0.3, "old" if old else ""])
+	Art.plants(m, plants)
 
 static func _side(m: Control) -> float:
 	return clampf((m.bottom - m.top - 560) * 0.145, 84.0, 124.0)
@@ -249,10 +249,9 @@ static func _draw_wild(m: Control, lit: Dictionary, seen: Array, here: String) -
 			if w[0].y < from or w[0].y > to: continue
 			var q := clampf((since - w[0].distance_to(at) / side * 0.9 + 0.5) / 0.6, 0, 1) if not grown.is_empty() else 0.0
 			# Whatever there was most of in the garden is seen most.
-			if q > 0: plants.append([grown[int(w[2] * grown.size())], w[0], w[1] * (1.0 - pow(1.0 - q, 3) + 0.25 * sin(q * PI)), sin(m.t * 0.9 + w[2] * 30)])
+			if q > 0: plants.append([grown[int(w[2] * grown.size())], w[0], w[1] * (1.0 - pow(1.0 - q, 3) + 0.25 * sin(q * PI)), sin(m.t * 0.9 + w[2] * 30), 1.0, ""])
 			else: Art.grass(m, w[0], w[1], m.SOIL_EDGE, w[2] < 0.5)
-	for w in plants: Art.plant_light(m, w[0], w[1], w[2], w[3])
-	for w in plants: Art.plant_shape(m, w[0], w[1], w[2], w[3])
+	Art.plants(m, plants)
 
 static func walking(m: Control) -> bool:
 	return m.walk_at > 0 and m.t < m.walk_at + WALK
@@ -293,12 +292,14 @@ static func draw(m: Control) -> void:
 		for p in C.PLACES:
 			if C.PLACES[p].to.has(here) and lit.has(p): from = _at(m, p)
 		var friend: String = m.friend()
+		var moths := []
 		for i in 5 + int(friend != ""):
 			var q := smoothstep(0.0, 1.0, clampf((m.t - m.walk_at) / WALK * 1.4 - i * 0.08, 0, 1)) if walking(m) else 1.0
 			var a: float = m.t * (0.5 + i * 0.06) + i * 1.3
 			var at := _bend(from, _at(m, here), q) + Vector2(cos(a) * side * 0.62, sin(a * 1.6) * side * 0.4 - side * 0.3)
-			if i < 5: Art.moth(m, at, 12, m.t * 0.6 + i, 1.0)
+			if i < 5: moths.append([at, 12, m.t * 0.6 + i, 1.0])
 			else: Art.friend(m, friend, at, 24, m.t)
+		Art.moths(m, moths)
 	m.draw_set_transform(Vector2.ZERO)
 	# The map fades out under the title and above the closer look, and can't be touched there.
 	_fade(m, 0.0, m.top + 84, view.x + 30, m.SKY)
@@ -367,7 +368,7 @@ static func _draw_look(m: Control) -> void:
 	var go := Rect2(206, m.bottom - 110, m.size.x - 228, 110)
 	m._button(Rect2(22, m.bottom - 110, 170, 110), "Menu", m._to_menu, false, 34)
 	if run.get("place", "") == p:
-		m._text("On %s" % C.DIFFICULTY[run.get("difficulty", "gentle")].name, Vector2(room.get_center().x, box.end.y - 47), 28, m.DIM)
+		m._text("On %s" % m.run_level(), Vector2(room.get_center().x, box.end.y - 47), 28, m.DIM)
 		m._button(go, "Continue night %d" % int(run.get("night", 1)), m._continue, true, 40)
 		return
 	m._draw_levels(Rect2(room.position.x, box.end.y - 76, room.size.x, 58), 10, 25, m.SOIL)
