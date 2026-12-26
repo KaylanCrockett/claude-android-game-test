@@ -23,6 +23,7 @@ Newest first. Each entry: what changed, why, what I expect, and what to check ne
 - **How it was tried,** for step 1: a list in `rules.gd` that says which kind is dealt instead of which, in `available_plants`, and the new rules in `_own_glow` and `glows`. A bot that plays 150 gardens takes 10 seconds, so ask it often.
 - **Not known:** the bots plant one move at a time. An Arch and a Moonflower ask for planning, so people may find both better than the table says. Nothing here says yet whether choosing nine is fun or a chore. If it is a chore, let the map suggest a swap.
 - **Checked:** nothing in `game/` changed, so the version stays at 27. All checks pass, and the bots print the same numbers as before.
+- **The Build** passed the first time and took 9 minutes, and version 14 is out for everyone.
 - **Promoted version 14:** it is over 18 hours old, its Build passed and nobody reported a serious problem in it. Players see no difference, its moth is still hidden there. Version 15, with the first three moths, can go out from 18:34 UTC on the 26th, version 16 from 20:37.
 - **Next:** entry 31 is a build run: step 1 in ROADMAP.md.
 
